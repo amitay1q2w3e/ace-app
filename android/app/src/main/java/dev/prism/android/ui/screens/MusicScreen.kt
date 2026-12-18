@@ -59,6 +59,7 @@ import dev.prism.android.ui.components.EmptyState
 import dev.prism.android.ui.components.LargeTitleHeader
 import dev.prism.android.ui.components.PillButton
 import dev.prism.android.ui.components.SegmentedControl
+import dev.prism.android.ui.components.themedGlass
 import dev.prism.android.ui.components.Thumb
 import dev.prism.android.ui.icons.AceIcons
 import dev.prism.android.ui.theme.Prism
@@ -158,7 +159,7 @@ private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Un
             if (!hasAll) {
                 item(key = "allow") {
                     Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Prism.colors.card)
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().themedGlass(RoundedCornerShape(16.dp))
                             .clickable { askAll.launch(music.permission()) }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

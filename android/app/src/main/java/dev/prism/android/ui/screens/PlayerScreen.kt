@@ -2,6 +2,8 @@ package dev.prism.android.ui.screens
 
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
+import dev.prism.android.ui.components.themedGlass
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,8 +80,8 @@ fun VideoPlayerScreen(now: NowPlaying, playback: Playback, pip: Boolean, onClose
 fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val progress = if (now.durationMs > 0) (now.positionMs.toFloat() / now.durationMs).coerceIn(0f, 1f) else 0f
     Column(
-        modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(Prism.colors.elevated)
+        modifier.padding(horizontal = 8.dp).fillMaxWidth().shadow(10.dp, RoundedCornerShape(18.dp))
+            .themedGlass(RoundedCornerShape(18.dp))
             .clickable(onClick = onOpen),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -102,7 +104,7 @@ fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, modifier
                 )
             }
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(Prism.colors.separator)) {
+        Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(Prism.colors.separator)) {
             Box(Modifier.fillMaxWidth(progress).height(2.dp).background(Prism.colors.accent))
         }
     }

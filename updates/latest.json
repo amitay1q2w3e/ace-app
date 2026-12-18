@@ -1,16 +1,16 @@
 {
- "version": "2.1.0",
- "notes": "🎵 ACE 2.1.0 IS HERE, YOSEF 👑\nNow you can download whole playlists + album covers in one tap.\nTook Amitay and one very patient AI to build this for you.\nYou're welcome, legend. Now go press agree 3 times. 🎧😈\n\nNew: Music › Get music – search artists, albums, songs and playlists, download one song or a whole album, with the cover and tags inside every file.",
+ "version": "2.1.1",
+ "notes": "🎵 ACE 2.1.1 IS HERE, YOSEF 👑\nNow you can download whole playlists + album covers in one tap.\nTook Amitay and one very patient AI to build this for you.\nYou're welcome, legend. Now go press agree 3 times. 🎧😈\n\nNew: Music › Get music, and a Liquid Glass music player 🧊",
  "apks": {
   "arm64": {
    "path": "updates/Ace-arm64.apk",
-   "size": 60555371,
-   "sha256": "d188a975f4e1b806967ef280a1aa4f40f532a62dc57397079314449343a3103f"
+   "size": 60561779,
+   "sha256": "8a3a011281d43d3e34a6304bdce249ef8f747fcc9fb360ac7fdd977c06723e01"
   },
   "32bit": {
    "path": "updates/Ace-32bit.apk",
-   "size": 53902237,
-   "sha256": "049d90f00ef96f149f681bbb036b33289d5270e7133ffe383f1c26bedbd15337"
+   "size": 53908649,
+   "sha256": "93ce46ee5be553b8257df9c48f0f332c5e652ddc8406c4b19822a9835e44a860"
   }
  }
 }

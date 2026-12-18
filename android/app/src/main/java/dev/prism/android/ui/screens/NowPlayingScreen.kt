@@ -1,6 +1,9 @@
 package dev.prism.android.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
+import dev.prism.android.ui.components.GlassBackdrop
+import dev.prism.android.ui.components.glass
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,10 +70,7 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
     val duration = now.durationMs.coerceAtLeast(1)
     val shown = if (dragging) dragPos else now.positionMs.toFloat() / duration
 
-    Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Brand.violet.copy(alpha = 0.55f).compositeOver(), Color(0xFF0E0E12), Color(0xFF0B0B0E))))
-            .clickable(enabled = false) {},
-    ) {
+    GlassBackdrop(now.track.artwork, Modifier.fillMaxSize().clickable(enabled = false) {}) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon(AceIcons.KeyboardArrowDown, "Close player", onClose)
@@ -83,9 +83,11 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
             Spacer(Modifier.weight(0.6f))
             Thumb(
                 now.track.artwork, null, Kind.AUDIO,
-                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)), corner = 14.dp,
+                Modifier.fillMaxWidth().aspectRatio(1f).shadow(24.dp, RoundedCornerShape(20.dp)).glass(RoundedCornerShape(20.dp), onDark = true).padding(6.dp), corner = 16.dp,
             )
             Spacer(Modifier.weight(0.5f))
+            // The controls sit on one glass panel over the blurred cover.
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(28.dp), onDark = true).padding(horizontal = 18.dp, vertical = 16.dp)) {
             Text(now.track.title, style = PrismType.title2.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(now.track.artist.orEmpty().ifBlank { "Unknown artist" }, style = PrismType.body, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
@@ -105,7 +107,8 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
                 RoundIcon(AceIcons.Shuffle, if (now.shuffle) "Shuffle on" else "Shuffle off", { playback.setShuffle(!now.shuffle) }, on = now.shuffle)
                 RoundIcon(AceIcons.SkipPrevious, "Previous", playback::previous, size = 52)
                 Box(
-                    Modifier.size(72.dp).clip(CircleShape).background(Color.White).clickable { playback.toggle() },
+                    Modifier.size(72.dp).shadow(12.dp, CircleShape).clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.82f)))).clickable { playback.toggle() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(if (now.isPlaying) AceIcons.Pause else AceIcons.PlayArrow, if (now.isPlaying) "Pause" else "Play", tint = Color.Black, modifier = Modifier.size(38.dp))
@@ -122,18 +125,19 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
                 Text(
                     "Speed ${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}×",
                     style = PrismType.subhead, color = Color.White,
-                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.12f)).clickable {
+                    modifier = Modifier.glass(RoundedCornerShape(14.dp), onDark = true, strength = 0.8f).clickable {
                         speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size]
                         playback.setSpeed(speed)
                     }.padding(horizontal = 14.dp, vertical = 6.dp),
                 )
+            }
             }
             Spacer(Modifier.weight(0.4f))
         }
     }
 
     if (queueOpen) {
-        ModalBottomSheet(onDismissRequest = { queueOpen = false }, containerColor = Color(0xFF17171C)) {
+        ModalBottomSheet(onDismissRequest = { queueOpen = false }, containerColor = Color(0xF0141419)) {
             Text("Up next", style = PrismType.title3, color = Color.White, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding()) {
                 itemsIndexed(now.queue, key = { i, t -> "$i-${t.id}" }) { i, t ->
@@ -160,9 +164,9 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
 @Composable
 private fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false, size: Int = 44) {
     Icon(
-        icon, label, tint = if (on) Brand.violet else Color.White,
-        modifier = Modifier.size(size.dp).clip(CircleShape).clickable(onClick = onClick).padding((size / 5).dp),
+        icon, label, tint = if (on) Brand.teal else Color.White,
+        modifier = Modifier.size(size.dp).then(if (on) Modifier.glass(CircleShape, onDark = true, strength = 0.9f) else Modifier.clip(CircleShape))
+            .clickable(onClick = onClick).padding((size / 5).dp),
     )
 }
 
-private fun Color.compositeOver(): Color = Color(red * alpha + 0.055f * (1 - alpha), green * alpha + 0.055f * (1 - alpha), blue * alpha + 0.07f * (1 - alpha))

@@ -66,3 +66,8 @@ table and the phase's notes, update `HANDOFF.md`, commit and push.
 - Spotify links: not supported (needs a Spotify developer app and a secret that can't ship in an open-source APK; Spotify's terms also bar using its data for downloads). Ace asks to search by name instead.
 - Tests: 69 unit tests pass (parsers checked against trimmed real YouTube Music answers in `src/test/resources/ytmusic`), lint 0 errors. Not run on a phone.
 
+### 2026-12-18: Ace 2.1.1 (versionCode 10), released (required update)
+- Liquid Glass on the music screens (owner's request): `ui/components/Glass.kt` (see-through panels with a bright rim; the cover blurred behind, Android 12+, dimmed on older phones). Used by Now Playing (controls on one glass panel), the mini-player, Get music album/artist/playlist headers, the batch card and the Music tab card.
+- 69 unit tests pass, lint 0 errors. Not checked on a screen (no emulator, owner's call).
+- Spotify import still not built (see 2.1.0); the socialsave-android reference (GPL-3.0) was not used.
+

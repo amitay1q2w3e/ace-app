@@ -64,6 +64,8 @@ import dev.prism.android.ui.MainViewModel
 import dev.prism.android.ui.components.PillButton
 import dev.prism.android.ui.components.SegmentedControl
 import dev.prism.android.ui.components.Thumb
+import dev.prism.android.ui.components.glass
+import dev.prism.android.ui.components.themedGlass
 import dev.prism.android.ui.icons.AceIcons
 import dev.prism.android.ui.theme.Prism
 import dev.prism.android.ui.theme.PrismType
@@ -193,17 +195,23 @@ private fun PageView(
             p == null -> item(key = "error") { Failure(page.exceptionOrNull(), onRetry) }
             else -> {
                 item(key = "header") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Thumb(p.cover.ifBlank { null }, null, Kind.AUDIO, Modifier.size(200.dp).let { if (p.kind == MusicKind.ARTIST) it.clip(CircleShape) else it }, corner = 12.dp)
+                  // The cover, blurred, behind a glass frame: the Liquid Glass look of the player.
+                  dev.prism.android.ui.components.GlassBackdrop(p.cover.ifBlank { null }, Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(28.dp))) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val shape = if (p.kind == MusicKind.ARTIST) CircleShape else RoundedCornerShape(18.dp)
+                        Box(Modifier.size(200.dp).glass(shape, onDark = true).padding(5.dp)) {
+                            Thumb(p.cover.ifBlank { null }, null, Kind.AUDIO, Modifier.fillMaxSize().clip(shape), corner = 14.dp)
+                        }
                         Spacer(Modifier.height(14.dp))
-                        Text(p.title.ifBlank { opened.title }, style = PrismType.title2, color = Prism.colors.label, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(p.title.ifBlank { opened.title }, style = PrismType.title2, color = Color.White, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         val sub = listOf(
                             if (p.kind == MusicKind.ARTIST) "Artist" else p.artist,
                             p.year, if (p.tracks.isNotEmpty() && p.kind != MusicKind.ARTIST) "${p.tracks.size} songs" else "",
                         ).filter { it.isNotBlank() }.joinToString(" · ")
-                        if (sub.isNotBlank()) Text(sub, style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(14.dp))
+                        if (sub.isNotBlank()) Text(sub, style = PrismType.subhead, color = Color.White.copy(alpha = 0.75f), textAlign = TextAlign.Center)
                     }
+                  }
+                  Spacer(Modifier.height(10.dp))
                 }
                 if (p.tracks.isNotEmpty()) {
                     item(key = "all") {
@@ -301,7 +309,7 @@ private fun BatchProgress(tasks: List<DownloadTask>) {
     val done = music.count { it.status == Status.COMPLETED && it.finishedAt > (active.minOfOrNull { a -> a.createdAt } ?: 0) }
     val total = active.size + done
     val progress = (done + active.sumOf { it.progress.toDouble() }.toFloat()) / total
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Prism.colors.card).padding(12.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().themedGlass(RoundedCornerShape(18.dp)).padding(14.dp)) {
         Text("Downloading ${active.size} song${if (active.size == 1) "" else "s"} · $done of $total saved", style = PrismType.subhead, color = Prism.colors.label)
         Spacer(Modifier.height(8.dp))
         LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = Prism.colors.accent, trackColor = Prism.colors.fill)
