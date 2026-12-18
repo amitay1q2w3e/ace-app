@@ -40,6 +40,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val tasks: StateFlow<List<DownloadTask>> = downloads.tasks
     val prefs: StateFlow<Prefs> = prism.settings.prefs
     val playback: Playback = prism.playback
+    val music = prism.music
     val nowPlaying: StateFlow<NowPlaying?> = playback.now
 
     /** Set by the player screen: a video is on screen, so leaving Ace may shrink it into a floating window. */

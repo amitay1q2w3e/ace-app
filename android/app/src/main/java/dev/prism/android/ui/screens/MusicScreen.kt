@@ -1,0 +1,297 @@
+package dev.prism.android.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.prism.android.data.Kind
+import dev.prism.android.music.MusicLibrary
+import dev.prism.android.music.Song
+import dev.prism.android.music.UserPlaylist
+import dev.prism.android.ui.Format
+import dev.prism.android.ui.MainViewModel
+import dev.prism.android.ui.components.EmptyState
+import dev.prism.android.ui.components.LargeTitleHeader
+import dev.prism.android.ui.components.PillButton
+import dev.prism.android.ui.components.SegmentedControl
+import dev.prism.android.ui.components.Thumb
+import dev.prism.android.ui.icons.AceIcons
+import dev.prism.android.ui.theme.Prism
+import dev.prism.android.ui.theme.PrismType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** What the Music tab is showing inside one of its lists. */
+private sealed interface Open {
+    data class Album(val name: String) : Open
+    data class Artist(val name: String) : Open
+    data class Playlist(val id: String) : Open
+}
+
+/**
+ * The Music tab: songs Ace downloaded (and every song on the phone, once allowed), by song,
+ * album, artist and playlist. Tap a song to play the list from there.
+ */
+@Composable
+fun MusicScreen(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Unit) {
+    val music = vm.music
+    val songs by music.songs.collectAsStateWithLifecycle()
+    val playlists by music.playlists.collectAsStateWithLifecycle()
+    val recent by music.recent.collectAsStateWithLifecycle()
+    val now by vm.nowPlaying.collectAsStateWithLifecycle()
+    val tasks by vm.tasks.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var open by remember { mutableStateOf<Open?>(null) }
+    var addTo by remember { mutableStateOf<Song?>(null) }
+    var newPlaylist by remember { mutableStateOf(false) }
+    var hasAll by remember { mutableStateOf(music.hasAllMusicPermission()) }
+    fun refresh() = scope.launch { withContext(Dispatchers.IO) { music.refresh() }; hasAll = music.hasAllMusicPermission() }
+    // New downloads show up by themselves.
+    LaunchedEffect(tasks.count { it.kind == Kind.AUDIO && it.contentUri != null }) { refresh() }
+    val askAll = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
+    BackHandler(enabled = open != null) { open = null }
+
+    fun play(list: List<Song>, start: Song? = null, shuffle: Boolean = false) {
+        if (list.isEmpty()) return
+        val queue = if (shuffle) list.shuffled() else list
+        vm.playback.play(queue.map { it.track() }, if (start == null) 0 else queue.indexOf(start).coerceAtLeast(0))
+        onOpenPlayer()
+    }
+
+    val q = query.trim()
+    val match: (Song) -> Boolean = { q.isEmpty() || it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) }
+
+    val (title, list) = when (val o = open) {
+        is Open.Album -> o.name to songs.filter { it.album == o.name }
+        is Open.Artist -> o.name to songs.filter { it.artist == o.name }
+        is Open.Playlist -> {
+            val p = playlists.firstOrNull { it.id == o.id }
+            (p?.name ?: "Playlist") to (p?.let(music::songsOf) ?: emptyList())
+        }
+        null -> "Music" to songs.filter(match)
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+        contentPadding = PaddingValues(bottom = bottomPadding + 28.dp),
+    ) {
+        item(key = "head") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (open != null) {
+                    Icon(
+                        AceIcons.ArrowBackIosNew, "Back", tint = Prism.colors.accent,
+                        modifier = Modifier.padding(start = 8.dp).size(40.dp).clip(RoundedCornerShape(20.dp)).clickable { open = null }.padding(9.dp),
+                    )
+                }
+                LargeTitleHeader(title, Modifier.weight(1f))
+            }
+        }
+        if (open == null) {
+            item(key = "search") { MusicSearch(query) { query = it } }
+            item(key = "tabs") {
+                SegmentedControl(listOf("Songs", "Albums", "Artists", "Playlists"), section, onSelect = { section = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+            }
+            if (!hasAll) {
+                item(key = "allow") {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Prism.colors.card)
+                            .clickable { askAll.launch(music.permission()) }.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(AceIcons.LibraryMusic, null, tint = Prism.colors.accent, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Showing Ace's downloads. Tap to add all music on this phone.", style = PrismType.footnote, color = Prism.colors.label)
+                    }
+                }
+            }
+        }
+        val showSongs = open != null || section == 0
+        if (showSongs) {
+            if (list.isNotEmpty()) {
+                item(key = "play") {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillButton("Play", onClick = { play(list) }, icon = AceIcons.PlayArrow)
+                        PillButton("Shuffle", onClick = { play(list, shuffle = true) }, icon = AceIcons.Shuffle, filled = false)
+                        val o = open
+                        if (o is Open.Playlist && o.id != MusicLibrary.LIKED) {
+                            PillButton("Delete", onClick = { music.delete(o.id); open = null }, icon = AceIcons.Delete, filled = false)
+                        }
+                    }
+                }
+            }
+            if (open == null && q.isEmpty() && recent.isNotEmpty()) {
+                val played = recent.mapNotNull(music::byId).take(6)
+                if (played.isNotEmpty()) {
+                    item(key = "recent") { Text("Recently played", style = PrismType.headline, color = Prism.colors.label, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+                    items(played, key = { "r" + it.id }) { s -> SongRow(s, now?.track?.id == s.id, music, onClick = { play(played, s) }, onAdd = { addTo = s }, vm = vm) }
+                    item(key = "all") { Text("All songs", style = PrismType.headline, color = Prism.colors.label, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+                }
+            }
+            if (list.isEmpty()) {
+                item(key = "empty") {
+                    EmptyState(
+                        if (open is Open.Playlist) "No songs yet" else "No music yet",
+                        if (open is Open.Playlist) "Add songs from their menu (⋯)." else "Download a song (Audio only) and it shows up here.",
+                    )
+                }
+            }
+            items(list, key = { it.id }) { s ->
+                val o = open
+                SongRow(
+                    s, now?.track?.id == s.id, music, onClick = { play(list, s) }, onAdd = { addTo = s }, vm = vm,
+                    onRemove = if (o is Open.Playlist) ({ music.remove(o.id, s.id) }) else null,
+                )
+            }
+        } else when (section) {
+            1 -> items(songs.filter(match).groupBy { it.album }.toList(), key = { "a" + it.first }) { (album, s) ->
+                GroupLine(album, "${s.first().artist} · ${s.size} song${if (s.size == 1) "" else "s"}", s.first().art) { open = Open.Album(album) }
+            }
+            2 -> items(songs.filter(match).groupBy { it.artist }.toList().sortedBy { it.first.lowercase() }, key = { "t" + it.first }) { (artist, s) ->
+                GroupLine(artist, "${s.size} song${if (s.size == 1) "" else "s"}", s.first().art) { open = Open.Artist(artist) }
+            }
+            else -> {
+                item(key = "new") {
+                    PillButton("New playlist", onClick = { newPlaylist = true }, icon = AceIcons.Add, filled = false, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                }
+                items(playlists, key = { "p" + it.id }) { p ->
+                    val first = music.songsOf(p).firstOrNull()
+                    GroupLine(p.name, "${p.songs.size} song${if (p.songs.size == 1) "" else "s"}", first?.art) { open = Open.Playlist(p.id) }
+                }
+            }
+        }
+    }
+
+    addTo?.let { s ->
+        AlertDialog(
+            onDismissRequest = { addTo = null },
+            title = { Text("Add to playlist") },
+            text = {
+                Column {
+                    playlists.forEach { p ->
+                        Text(
+                            p.name, style = PrismType.body, color = Prism.colors.label,
+                            modifier = Modifier.fillMaxWidth().clickable { music.add(p.id, s.id); addTo = null; vm.show("Added to ${p.name}") }.padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { addTo = null; newPlaylist = true }) { Text("New playlist") } },
+            dismissButton = { TextButton(onClick = { addTo = null }) { Text("Cancel") } },
+        )
+    }
+    if (newPlaylist) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { newPlaylist = false },
+            title = { Text("New playlist") },
+            text = { OutlinedTextField(name, { name = it.take(60) }, singleLine = true, placeholder = { Text("Name") }) },
+            confirmButton = { TextButton(onClick = { music.create(name); newPlaylist = false }) { Text("Create") } },
+            dismissButton = { TextButton(onClick = { newPlaylist = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun SongRow(s: Song, playing: Boolean, music: MusicLibrary, onClick: () -> Unit, onAdd: () -> Unit, vm: MainViewModel, onRemove: (() -> Unit)? = null) {
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Thumb(s.art, null, Kind.AUDIO, Modifier.size(48.dp), corner = 6.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                s.title, style = PrismType.body.copy(fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal),
+                color = if (playing) Prism.colors.accent else Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text("${s.artist} · ${Format.clock(s.durationMs / 1000)}", style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box {
+            Icon(AceIcons.MoreHoriz, "More", tint = Prism.colors.secondaryLabel, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { menu = true }.padding(10.dp))
+            DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Play next") }, leadingIcon = { Icon(AceIcons.SkipNext, null) }, onClick = { menu = false; vm.playback.playNext(s.track()); vm.show("Plays next") })
+                DropdownMenuItem(text = { Text("Add to queue") }, leadingIcon = { Icon(AceIcons.QueueMusic, null) }, onClick = { menu = false; vm.playback.enqueue(s.track()); vm.show("Added to the queue") })
+                DropdownMenuItem(text = { Text("Add to playlist") }, leadingIcon = { Icon(AceIcons.PlaylistAdd, null) }, onClick = { menu = false; onAdd() })
+                val liked = music.isLiked(s.id)
+                DropdownMenuItem(text = { Text(if (liked) "Unlike" else "Like") }, leadingIcon = { Icon(AceIcons.Star, null) }, onClick = { menu = false; music.toggleLike(s.id) })
+                if (onRemove != null) DropdownMenuItem(text = { Text("Remove from playlist") }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { menu = false; onRemove() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupLine(title: String, subtitle: String, art: String?, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Thumb(art, null, Kind.AUDIO, Modifier.size(56.dp), corner = 8.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = PrismType.body.copy(fontWeight = FontWeight.Medium), color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1)
+        }
+        Icon(AceIcons.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun MusicSearch(query: String, onChange: (String) -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(38.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        BasicTextField(
+            value = query, onValueChange = onChange, singleLine = true,
+            textStyle = PrismType.body.copy(color = Prism.colors.label), cursorBrush = SolidColor(Prism.colors.accent),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (query.isEmpty()) Text("Songs, artists, albums", style = PrismType.body, color = Prism.colors.secondaryLabel); inner() } },
+        )
+    }
+}

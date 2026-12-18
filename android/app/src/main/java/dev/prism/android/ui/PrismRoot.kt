@@ -59,6 +59,7 @@ import dev.prism.android.ui.screens.DownloadsScreen
 import dev.prism.android.ui.screens.LibraryActions
 import dev.prism.android.ui.screens.LibraryScreen
 import dev.prism.android.ui.screens.MiniPlayer
+import dev.prism.android.ui.screens.MusicScreen
 import dev.prism.android.ui.screens.NowPlayingScreen
 import dev.prism.android.ui.screens.VideoPlayerScreen
 import dev.prism.android.ui.screens.SettingsScreen
@@ -204,6 +205,7 @@ fun PrismRoot(
             )
             Tab.BROWSE -> BrowserScreen(browser, vm, bottom)
             Tab.LIBRARY -> LibraryScreen(vm, bottom, actions)
+            Tab.MUSIC -> MusicScreen(vm, bottom, onOpenPlayer = { showPlayer = true })
             Tab.SETTINGS -> SettingsScreen(vm, bottom, onClearBrowsing = {
                 browser.clearData { vm.show("Browsing data cleared") }
             })

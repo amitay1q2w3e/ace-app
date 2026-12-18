@@ -55,6 +55,9 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
     private val tracks = mutableMapOf<String, Track>()
     private val positions = context.getSharedPreferences("ace_positions", Context.MODE_PRIVATE)
 
+    /** Called with a track's id when it starts (for "Recently played"). */
+    var onTrackStarted: ((String) -> Unit)? = null
+
     private val _now = MutableStateFlow<NowPlaying?>(null)
     val now: StateFlow<NowPlaying?> = _now.asStateFlow()
 
@@ -82,7 +85,7 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish()
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            mediaItem?.let { restorePosition(it.mediaId) }
+            mediaItem?.let { restorePosition(it.mediaId); onTrackStarted?.invoke(it.mediaId) }
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) savePosition()

@@ -385,6 +385,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     DOWNLOADS("Downloads", AceIcons.Download),
     BROWSE("Browse", AceIcons.Explore),
     LIBRARY("Library", AceIcons.VideoLibrary),
+    MUSIC("Music", AceIcons.LibraryMusic),
     SETTINGS("Settings", AceIcons.Settings),
 }
 

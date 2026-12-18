@@ -7,6 +7,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import dev.prism.android.data.Settings
 import dev.prism.android.playback.Playback
+import dev.prism.android.music.MusicLibrary
 import dev.prism.android.engine.MediaEngine
 import dev.prism.android.service.DownloadService
 import dev.prism.android.service.Notifications
@@ -22,6 +23,8 @@ class PrismApp : Application() {
         private set
     lateinit var playback: Playback
         private set
+    lateinit var music: MusicLibrary
+        private set
     /** True while the video plays in the small floating window: leaving Ace must not pause it then. */
     @Volatile var inPictureInPicture = false
 
@@ -33,6 +36,8 @@ class PrismApp : Application() {
         Notifications.ensureChannels(this)
         downloads = DownloadManager(this, settings)
         playback = Playback(this) { settings.prefs.value }
+        music = MusicLibrary(this)
+        playback.onTrackStarted = music::played
         // With background play off, leaving Ace pauses whatever plays (the floating video window excepted).
         ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_STOP && !settings.prefs.value.backgroundAudio && !inPictureInPicture) playback.pause()
