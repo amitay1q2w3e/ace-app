@@ -16,6 +16,8 @@ data class Prefs(
     val embedMetadata: Boolean = true,
     val clipboardDetect: Boolean = true,
     val theme: String = "system",        // system, light, dark
+    val subtitles: Boolean = false,      // add captions inside the video file
+    val subLang: String = "en",          // caption language code(s), e.g. "en" or "en,he"
     val youtubePoToken: String = "",     // optional YouTube PO token, for the bot check
 )
 
@@ -35,6 +37,8 @@ class Settings(context: Context) {
         embedMetadata = sp.getBoolean("embedMetadata", true),
         clipboardDetect = sp.getBoolean("clipboardDetect", true),
         theme = sp.getString("theme", "system") ?: "system",
+        subtitles = sp.getBoolean("subtitles", false),
+        subLang = sp.getString("subLang", "en") ?: "en",
         youtubePoToken = sp.getString("youtubePoToken", "") ?: "",
     )
 
@@ -51,6 +55,8 @@ class Settings(context: Context) {
             putBoolean("embedMetadata", p.embedMetadata)
             putBoolean("clipboardDetect", p.clipboardDetect)
             putString("theme", p.theme)
+            putBoolean("subtitles", p.subtitles)
+            putString("subLang", p.subLang.lowercase().filter { it.isLetter() || it == ',' || it == '-' }.take(40).ifBlank { "en" })
             putString("youtubePoToken", p.youtubePoToken.trim().take(500))
         }
         _prefs.value = read()

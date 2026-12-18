@@ -183,6 +183,32 @@ fun PrismRoot(vm: MainViewModel, browser: BrowserController, tabRequests: StateF
     }
 
 
+    val update by vm.update.collectAsStateWithLifecycle()
+    val updateProgress by vm.updateProgress.collectAsStateWithLifecycle()
+    val whatsNew by vm.whatsNew.collectAsStateWithLifecycle()
+    update?.let { r ->
+        AlertDialog(
+            onDismissRequest = { if (updateProgress == null) vm.dismissUpdate() },
+            title = { Text("Ace ${r.version} is available") },
+            text = {
+                Text(
+                    (if (r.notes.isNotBlank()) r.notes + "\n\n" else "") +
+                        (updateProgress?.let { "Downloading… ${(it * 100).toInt()}%" } ?: "Your downloads and settings stay."),
+                )
+            },
+            confirmButton = { TextButton(enabled = updateProgress == null, onClick = vm::installUpdate) { Text("Update") } },
+            dismissButton = { if (updateProgress == null) TextButton(onClick = vm::dismissUpdate) { Text("Later") } },
+        )
+    }
+    whatsNew?.let { (title, body) ->
+        AlertDialog(
+            onDismissRequest = vm::dismissWhatsNew,
+            title = { Text(title) },
+            text = { Text(body) },
+            confirmButton = { TextButton(onClick = vm::dismissWhatsNew) { Text("OK") } },
+        )
+    }
+
     confirmDelete?.let { t ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },

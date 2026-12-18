@@ -142,6 +142,24 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
             GroupRow("Saved in", icon = Icons.Rounded.Folder, iconColor = Brand.amber, subtitle = listOf(Kind.VIDEO, Kind.AUDIO, Kind.FILE).joinToString(" · ") { folderOf(it) })
         }
 
+        SectionHeader("Subtitles")
+        GroupCard {
+            GroupRow("Add subtitles to videos", icon = Icons.Rounded.Label, iconColor = Brand.deepTeal) {
+                PrismSwitch(prefs.subtitles) { on -> vm.updatePrefs { it.copy(subtitles = on) } }
+            }
+            if (prefs.subtitles) {
+                RowDivider(inset = 59.dp)
+                var lang by remember(prefs.subLang) { mutableStateOf(prefs.subLang) }
+                OutlinedTextField(
+                    value = lang, onValueChange = { lang = it.take(40) }, singleLine = true,
+                    label = { Text("Languages, e.g. en or en,he") },
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    trailingIcon = { if (lang != prefs.subLang) TextButton(onClick = { vm.updatePrefs { it.copy(subLang = lang) } }) { Text("Save") } },
+                )
+            }
+        }
+        SectionFooter("Subtitles are saved inside the video, so they play offline. If the site has none written by people, automatic ones are used.")
+
         SectionHeader("Privacy & look")
         GroupCard {
             GroupRow("Offer copied links", icon = Icons.Rounded.ContentPaste, iconColor = Brand.deepTeal) {
@@ -160,6 +178,15 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
             }
         }
         SectionFooter("Ace looks at the clipboard only while it is open, and only offers the link: nothing downloads until you tap. Clearing browsing data signs you out of sites in the Browse tab.")
+
+        SectionHeader("App")
+        GroupCard {
+            GroupRow("Ace", icon = Icons.Rounded.Info, iconColor = Brand.gray, value = dev.prism.android.update.Updater.current())
+            RowDivider(inset = 59.dp)
+            GroupRow("Check for updates", icon = Icons.Rounded.SystemUpdate, iconColor = Prism.colors.accent,
+                titleColor = Prism.colors.accent, onClick = { vm.checkForUpdate() })
+        }
+        SectionFooter("Ace checks its official GitHub releases once a day. Updating keeps your downloads and settings.")
 
         SectionHeader("Video engine")
         GroupCard {

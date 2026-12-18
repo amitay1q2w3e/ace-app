@@ -14,6 +14,8 @@ import dev.prism.android.engine.MediaEngine
 import dev.prism.android.engine.MediaInfo
 import dev.prism.android.engine.MediaOptions
 import dev.prism.android.engine.PlaylistInfo
+import dev.prism.android.update.Release
+import dev.prism.android.update.Updater
 import dev.prism.android.engine.QualityOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,6 +52,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val engineVersion: StateFlow<String?> = _engineVersion.asStateFlow()
     private val _engineBusy = MutableStateFlow(false)
     val engineBusy: StateFlow<Boolean> = _engineBusy.asStateFlow()
+
+    // ---- App updates (GitHub releases) ----
+    private val _update = MutableStateFlow<Release?>(null)
+    val update: StateFlow<Release?> = _update.asStateFlow()
+    private val _updateProgress = MutableStateFlow<Float?>(null)
+    val updateProgress: StateFlow<Float?> = _updateProgress.asStateFlow()
+    private val _whatsNew = MutableStateFlow<Pair<String, String>?>(null)
+    val whatsNew: StateFlow<Pair<String, String>?> = _whatsNew.asStateFlow()
+
+    init {
+        _whatsNew.value = runCatching { Updater.takeWhatsNew(app) }.getOrNull()
+        if (Updater.dueForCheck(app)) checkForUpdate(quiet = true)
+    }
+
+    fun checkForUpdate(quiet: Boolean = false) {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { Updater.check(getApplication()) } }
+            r.onSuccess { found ->
+                _update.value = found
+                if (found == null && !quiet) show("Ace ${Updater.current()} is the newest version")
+            }.onFailure { if (!quiet) show("Couldn't check for updates. Check your connection.") }
+        }
+    }
+
+    fun dismissUpdate() { _update.value = null }
+    fun dismissWhatsNew() { _whatsNew.value = null }
+
+    fun installUpdate() {
+        val r = _update.value ?: return
+        if (_updateProgress.value != null) return
+        _updateProgress.value = 0f
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val apk = Updater.download(getApplication(), r) { _updateProgress.value = it }
+                    Updater.install(getApplication(), apk, r)
+                }
+            }
+            _updateProgress.value = null
+            result.onSuccess { _update.value = null }
+                .onFailure { show("Update failed: ${it.message?.take(100) ?: "no connection"}") }
+        }
+    }
 
     fun analyze(text: String) {
         val url = MediaOptions.extractUrl(text.trim()) ?: text.trim()

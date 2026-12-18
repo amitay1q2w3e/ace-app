@@ -31,3 +31,10 @@ table and the phase's notes, update `HANDOFF.md`, commit and push.
 - Held: login cookies (owner's OK needed). Instagram stories need login, so they wait for that.
 - Tests: 48 unit tests pass, lint clean. Signed with the 1.1 key (installs as an update).
 - Not testable here: YouTube and Instagram (blocked from the cloud machine).
+
+### 2026-12-18: Ace 1.3.0 (versionCode 4)
+- Subtitles (Settings > Subtitles): captions saved inside the video, chosen languages, auto captions as fallback.
+- In-app updates from GitHub releases of this repo: daily check, one-tap install, same package and key so files and settings stay.
+- "What's new" shown once after each update: the release notes (owner writes them on the GitHub release), else `android/app/src/main/assets/whatsnew.txt`.
+- Login cookies dropped for good (owner: no credentials, open source). No lock folder.
+- Release steps: bump versionCode/versionName, build with tools/build-release.sh, create a GitHub release tagged vX.Y.Z with assets named Ace-X.Y.Z-arm64.apk and Ace-X.Y.Z-32bit-older-phones.apk.

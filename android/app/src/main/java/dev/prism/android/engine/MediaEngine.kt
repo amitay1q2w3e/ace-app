@@ -180,6 +180,11 @@ object MediaEngine {
     }
     private val PO_TOKEN = Regex("""^([a-z_]+\.[a-z]+\+)?[A-Za-z0-9_=-]{20,400}$""")
 
+    /** "en,he" -> "en.*,he.*" (also takes en-US, en-orig). Letters, commas and dashes only. */
+    internal fun subLangs(raw: String): String =
+        raw.lowercase().split(',').map { it.trim().filter { c -> c.isLetter() || c == '-' } }.filter { it.isNotEmpty() }
+            .ifEmpty { listOf("en") }.take(5).joinToString(",") { "$it.*" }
+
     /** True when another client, or a newer yt-dlp, may get past the error. */
     fun isRetryable(t: Throwable): Boolean {
         val low = (t.message ?: "").lowercase()
@@ -299,6 +304,15 @@ object MediaEngine {
             } else {
                 addOption("-S", if (prefs.preferH264) "res,fps,vcodec:h264,acodec:m4a" else "res,fps")
                 addOption("--merge-output-format", "mp4")
+                if (prefs.subtitles) {
+                    // Captions go inside the mp4, so they play offline in any player. Auto captions
+                    // are the fallback when the site has none written by people.
+                    addOption("--write-subs")
+                    addOption("--write-auto-subs")
+                    addOption("--sub-langs", subLangs(prefs.subLang))
+                    addOption("--convert-subs", "srt")
+                    addOption("--embed-subs")
+                }
             }
             if (prefs.embedMetadata) addOption("--embed-metadata")
         }
