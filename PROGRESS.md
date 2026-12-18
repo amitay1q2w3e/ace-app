@@ -55,3 +55,7 @@ table and the phase's notes, update `HANDOFF.md`, commit and push.
 - Tests: 59 unit tests pass, lint 0 errors. No emulator run (owner: skip). Instagram/TikTok can't be reached from the cloud machine, so the page reader was tested with saved page shapes only.
 - APKs: arm64 60,429,445 bytes sha256 6a0177a9…e788; 32-bit 53,776,315 bytes sha256 8c7331e5…f473. Cert 242cfee1…3917.
 
+### 2026-12-18: Ace 2.0.1 (versionCode 8), released (required update)
+- Switchable launcher icons via activity-alias (`appicon/AppIcons.kt`): usual icon Monkey (default, owner's choice) or Code; Festive icon for 1/3/7 days, restored on app open or by an alarm. Settings > App icon.
+- 59 unit tests pass, lint 0 errors. Same release key.
+

@@ -71,7 +71,7 @@ one, download. Everything runs on the phone (no account, no server, no analytics
 
 ### The build the owner has
 
-- Ace 2.0.0 (versionCode 7), published in `updates/` (in-app required update). Notes and checks in `PROGRESS.md`.
+- Ace 2.0.1 (versionCode 8), published in `updates/` (in-app required update). Notes and checks in `PROGRESS.md`.
 - Signed with the release key described under "Signing key" below (cert SHA-256 `242cfee1…3917`).
 
 ### What was verified (emulator, Android 11 x86_64, this exact build)
