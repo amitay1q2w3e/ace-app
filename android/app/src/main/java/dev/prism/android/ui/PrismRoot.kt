@@ -237,6 +237,10 @@ fun PrismRoot(
             onDownloadPlaylist = vm::downloadPlaylist,
             onDownloadPage = vm::downloadPage,
             onClassic = vm::analyzeClassic,
+            onOpenResult = vm::openResult,
+            onSearch = vm::search,
+            canGoBack = vm.canGoBackToResults,
+            onBack = { vm.backToResults() },
             onUpdateEngine = {
                 vm.closeAnalysis()
                 tab = Tab.SETTINGS

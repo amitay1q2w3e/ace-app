@@ -14,6 +14,8 @@ sealed interface Analysis {
     data class Playlist(override val url: String, val info: PlaylistInfo) : Analysis
     /** The video was read from the post's page (Instagram, TikTok, Facebook, X). */
     data class Page(override val url: String, val media: PageMedia) : Analysis
+    /** Results of words typed in the link bar; [url] holds the words. */
+    data class Search(override val url: String, val site: String, val info: PlaylistInfo) : Analysis
     data class Failed(override val url: String, val message: String, val details: String? = null) : Analysis
 }
 

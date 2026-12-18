@@ -41,6 +41,12 @@ data class BrowserState(
     val generation: Int = 0,
 )
 
+/** One browser tab: the page it shows ("" = the start page). Tabs keep their page, not their history. */
+@kotlinx.serialization.Serializable
+data class BrowserTab(val url: String = "", val title: String = "")
+
+data class Tabs(val list: List<BrowserTab> = listOf(BrowserTab()), val current: Int = 0)
+
 /**
  * A video or song on the page: the frame it plays in, the page, and its file if it has a plain address.
  * [isVideo] is null when it was seen only on the network (a stream playlist can be either).
@@ -79,13 +85,87 @@ class BrowserController(private val activity: ComponentActivity) {
     /** A short message for the person. */
     var onMessage: ((String) -> Unit)? = null
 
+    private val tabsJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private val _tabs = MutableStateFlow(readTabs())
+    val tabs: StateFlow<Tabs> = _tabs.asStateFlow()
+
+    private fun readTabs(): Tabs = runCatching {
+        val list = tabsJson.decodeFromString<List<BrowserTab>>(prefs.getString("tabs", null) ?: return Tabs())
+            .filter { it.url.isEmpty() || MediaSniffer.isHttp(it.url) }.take(MAX_TABS)
+        if (list.isEmpty()) Tabs() else Tabs(list, prefs.getInt("tab", 0).coerceIn(0, list.lastIndex))
+    }.getOrDefault(Tabs())
+
+    private fun saveTabs(t: Tabs) {
+        _tabs.value = t
+        prefs.edit().putString("tabs", tabsJson.encodeToString(t.list)).putInt("tab", t.current).apply()
+    }
+
+    /** Keeps the open tab's page in step with what the WebView shows. */
+    private fun syncTab(persist: Boolean = false) {
+        if (!restored) return // Browse not opened yet: keep the saved tab as it is
+        val s = _state.value
+        val t = _tabs.value
+        val old = t.list.getOrNull(t.current)
+        val now = BrowserTab(s.url, s.title.ifEmpty { if (old?.url == s.url) old.title else "" })
+        val next = if (t.list.getOrNull(t.current) == now) t else t.copy(list = t.list.toMutableList().also { it[t.current] = now })
+        if (persist) saveTabs(next) else _tabs.value = next
+    }
+
+    /** The page the last session left open in this tab, to show when Browse opens. */
+    private var restored = false
+
+    fun restoreTab() {
+        if (restored) return
+        restored = true
+        val tab = _tabs.value.list.getOrNull(_tabs.value.current) ?: return
+        if (_state.value.url.isEmpty() && tab.url.isNotEmpty()) load(tab.url)
+    }
+
+    fun newTab(): Boolean {
+        syncTab()
+        val t = _tabs.value
+        if (t.list.size >= MAX_TABS) return false
+        saveTabs(Tabs(t.list + BrowserTab(), t.list.size))
+        home()
+        return true
+    }
+
+    fun switchTab(i: Int) {
+        syncTab()
+        val t = _tabs.value
+        if (i == t.current || i !in t.list.indices) return
+        saveTabs(t.copy(current = i))
+        show(t.list[i])
+    }
+
+    fun closeTab(i: Int) {
+        syncTab()
+        val t = _tabs.value
+        if (i !in t.list.indices) return
+        val list = t.list.toMutableList().apply { removeAt(i) }.ifEmpty { mutableListOf(BrowserTab()) }
+        val current = when {
+            i < t.current -> t.current - 1
+            i == t.current -> minOf(i, list.lastIndex)
+            else -> t.current
+        }
+        saveTabs(Tabs(list, current))
+        if (i == t.current || t.list.size == 1) show(list[current])
+    }
+
+    private fun show(tab: BrowserTab) {
+        home()
+        if (tab.url.isNotEmpty()) load(tab.url)
+    }
+
     private var view: WebView? = null
     val webView: WebView get() = view ?: create().also { view = it }
 
     fun load(input: String) {
         val url = MediaSniffer.toUrl(input) ?: return
+        restored = true
         newPage(url)
         _state.value = _state.value.copy(progress = 5)
+        syncTab()
         webView.loadUrl(url)
     }
 
@@ -106,6 +186,7 @@ class BrowserController(private val activity: ComponentActivity) {
         _found.value = null
         dismissedPage = null
         _state.value = BrowserState(generation = _state.value.generation + 1)
+        syncTab()
     }
 
     /** Hides the pop-up; it stays away until another page plays something. */
@@ -128,7 +209,7 @@ class BrowserController(private val activity: ComponentActivity) {
     fun pauseMedia() { view?.evaluateJavascript(PAUSE_ALL, null) }
 
     fun onResume() { view?.onResume() }
-    fun onPause() { view?.onPause() }
+    fun onPause() { view?.onPause(); syncTab(persist = true) }
 
     fun destroy() {
         hideCustomView()
@@ -217,6 +298,7 @@ class BrowserController(private val activity: ComponentActivity) {
     private fun update(v: WebView) {
         val url = v.url?.takeIf { it != "about:blank" } ?: _state.value.url
         _state.value = _state.value.copy(url = url, title = v.title.orEmpty(), canGoBack = v.canGoBack(), canGoForward = v.canGoForward())
+        syncTab()
     }
 
     private fun addMedia(url: String) {
@@ -353,6 +435,7 @@ class BrowserController(private val activity: ComponentActivity) {
         const val BRIDGE = "AceBridge"
         const val KEY_CLEAR_CACHE = "clearCacheOnNextStart"
         const val MAX_MEDIA = 20
+        const val MAX_TABS = 12
         val BLOCKED_SCHEMES = setOf("file", "content", "javascript", "data", "blob", "about", "chrome", "android-app")
 
         /**

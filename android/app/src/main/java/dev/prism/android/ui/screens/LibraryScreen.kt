@@ -110,6 +110,9 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
         value = withContext(Dispatchers.IO) { all.filterNot { t -> t.contentUri?.let { Publisher.exists(context, it.toUri()) } ?: false }.map { it.id }.toSet() }
     }
     val total = all.sumOf { it.savedSize }
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
+    var statuses by rememberSaveable { mutableStateOf(false) }
+    if (statuses && prefs.statusSaver) return StatusScreen(vm, bottomPadding, onClose = { statuses = false })
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(158.dp),
@@ -137,6 +140,20 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                         style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
                     )
                 }
+            }
+        }
+        if (prefs.statusSaver && !selecting) item(key = "status", span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Prism.colors.card).clickable { statuses = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(AceIcons.PhotoLibrary, null, tint = Prism.colors.green, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("WhatsApp Status", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
+                    Text("Save photos and videos from statuses you watched", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                }
+                Icon(AceIcons.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.size(20.dp))
             }
         }
         item(key = "search", span = { GridItemSpan(maxLineSpan) }) { SearchField(query) { query = it } }

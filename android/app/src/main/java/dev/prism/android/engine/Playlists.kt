@@ -11,7 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-data class PlaylistEntry(val url: String, val title: String, val durationSec: Int)
+data class PlaylistEntry(val url: String, val title: String, val durationSec: Int, val uploader: String = "", val thumbnail: String = "")
 data class PlaylistInfo(val title: String, val site: String?, val entries: List<PlaylistEntry>)
 
 /** Playlists, channels' video lists and Instagram profiles' reels: list the items, then queue each one. */
@@ -46,6 +46,29 @@ object Playlists {
         return parse(out, url)
     }
 
+    /** Searches YouTube or SoundCloud for [query]; the results come back as a list, like a playlist. */
+    fun search(context: Context, query: String, site: String, count: Int): PlaylistInfo {
+        MediaEngine.ensureReady(context)
+        val n = count.coerceIn(10, 50)
+        val prefix = if (site == "soundcloud") "scsearch$n:" else "ytsearch$n:"
+        val req = YoutubeDLRequest(prefix + query.trim().take(200)).apply {
+            addOption("--ignore-config")
+            addOption("--flat-playlist")
+            addOption("--socket-timeout", 20)
+            addOption("-J")
+        }
+        val out = MediaEngine.withRetries(context) { YoutubeDL.getInstance().execute(req).out }
+        return parse(out, query).copy(title = query.trim(), site = if (site == "soundcloud") "SoundCloud" else "YouTube")
+    }
+
+    /** Typed words, not a link: these go to search. */
+    fun isSearchText(text: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty() || MediaOptions.extractUrl(t) != null) return false
+        // "example.com/video" without http is a link, not words.
+        return !Regex("""^[\w-]+(\.[\w-]+)+(/\S*)?$""").matches(t)
+    }
+
     internal fun parse(json: String, fallbackTitle: String): PlaylistInfo {
         val root = Json.parseToJsonElement(json.substring(json.indexOf('{'))).jsonObject
         fun JsonObject.str(k: String) = this[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
@@ -57,7 +80,17 @@ object Playlists {
                 if (link.isNotBlank() && !link.startsWith("http") && e.str("ie_key") == "Youtube") link = "https://www.youtube.com/watch?v=$link"
                 if (!MediaEngine.isWebLink(link)) continue
                 val dur = runCatching { e["duration"]?.jsonPrimitive?.doubleOrNull }.getOrNull() ?: 0.0
-                add(PlaylistEntry(link, e.str("title").ifBlank { "Item ${i + 1}" }, dur.toInt()))
+                val id = e.str("id")
+                val thumb = runCatching { e["thumbnails"]?.jsonArray?.lastOrNull()?.jsonObject?.str("url") }.getOrNull().orEmpty()
+                    .ifBlank { e.str("thumbnail") }
+                    .ifBlank { if (e.str("ie_key") == "Youtube" && id.isNotBlank()) "https://i.ytimg.com/vi/$id/mqdefault.jpg" else "" }
+                add(
+                    PlaylistEntry(
+                        link, e.str("title").ifBlank { "Item ${i + 1}" }, dur.toInt(),
+                        uploader = e.str("channel").ifBlank { e.str("uploader") },
+                        thumbnail = thumb.takeIf { it.startsWith("https://") }.orEmpty(),
+                    )
+                )
             }
         }
         return PlaylistInfo(root.str("title").ifBlank { fallbackTitle }, root.str("extractor_key").ifBlank { null }, entries)

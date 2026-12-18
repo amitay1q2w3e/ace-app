@@ -78,6 +78,10 @@ fun AnalyzeSheet(
     onDownloadPlaylist: (PlaylistInfo, Boolean) -> Unit = { _, _ -> },
     onDownloadPage: (PageMedia, PageVideo, Boolean) -> Unit = { _, _, _ -> },
     onClassic: (String) -> Unit = {},
+    onOpenResult: (String) -> Unit = {},
+    onSearch: (String, String) -> Unit = { _, _ -> },
+    canGoBack: Boolean = false,
+    onBack: () -> Unit = {},
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -87,12 +91,22 @@ fun AnalyzeSheet(
         dragHandle = { BottomSheetDefaults.DragHandle(color = Prism.colors.tertiaryLabel) },
     ) {
         Column(Modifier.fillMaxWidth().heightIn(min = 260.dp).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
+            if (canGoBack && analysis !is Analysis.Search) {
+                Row(
+                    Modifier.clickable(onClick = onBack).padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(AceIcons.ArrowBackIosNew, null, tint = Prism.colors.accent, modifier = Modifier.size(18.dp))
+                    Text("Results", style = PrismType.body, color = Prism.colors.accent)
+                }
+            }
             when (analysis) {
                 is Analysis.Loading -> Loading(analysis.url)
                 is Analysis.Media -> MediaChoice(analysis.info, prefs, onDownload)
                 is Analysis.File -> FileChoice(analysis, onDownloadFile)
                 is Analysis.Playlist -> PlaylistChoice(analysis.info, prefs, onDownloadPlaylist)
                 is Analysis.Page -> PageChoice(analysis.media, prefs, onDownloadPage, onClassic)
+                is Analysis.Search -> SearchChoice(analysis, prefs, onOpenResult, onSearch, onDownloadPlaylist)
                 is Analysis.Failed -> Failed(analysis, onRetry, onUpdateEngine)
             }
         }
@@ -104,9 +118,10 @@ private fun Loading(url: String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         CircularProgressIndicator(Modifier.size(40.dp), color = Prism.colors.accent, strokeWidth = 3.dp)
         Spacer(Modifier.height(20.dp))
-        Text("Looking at the link…", style = PrismType.headline, color = Prism.colors.label)
+        val words = !url.startsWith("http", ignoreCase = true)
+        Text(if (words) "Searching…" else "Looking at the link…", style = PrismType.headline, color = Prism.colors.label)
         Spacer(Modifier.height(4.dp))
-        Text(Format.host(url), style = PrismType.subhead, color = Prism.colors.secondaryLabel)
+        Text(if (words) "“$url”" else Format.host(url), style = PrismType.subhead, color = Prism.colors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(16.dp))
         Text(
             "The very first time takes a little longer while the video engine starts.",
@@ -310,6 +325,81 @@ private fun PlaylistChoice(info: PlaylistInfo, prefs: Prefs, onDownload: (Playli
         style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
     )
+}
+
+/** Search results: tap one to pick its quality, or select several and download them together. */
+@Composable
+private fun SearchChoice(
+    a: Analysis.Search, prefs: Prefs,
+    onOpen: (String) -> Unit, onSearch: (String, String) -> Unit, onDownload: (PlaylistInfo, Boolean) -> Unit,
+) {
+    val info = a.info
+    var selecting by rememberSaveable(a.url, a.site) { mutableStateOf(false) }
+    var picked by rememberSaveable(a.url, a.site) { mutableStateOf(emptyList<Int>()) }
+    var audio by rememberSaveable(a.url) { mutableIntStateOf(if (a.site == "soundcloud") 1 else 0) }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("“${a.url}”", style = PrismType.headline, color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("${info.entries.size} results on ${info.site ?: "YouTube"}", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+    }
+    SegmentedControl(
+        listOf("YouTube", "SoundCloud"), if (a.site == "soundcloud") 1 else 0,
+        onSelect = { i -> val site = if (i == 1) "soundcloud" else "youtube"; if (site != a.site) onSearch(a.url, site) },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillButton(if (selecting) "Done" else "Select", onClick = { selecting = !selecting; picked = emptyList() }, icon = AceIcons.Checklist, filled = false)
+        if (selecting) PillButton("Pick all", onClick = { picked = info.entries.indices.toList() }, filled = false)
+    }
+    Spacer(Modifier.height(8.dp))
+    if (info.entries.isEmpty()) {
+        Text("Nothing found. Try other words.", style = PrismType.body, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(24.dp))
+        return
+    }
+    GroupCard {
+        info.entries.forEachIndexed { i, e ->
+            val on = i in picked
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable { if (selecting) picked = if (on) picked - i else picked + i else onOpen(e.url) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (selecting) { CheckDot(on); Spacer(Modifier.width(10.dp)) }
+                Box {
+                    Thumb(e.thumbnail.ifBlank { null }, null, if (a.site == "soundcloud") Kind.AUDIO else Kind.VIDEO,
+                        Modifier.width(if (a.site == "soundcloud") 56.dp else 96.dp).aspectRatio(if (a.site == "soundcloud") 1f else 16f / 9f), corner = 8.dp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(e.title, style = PrismType.subhead.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(e.uploader.ifBlank { null }, e.durationSec.takeIf { it > 0 }?.let { Format.clock(it.toLong()) }).joinToString(" · "),
+                        style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (!selecting) Icon(AceIcons.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.size(18.dp))
+            }
+            if (i < info.entries.lastIndex) RowDivider(inset = 12.dp)
+        }
+    }
+    if (selecting) {
+        SegmentedControl(listOf("Video", "Audio only"), audio, onSelect = { audio = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        PillButton(
+            text = "Download ${picked.size}",
+            onClick = { if (picked.isNotEmpty()) onDownload(info.copy(entries = picked.sorted().map { info.entries[it] }), audio == 1) },
+            icon = AceIcons.Download, large = true,
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        )
+        Text(
+            if (audio == 1) "Each as ${prefs.audioFormat.uppercase()}." else "Each in the best quality up to ${if (prefs.videoQuality > 0) "${prefs.videoQuality}p" else "the highest"}.",
+            style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+        )
+    } else {
+        Text("Tap a result to choose its quality.", style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp))
+    }
 }
 
 @Composable

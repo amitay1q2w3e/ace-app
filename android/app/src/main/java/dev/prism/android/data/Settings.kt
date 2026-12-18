@@ -28,6 +28,11 @@ data class Prefs(
     val resumePlayback: Boolean = true,  // reopen a song or video where you stopped
     val skipSilence: Boolean = false,
     val miniPlayer: Boolean = true,      // the bar above the tabs while something plays
+    val search: Boolean = true,          // words typed in the link bar search for videos
+    val searchSite: String = "youtube",  // youtube or soundcloud
+    val searchResults: Int = 20,         // 10..50
+    val statusSaver: Boolean = true,     // show the WhatsApp Status saver in Library
+    val statusTreeUri: String = "",      // the .Statuses folder the person opened
 )
 
 class Settings(context: Context) {
@@ -58,6 +63,11 @@ class Settings(context: Context) {
         resumePlayback = sp.getBoolean("resumePlayback", true),
         skipSilence = sp.getBoolean("skipSilence", false),
         miniPlayer = sp.getBoolean("miniPlayer", true),
+        search = sp.getBoolean("search", true),
+        searchSite = sp.getString("searchSite", "youtube") ?: "youtube",
+        searchResults = sp.getInt("searchResults", 20),
+        statusSaver = sp.getBoolean("statusSaver", true),
+        statusTreeUri = sp.getString("statusTreeUri", "") ?: "",
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -85,6 +95,11 @@ class Settings(context: Context) {
             putBoolean("resumePlayback", p.resumePlayback)
             putBoolean("skipSilence", p.skipSilence)
             putBoolean("miniPlayer", p.miniPlayer)
+            putBoolean("search", p.search)
+            putString("searchSite", p.searchSite.takeIf { it in setOf("youtube", "soundcloud") } ?: "youtube")
+            putInt("searchResults", p.searchResults.coerceIn(10, 50))
+            putBoolean("statusSaver", p.statusSaver)
+            putString("statusTreeUri", p.statusTreeUri.takeIf { it.startsWith("content://") }.orEmpty())
         }
         _prefs.value = read()
     }

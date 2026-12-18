@@ -21,6 +21,7 @@ import dev.prism.android.engine.MediaEngine
 import dev.prism.android.engine.MediaInfo
 import dev.prism.android.engine.MediaOptions
 import dev.prism.android.engine.PlaylistInfo
+import dev.prism.android.engine.Playlists
 import dev.prism.android.update.Release
 import dev.prism.android.update.Updater
 import dev.prism.android.engine.QualityOption
@@ -143,6 +144,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun analyze(text: String) {
+        if (prefs.value.search && Playlists.isSearchText(text)) return search(text, prefs.value.searchSite)
         val url = MediaOptions.extractUrl(text.trim()) ?: text.trim()
         if (url.isBlank()) return
         if (_clip.value == url) _clip.value = null
@@ -180,6 +182,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun retry(url: String) = if (lastLinks.firstOrNull() == url) analyzeAny(lastLinks) else analyze(url)
 
+    /** Opens one search result to pick its quality; Back in the sheet returns to the results. */
+    fun openResult(url: String) {
+        val now = _analysis.value
+        if (now is Analysis.Search) lastSearch = now
+        analyze(url)
+    }
+
+    /** The results the person came from, if any. */
+    fun backToResults(): Boolean {
+        val s = lastSearch ?: return false
+        analyzeJob?.cancel()
+        _analysis.value = s
+        lastSearch = null
+        return true
+    }
+    private var lastSearch: Analysis.Search? = null
+    val canGoBackToResults: Boolean get() = lastSearch != null
+
     /** Shows a result only if the sheet is still waiting for it. */
     private fun settle(url: String, result: Analysis) {
         val now = _analysis.value
@@ -187,6 +207,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeAnalysis() {
+        lastSearch = null
         analyzeJob?.cancel()
         _analysis.value = null
     }
@@ -212,6 +233,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
     }
 
+    /** Words typed in the link bar: lists matching videos (YouTube) or tracks (SoundCloud). */
+    fun search(query: String, site: String) {
+        val q = query.trim().take(200)
+        if (q.isEmpty()) return
+        lastLinks = emptyList()
+        analyzeJob?.cancel()
+        lastSearch = null
+        _analysis.value = Analysis.Loading(q)
+        analyzeJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    Analysis.Search(q, site, Playlists.search(getApplication(), q, site, prefs.value.searchResults))
+                } catch (t: Throwable) {
+                    Analysis.Failed(q, "Search didn't work. ${MediaEngine.friendlyError(t)}", MediaEngine.rawError(t))
+                }
+            }
+            settle(q, result)
+        }
+    }
+
     /** Analyzes a link with yt-dlp only, skipping the page reader (more formats, slower). */
     fun analyzeClassic(url: String) {
         lastLinks = emptyList()
@@ -228,6 +269,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         downloads.addFile(a.url, a.probe, a.kind)
         closeAnalysis()
         show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+    }
+
+    /** Copies the picked WhatsApp statuses to storage and lists them in Library. */
+    fun saveStatuses(items: List<dev.prism.android.status.StatusItem>) {
+        viewModelScope.launch {
+            var ok = 0
+            var error: String? = null
+            for (item in items) {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching { dev.prism.android.status.StatusSaver.save(getApplication(), item, prefs.value.saveTreeUri) }
+                }
+                saved.onFailure { error = it.message }
+                saved.getOrNull()?.let { s ->
+                    ok++
+                    downloads.addFinished(
+                        dev.prism.android.data.DownloadTask(
+                            id = java.util.UUID.randomUUID().toString(),
+                            url = item.uri.toString(),
+                            kind = if (item.isVideo) dev.prism.android.data.Kind.VIDEO else dev.prism.android.data.Kind.FILE,
+                            title = s.name.substringBeforeLast('.'),
+                            status = dev.prism.android.data.Status.COMPLETED,
+                            site = "WhatsApp Status",
+                            direct = true,
+                            mimeType = s.mime,
+                            totalBytes = s.size,
+                            downloadedBytes = s.size,
+                            progress = 1f,
+                            contentUri = s.uri.toString(),
+                            savedName = s.name,
+                            savedSize = s.size,
+                            finishedAt = System.currentTimeMillis(),
+                        )
+                    )
+                }
+            }
+            show(if (ok == items.size) "Saved $ok to your library" else "Saved $ok of ${items.size}${error?.let { ": ${it.take(80)}" }.orEmpty()}")
+        }
     }
 
     fun pause(id: String) = downloads.pause(id)

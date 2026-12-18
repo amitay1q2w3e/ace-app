@@ -210,6 +210,12 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
     private fun existing(url: String, same: (DownloadTask) -> Boolean) =
         _tasks.value.firstOrNull { (it.url == url || it.pageUrl == url) && (it.status.isActive || it.status == Status.PAUSED) && same(it) }
 
+    /** A file saved some other way (a WhatsApp status): listed in Library as finished. */
+    fun addFinished(task: DownloadTask) {
+        _tasks.update { listOf(task) + it }
+        saves.trySend(Unit)
+    }
+
     private fun add(task: DownloadTask): DownloadTask {
         _tasks.update { listOf(task) + it }
         saves.trySend(Unit)

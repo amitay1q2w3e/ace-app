@@ -151,6 +151,46 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
         }
         SectionFooter("Ace opens the post in a hidden browser, finds the video the page shows, and downloads it in parts (Connections per file). Nothing is signed in: only public posts.")
 
+        SectionHeader("Search")
+        GroupCard {
+            GroupRow("Search from the link bar", icon = AceIcons.Search, iconColor = Brand.sky) {
+                PrismSwitch(prefs.search) { on -> vm.updatePrefs { it.copy(search = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Search on", icon = AceIcons.Explore, iconColor = Brand.gray) {
+                Box(Modifier.size(width = 206.dp, height = 34.dp)) {
+                    SegmentedControl(listOf("YouTube", "SoundCloud"), if (prefs.searchSite == "soundcloud") 1 else 0, onSelect = { i ->
+                        vm.updatePrefs { it.copy(searchSite = if (i == 1) "soundcloud" else "youtube") }
+                    })
+                }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Results", icon = AceIcons.Sort, iconColor = Brand.gray) {
+                Box(Modifier.size(width = 186.dp, height = 34.dp)) {
+                    val steps = listOf(10, 20, 40)
+                    SegmentedControl(steps.map { "$it" }, steps.indexOf(prefs.searchResults).coerceAtLeast(0), onSelect = { i ->
+                        vm.updatePrefs { it.copy(searchResults = steps[i]) }
+                    })
+                }
+            }
+        }
+        SectionFooter("Type words instead of a link to find videos or songs. Tap a result to pick its quality.")
+
+        SectionHeader("WhatsApp Status")
+        GroupCard {
+            GroupRow("Show Status saver in Library", icon = AceIcons.PhotoLibrary, iconColor = Brand.deepTeal) {
+                PrismSwitch(prefs.statusSaver) { on -> vm.updatePrefs { it.copy(statusSaver = on) } }
+            }
+            if (prefs.statusTreeUri.isNotEmpty()) {
+                RowDivider(inset = 59.dp)
+                GroupRow("Forget the status folder", icon = AceIcons.Refresh, iconColor = Brand.gray, titleColor = Prism.colors.accent, onClick = {
+                    runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(prefs.statusTreeUri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    vm.updatePrefs { it.copy(statusTreeUri = "") }
+                })
+            }
+        }
+        SectionFooter("Statuses stay on your phone. Ace only reads the folder you open and copies what you pick.")
+
         SectionHeader("Files")
         GroupCard {
             GroupRow("Add title and artist", icon = AceIcons.Label, iconColor = Brand.gray) {

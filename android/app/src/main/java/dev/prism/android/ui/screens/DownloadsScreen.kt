@@ -195,12 +195,12 @@ private fun LinkBar(onSubmit: (String) -> Unit, onPaste: () -> String?) {
             singleLine = true,
             textStyle = PrismType.body.copy(color = Prism.colors.label),
             cursorBrush = SolidColor(Prism.colors.accent),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Go, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onGo = { submit() }),
             modifier = Modifier.weight(1f),
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (text.isEmpty()) Text("Paste a video or file link", style = PrismType.body, color = Prism.colors.tertiaryLabel, maxLines = 1)
+                    if (text.isEmpty()) Text("Paste a link or search", style = PrismType.body, color = Prism.colors.tertiaryLabel, maxLines = 1)
                     inner()
                 }
             },

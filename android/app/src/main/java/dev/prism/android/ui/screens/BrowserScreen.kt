@@ -1,6 +1,11 @@
 package dev.prism.android.ui.screens
 
 import dev.prism.android.ui.icons.AceIcons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import dev.prism.android.ui.Format
 import android.content.pm.ActivityInfo
 import android.view.View
 import android.view.ViewGroup
@@ -112,6 +117,7 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
     // Registered before the address bar's handler, so a back press first closes the address bar.
     BackHandler(enabled = !onStart) { if (state.canGoBack) browser.goBack() else browser.home() }
     DisposableEffect(Unit) {
+        browser.restoreTab()
         browser.onResume()
         onDispose { browser.pauseMedia() } // leaving the tab stops the sound
     }
@@ -122,7 +128,10 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(bottom = bottom)) {
         if (onStart) {
             LargeTitleHeader("Browse")
-            AddressBar(state.url, loading = false, onSubmit = browser::load, onReload = {}, onStop = {}, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            Row(Modifier.padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                AddressBar(state.url, loading = false, onSubmit = browser::load, onReload = {}, onStop = {}, modifier = Modifier.weight(1f))
+                TabsButton(browser, vm)
+            }
             StartPage(browser.bookmarks, onOpen = browser::load, modifier = Modifier.weight(1f))
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -156,6 +165,7 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
                         )
                     }
                 }
+                TabsButton(browser, vm)
                 CircleIconButton(
                     AceIcons.Download, "Download from this page",
                     onClick = { vm.analyzeAny(browser.candidates(found)) },
@@ -180,6 +190,61 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
                     onDismiss = browser::dismissFound,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
+            }
+        }
+    }
+}
+
+/** The open tabs: a square with their count; tap for the list. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TabsButton(browser: BrowserController, vm: MainViewModel) {
+    val tabs by browser.tabs.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
+    Box(
+        Modifier.padding(horizontal = 4.dp).size(40.dp).clip(CircleShape).clickable { open = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(22.dp).border(1.8.dp, Prism.colors.label, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+            Text("${tabs.list.size}", style = PrismType.caption.copy(fontWeight = FontWeight.Bold), color = Prism.colors.label)
+        }
+    }
+    if (!open) return
+    ModalBottomSheet(
+        onDismissRequest = { open = false },
+        containerColor = if (Prism.colors.isDark) Prism.colors.card else Prism.colors.background,
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Tabs", style = PrismType.title3, color = Prism.colors.label, modifier = Modifier.weight(1f))
+                PillButton("New tab", onClick = {
+                    open = false
+                    if (!browser.newTab()) vm.show("Close a tab first (12 at most)")
+                }, icon = AceIcons.Add, filled = false)
+            }
+            Spacer(Modifier.height(8.dp))
+            GroupCard {
+                tabs.list.forEachIndexed { i, t ->
+                    val current = i == tabs.current
+                    Row(
+                        Modifier.fillMaxWidth().clickable { open = false; browser.switchTab(i) }
+                            .background(if (current) Prism.colors.accent.copy(alpha = 0.12f) else Color.Transparent)
+                            .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(AceIcons.Tab, null, tint = if (current) Prism.colors.accent else Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                t.title.ifBlank { if (t.url.isEmpty()) "Start page" else Format.host(t.url) },
+                                style = PrismType.body, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            if (t.url.isNotEmpty()) Text(Format.host(t.url), style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1)
+                        }
+                        CircleIconButton(AceIcons.Close, "Close tab", onClick = { browser.closeTab(i) }, tint = Prism.colors.secondaryLabel, background = Color.Transparent, size = 36.dp)
+                    }
+                    if (i < tabs.list.lastIndex) RowDivider(inset = 46.dp)
+                }
             }
         }
     }
