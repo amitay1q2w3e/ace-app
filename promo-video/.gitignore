@@ -1,0 +1,5 @@
+node_modules/
+out/
+sound/*.wav
+sound/stems/
+__pycache__/

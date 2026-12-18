@@ -1,0 +1,227 @@
+package dev.prism.android.ui.screens
+
+import android.content.Intent
+import android.provider.Settings as AndroidSettings
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.prism.android.BuildConfig
+import dev.prism.android.ui.MainViewModel
+import dev.prism.android.ui.components.GroupCard
+import dev.prism.android.ui.components.GroupRow
+import dev.prism.android.ui.components.LargeTitleHeader
+import dev.prism.android.ui.components.PrismSwitch
+import dev.prism.android.ui.components.RowDivider
+import dev.prism.android.ui.components.SectionFooter
+import dev.prism.android.ui.components.SectionHeader
+import dev.prism.android.ui.components.SegmentedControl
+import dev.prism.android.ui.components.Stepper
+import dev.prism.android.ui.theme.Prism
+import dev.prism.android.ui.theme.PrismType
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import dev.prism.android.ui.components.AceLogo
+import dev.prism.android.ui.theme.Brand
+import dev.prism.android.data.Kind
+
+private val QUALITIES = listOf(0 to "Best available", 2160 to "2160p (4K)", 1440 to "1440p", 1080 to "1080p", 720 to "720p", 480 to "480p", 360 to "360p")
+
+@Composable
+fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> Unit) {
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val version by vm.engineVersion.collectAsStateWithLifecycle()
+    val busy by vm.engineBusy.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var qualityMenu by remember { mutableStateOf(false) }
+    var licenses by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.loadEngineVersion() }
+
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState()).padding(bottom = bottomPadding + 28.dp)) {
+        LargeTitleHeader("Settings")
+
+        SectionHeader("Video")
+        GroupCard {
+            Box {
+                GroupRow(
+                    "Preferred quality", icon = Icons.Rounded.HighQuality, iconColor = Brand.violet,
+                    value = QUALITIES.firstOrNull { it.first == prefs.videoQuality }?.second ?: "${prefs.videoQuality}p",
+                    chevron = true, onClick = { qualityMenu = true },
+                )
+                DropdownMenu(qualityMenu, onDismissRequest = { qualityMenu = false }) {
+                    QUALITIES.forEach { (h, label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = { qualityMenu = false; vm.updatePrefs { it.copy(videoQuality = h) } })
+                    }
+                }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Most compatible (H.264)", icon = Icons.Rounded.Movie, iconColor = Brand.orange) {
+                PrismSwitch(prefs.preferH264) { on -> vm.updatePrefs { it.copy(preferH264 = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Audio format", icon = Icons.Rounded.MusicNote, iconColor = Brand.pink) {
+                Box(Modifier.size(width = 132.dp, height = 34.dp)) {
+                    SegmentedControl(listOf("MP3", "M4A"), if (prefs.audioFormat == "m4a") 1 else 0, onSelect = { i ->
+                        vm.updatePrefs { it.copy(audioFormat = if (i == 1) "m4a" else "mp3") }
+                    })
+                }
+            }
+        }
+        SectionFooter("H.264 plays on every phone and TV. Turn it off for smaller VP9 or AV1 files.")
+
+        SectionHeader("Downloads")
+        GroupCard {
+            GroupRow("At the same time", icon = Icons.Rounded.Download, iconColor = Prism.colors.accent, value = "${prefs.maxParallel}  ") {
+                Stepper(prefs.maxParallel, 1..4) { n -> vm.updatePrefs { it.copy(maxParallel = n) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Connections per file", icon = Icons.Rounded.Lan, iconColor = Brand.purple, value = "${prefs.fileConnections}  ") {
+                Stepper(prefs.fileConnections, 1..16) { n -> vm.updatePrefs { it.copy(fileConnections = n) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Stream fragments", icon = Icons.Rounded.Bolt, iconColor = Brand.amber, value = "${prefs.streamFragments}  ") {
+                Stepper(prefs.streamFragments, 1..16) { n -> vm.updatePrefs { it.copy(streamFragments = n) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Wi-Fi only", icon = Icons.Rounded.Wifi, iconColor = Brand.sky) {
+                PrismSwitch(prefs.wifiOnly) { on -> vm.updatePrefs { it.copy(wifiOnly = on) } }
+            }
+        }
+        SectionFooter("More connections help on servers that slow down each one. Downloads pause on mobile data with Wi-Fi only on, and continue on Wi-Fi.")
+
+        SectionHeader("Files")
+        GroupCard {
+            GroupRow("Add title and artist", icon = Icons.Rounded.Label, iconColor = Brand.gray) {
+                PrismSwitch(prefs.embedMetadata) { on -> vm.updatePrefs { it.copy(embedMetadata = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Saved in", icon = Icons.Rounded.Folder, iconColor = Brand.amber, subtitle = listOf(Kind.VIDEO, Kind.AUDIO, Kind.FILE).joinToString(" · ") { folderOf(it) })
+        }
+
+        SectionHeader("Privacy & look")
+        GroupCard {
+            GroupRow("Offer copied links", icon = Icons.Rounded.ContentPaste, iconColor = Brand.deepTeal) {
+                PrismSwitch(prefs.clipboardDetect) { on -> vm.updatePrefs { it.copy(clipboardDetect = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Clear browsing data", icon = Icons.Rounded.DeleteSweep, iconColor = Brand.pink, onClick = onClearBrowsing)
+            RowDivider(inset = 59.dp)
+            GroupRow("Appearance", icon = Icons.Rounded.DarkMode, iconColor = Brand.purple) {
+                Box(Modifier.size(width = 186.dp, height = 34.dp)) {
+                    val idx = when (prefs.theme) { "light" -> 1; "dark" -> 2; else -> 0 }
+                    SegmentedControl(listOf("Auto", "Light", "Dark"), idx, onSelect = { i ->
+                        vm.updatePrefs { it.copy(theme = listOf("system", "light", "dark")[i]) }
+                    })
+                }
+            }
+        }
+        SectionFooter("Ace looks at the clipboard only while it is open, and only offers the link: nothing downloads until you tap. Clearing browsing data signs you out of sites in the Browse tab.")
+
+        SectionHeader("Video engine")
+        GroupCard {
+            GroupRow("yt-dlp", icon = Icons.Rounded.Info, iconColor = Brand.gray, value = version ?: "…")
+            RowDivider(inset = 59.dp)
+            GroupRow(
+                if (busy) "Updating…" else "Update video engine", icon = Icons.Rounded.SystemUpdate, iconColor = Prism.colors.accent,
+                titleColor = if (busy) Prism.colors.secondaryLabel else Prism.colors.accent,
+                onClick = if (busy) null else vm::updateEngine,
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Prism.colors.accent)
+            }
+        }
+        SectionFooter("Sites change often. If a link stops working, update the engine. It downloads the newest yt-dlp from its official GitHub releases.")
+
+        SectionHeader("Background")
+        GroupCard {
+            GroupRow(
+                "Battery optimisation", icon = Icons.Rounded.BatteryChargingFull, iconColor = Brand.deepTeal, chevron = true,
+                onClick = { runCatching { context.startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } },
+            )
+        }
+        SectionFooter("Some phones stop apps in the background. If long downloads pause by themselves, let Ace run without battery limits.")
+
+        SectionHeader("About")
+        GroupCard {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                AceLogo(Modifier.size(58.dp))
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text("Ace", style = PrismType.title3, color = Prism.colors.label)
+                    Text("Download at lightning speed", style = PrismType.subhead, color = Prism.colors.secondaryLabel)
+                }
+            }
+            RowDivider()
+            GroupRow("Version", value = BuildConfig.VERSION_NAME)
+            RowDivider()
+            GroupRow("Open-source licences", chevron = true, onClick = { licenses = true })
+            RowDivider()
+            GroupRow("Fair use", icon = null, subtitle = "Download only what you have the right to. Respect each site's terms.", onClick = null)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Ace was inspired by Prism for desktop by FortoGraphy (MIT). It shares no code with it.",
+            style = PrismType.footnote, color = Prism.colors.tertiaryLabel, modifier = Modifier.padding(horizontal = 36.dp),
+        )
+    }
+
+    if (licenses) {
+        AlertDialog(
+            onDismissRequest = { licenses = false },
+            confirmButton = { TextButton(onClick = { licenses = false }) { Text("Done") } },
+            title = { Text("Open-source licences") },
+            text = {
+                Text(
+                    "Ace for Android is free software under the GNU GPL v3.\n\n" +
+                        "• youtubedl-android: GPL-3.0\n• yt-dlp: Unlicense\n• Python: PSF License\n• FFmpeg (with x264, x265): GPL\n" +
+                        "• LAME, GnuTLS: LGPL\n• OpenSSL: Apache-2.0\n• mutagen: GPL-2.0+\n• pycryptodomex: BSD\n" +
+                        "• QuickJS: MIT\n• AndroidX, Jetpack Compose, Media3: Apache-2.0\n• Coil, OkHttp: Apache-2.0\n" +
+                        "• Kotlin, kotlinx: Apache-2.0\n• Jackson, Apache Commons: Apache-2.0",
+                    style = PrismType.subhead,
+                )
+            },
+        )
+    }
+}

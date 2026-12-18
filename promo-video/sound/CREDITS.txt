@@ -1,0 +1,31 @@
+Ace promo: sound credits
+========================
+
+Everything you hear in the promo was made for it, from code, in sound/build_audio.py:
+the music (pads, bass, drums, arpeggio) and every sound effect (whooshes, lifts, drops,
+impacts, ticks, the glint and the end chime). No samples, loops, recordings or presets
+from anyone else are used, so there is no third-party licence to follow and no credit owed.
+
+Why not Freesound, as the storyboard first planned (tip 8)
+- freesound.org's robots.txt bars Claude's crawler from the whole site and bars all bots
+  from its search pages, so automated collection from the site was not an option.
+- Its API needs a personal API key from a Freesound account, which this project does not have.
+If you would rather use recorded CC0 sounds, create a free Freesound API key and the effects
+can be swapped through the official API; each sound's licence would then be listed here.
+
+How the sound follows the picture (tip 7)
+- sound/build_audio.py reads src/cues.json, the same file that drives the animation:
+  shot starts, hero frames, every move (with its sound tag) and every word of text.
+- Whooshes, lifts and drops peak on the frame where the motion is fastest; drops land on the
+  frame where the motion stops (measured from the rendered picture).
+- 120 BPM, a beat every 15 frames: the beat starts on f90, impacts on the hero frames
+  f135, f360, f480, f570, f780 and f900, a soft pop on f660, the glint on f45 and a chime on f900.
+  The music builds through shots 2-4, opens up at 16 s (f480) and resolves on the end card.
+
+Master (tip 8): sound/master.py
+- -14 LUFS integrated (ITU-R BS.1770-4), true peak -1.2 dBTP before encoding.
+- Measured in the delivered MP4 (AAC 256 kb/s): -14.0 LUFS, true peak -1.1 dBTP.
+- The limiter works only on the impacts (at most 2.4 dB, on the end-card hit).
+
+Rebuild: python3 sound/build_audio.py && python3 sound/master.py
+(needs numpy and scipy; writes sound/stems/*.wav, sound/mix.wav and sound/master.wav)

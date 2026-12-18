@@ -1,0 +1,230 @@
+package dev.prism.android.ui.screens
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.prism.android.data.DownloadTask
+import dev.prism.android.data.Kind
+import dev.prism.android.data.Status
+import dev.prism.android.engine.Publisher
+import dev.prism.android.ui.Format
+import dev.prism.android.ui.MainViewModel
+import dev.prism.android.ui.components.EmptyState
+import dev.prism.android.ui.components.LargeTitleHeader
+import dev.prism.android.ui.components.SegmentedControl
+import dev.prism.android.ui.components.Thumb
+import dev.prism.android.ui.theme.Prism
+import dev.prism.android.ui.theme.PrismType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** What the Library can do with a finished download. Handled by the root, which can start other apps. */
+data class LibraryActions(
+    val open: (DownloadTask) -> Unit,
+    val openWith: (DownloadTask) -> Unit,
+    val share: (DownloadTask) -> Unit,
+    val delete: (DownloadTask) -> Unit,
+    val forget: (DownloadTask) -> Unit,
+)
+
+@Composable
+fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions) {
+    val tasks by vm.tasks.collectAsStateWithLifecycle()
+    var filter by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val all = tasks.filter { it.status == Status.COMPLETED && it.contentUri != null }.sortedByDescending { it.finishedAt }
+    val shown = all.filter {
+        when (filter) {
+            1 -> it.kind == Kind.VIDEO
+            2 -> it.kind == Kind.AUDIO
+            3 -> it.kind == Kind.FILE
+            else -> true
+        }
+    }.filter { query.isBlank() || (it.savedName ?: it.title).contains(query.trim(), ignoreCase = true) || (it.site ?: "").contains(query.trim(), ignoreCase = true) }
+
+    // Files deleted in another app: shown dimmed, with "Remove from list".
+    val context = LocalContext.current
+    val missing by produceState(emptySet<String>(), all.map { it.id }) {
+        value = withContext(Dispatchers.IO) { all.filterNot { t -> t.contentUri?.let { Publisher.exists(context, it.toUri()) } ?: false }.map { it.id }.toSet() }
+    }
+    val total = all.sumOf { it.savedSize }
+
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(158.dp),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding + 28.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                // The grid already insets its content by 16 dp; shift the title back so it lines up with the other tabs.
+                // (Compose rejects negative padding, so this must be an offset.)
+                LargeTitleHeader("Library", Modifier.offset(x = (-16).dp))
+                if (all.isNotEmpty()) {
+                    Text(
+                        "${all.size} item${if (all.size == 1) "" else "s"} · ${Format.bytes(total)}",
+                        style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                    )
+                }
+            }
+        }
+        item(key = "search", span = { GridItemSpan(maxLineSpan) }) { SearchField(query) { query = it } }
+        item(key = "filter", span = { GridItemSpan(maxLineSpan) }) {
+            SegmentedControl(listOf("All", "Videos", "Music", "Files"), filter, onSelect = { filter = it })
+        }
+        if (shown.isEmpty()) {
+            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                if (all.isEmpty()) {
+                    EmptyState("Your library is empty", "Finished downloads appear here, and in your phone's gallery, music and files apps.")
+                } else {
+                    Text("Nothing matches.", style = PrismType.subhead, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(24.dp))
+                }
+            }
+        }
+        items(shown, key = { it.id }) { t -> LibraryCard(t, t.id in missing, actions) }
+    }
+}
+
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        BasicTextField(
+            value = query, onValueChange = onChange, singleLine = true,
+            textStyle = PrismType.body.copy(color = Prism.colors.label),
+            cursorBrush = SolidColor(Prism.colors.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text("Search", style = PrismType.body, color = Prism.colors.secondaryLabel)
+                    inner()
+                }
+            },
+        )
+        if (query.isNotEmpty()) {
+            Icon(
+                Icons.Rounded.Close, "Clear", tint = Prism.colors.secondaryLabel,
+                modifier = Modifier.size(18.dp).clip(RoundedCornerShape(50)).combinedClickableCompat { onChange("") },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.combinedClickableCompat(onLongClick: (() -> Unit)? = null, onClick: () -> Unit) =
+    combinedClickable(onClick = onClick, onLongClick = onLongClick)
+
+@Composable
+private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActions) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Column(
+            Modifier.alpha(if (missing) 0.45f else 1f).clip(RoundedCornerShape(12.dp))
+                .combinedClickableCompat(onLongClick = { menu = true }) { if (missing) menu = true else actions.open(t) }
+                // Room under the caption, so the rounded clip (it shapes the press ripple) never cuts the text.
+                .padding(bottom = 8.dp),
+        ) {
+            Box {
+                Thumb(t.thumbnail, t.contentUri, t.kind, Modifier.fillMaxWidth().aspectRatio(16f / 10f), corner = 12.dp)
+                if (t.durationSec > 0) {
+                    Text(
+                        Format.clock(t.durationSec.toLong()), style = PrismType.caption2, color = Color.White,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.55f))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    )
+                }
+                if (t.kind == Kind.AUDIO && t.thumbnail != null) {
+                    Box(
+                        Modifier.align(Alignment.BottomStart).padding(6.dp).size(22.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            Text(
+                (t.savedName ?: t.title).substringBeforeLast('.'), style = PrismType.subhead.copy(fontWeight = FontWeight.Medium),
+                color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (missing) "Deleted in another app" else listOfNotNull(Format.bytes(t.savedSize).takeIf { t.savedSize > 0 }, t.site).joinToString(" · "),
+                style = PrismType.caption, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            if (!missing) {
+                if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text("Play") }, leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) }, onClick = { menu = false; actions.open(t) })
+                DropdownMenuItem(text = { Text("Open with…") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) }, onClick = { menu = false; actions.openWith(t) })
+                DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { menu = false; actions.share(t) })
+                DropdownMenuItem(
+                    text = { Text("Delete file", color = Prism.colors.red) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = Prism.colors.red) },
+                    onClick = { menu = false; actions.delete(t) },
+                )
+            }
+            DropdownMenuItem(text = { Text("Remove from list") }, leadingIcon = { Icon(Icons.Rounded.Close, null) }, onClick = { menu = false; actions.forget(t) })
+        }
+    }
+}

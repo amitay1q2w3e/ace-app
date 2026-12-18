@@ -1,0 +1,256 @@
+package dev.prism.android.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.prism.android.data.Kind
+import dev.prism.android.data.Prefs
+import dev.prism.android.engine.Analysis
+import dev.prism.android.engine.MediaInfo
+import dev.prism.android.engine.MediaOptions
+import dev.prism.android.engine.QualityOption
+import dev.prism.android.ui.Format
+import dev.prism.android.ui.components.GroupCard
+import dev.prism.android.ui.components.GroupRow
+import dev.prism.android.ui.components.KindTile
+import dev.prism.android.ui.components.PillButton
+import dev.prism.android.ui.components.RowDivider
+import dev.prism.android.ui.components.SegmentedControl
+import dev.prism.android.ui.components.Thumb
+import dev.prism.android.ui.theme.Prism
+import dev.prism.android.ui.theme.PrismType
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AnalyzeSheet(
+    analysis: Analysis,
+    prefs: Prefs,
+    onDismiss: () -> Unit,
+    onDownload: (MediaInfo, QualityOption) -> Unit,
+    onDownloadFile: (Analysis.File) -> Unit,
+    onRetry: (String) -> Unit,
+    onUpdateEngine: () -> Unit,
+) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = state,
+        containerColor = if (Prism.colors.isDark) Prism.colors.card else Prism.colors.background,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Prism.colors.tertiaryLabel) },
+    ) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 260.dp).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
+            when (analysis) {
+                is Analysis.Loading -> Loading(analysis.url)
+                is Analysis.Media -> MediaChoice(analysis.info, prefs, onDownload)
+                is Analysis.File -> FileChoice(analysis, onDownloadFile)
+                is Analysis.Failed -> Failed(analysis, onRetry, onUpdateEngine)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Loading(url: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator(Modifier.size(40.dp), color = Prism.colors.accent, strokeWidth = 3.dp)
+        Spacer(Modifier.height(20.dp))
+        Text("Looking at the link…", style = PrismType.headline, color = Prism.colors.label)
+        Spacer(Modifier.height(4.dp))
+        Text(Format.host(url), style = PrismType.subhead, color = Prism.colors.secondaryLabel)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "The very first time takes a little longer while the video engine starts.",
+            style = PrismType.footnote, color = Prism.colors.tertiaryLabel, textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun NotEncrypted() {
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Prism.colors.orange.copy(alpha = 0.14f)).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.LockOpen, null, tint = Prism.colors.orange, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Not encrypted (http). Others on this network could see or change what you download.", style = PrismType.footnote, color = Prism.colors.label)
+    }
+}
+
+@Composable
+private fun MediaChoice(info: MediaInfo, prefs: Prefs, onDownload: (MediaInfo, QualityOption) -> Unit) {
+    val videos = info.options.filter { it.kind == Kind.VIDEO }
+    val audios = info.options.filter { it.kind == Kind.AUDIO }
+    val hasBoth = videos.isNotEmpty() && audios.isNotEmpty()
+    var tab by rememberSaveable(info.url) { mutableIntStateOf(if (videos.isEmpty()) 1 else 0) }
+    val defaultVideo = MediaOptions.defaultOption(videos, prefs.videoQuality)
+    val defaultAudio = audios.firstOrNull { it.audioFormat == prefs.audioFormat } ?: audios.firstOrNull()
+    var chosenId by rememberSaveable(info.url) { mutableStateOf((defaultVideo ?: defaultAudio)?.id) }
+    val shown = if (tab == 0 && videos.isNotEmpty()) videos else audios
+    val chosen = shown.firstOrNull { it.id == chosenId } ?: (if (tab == 0) defaultVideo else defaultAudio) ?: shown.firstOrNull()
+
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Thumb(info.thumbnail, null, Kind.VIDEO, Modifier.width(132.dp).aspectRatio(16f / 9f), corner = 10.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(info.title, style = PrismType.headline, color = Prism.colors.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(3.dp))
+            Text(
+                listOfNotNull(info.uploader, info.site, info.durationSec.takeIf { it > 0 }?.let { Format.clock(it.toLong()) }).joinToString(" · "),
+                style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (info.url.startsWith("http://", ignoreCase = true)) NotEncrypted()
+    if (hasBoth) {
+        SegmentedControl(
+            listOf("Video", "Audio only"), tab,
+            onSelect = { tab = it; chosenId = (if (it == 0) defaultVideo else defaultAudio)?.id },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+    } else {
+        Spacer(Modifier.height(8.dp))
+    }
+    GroupCard {
+        shown.forEachIndexed { i, option ->
+            OptionRow(option, selected = option.id == chosen?.id, onClick = { chosenId = option.id })
+            if (i < shown.lastIndex) RowDivider(inset = 52.dp)
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+    if (chosen != null) {
+        PillButton(
+            text = "Download" + if (chosen.sizeBytes > 0) " · ${Format.bytes(chosen.sizeBytes)}" else "",
+            onClick = { onDownload(info, chosen) },
+            icon = Icons.Rounded.Download,
+            large = true,
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        )
+        Text(
+            "Saved to ${folderOf(chosen.kind)}, so it shows up in your gallery and music apps.",
+            style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+        )
+    }
+}
+
+@Composable
+private fun OptionRow(option: QualityOption, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(24.dp).clip(CircleShape)
+                .then(if (selected) Modifier.background(Prism.colors.accent) else Modifier.border(1.5.dp, Prism.colors.tertiaryLabel, CircleShape)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(option.label, style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
+            Text(option.detail, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(if (option.sizeBytes > 0) Format.bytes(option.sizeBytes) else "", style = PrismType.subhead, color = Prism.colors.secondaryLabel)
+    }
+}
+
+@Composable
+private fun FileChoice(a: Analysis.File, onDownloadFile: (Analysis.File) -> Unit) {
+    val p = a.probe
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        KindTile(a.kind, Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(p.fileName, style = PrismType.headline, color = Prism.colors.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(Format.host(p.finalUrl), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+        }
+    }
+    if (a.url.startsWith("http://", ignoreCase = true) || p.finalUrl.startsWith("http://", ignoreCase = true)) NotEncrypted()
+    Spacer(Modifier.height(8.dp))
+    GroupCard {
+        GroupRow("Size", value = if (p.totalBytes > 0) Format.bytes(p.totalBytes) else "Unknown")
+        RowDivider()
+        GroupRow("Type", value = p.mimeType)
+        RowDivider()
+        GroupRow(
+            "Download",
+            value = if (p.acceptsRanges) "Several connections, resumable" else "One connection",
+        )
+        RowDivider()
+        GroupRow("Saved to", value = folderOf(a.kind))
+    }
+    if (!p.acceptsRanges) {
+        Text(
+            "This server sends the file in one piece, so a paused download starts over.",
+            style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+        )
+    }
+    Spacer(Modifier.height(16.dp))
+    PillButton(
+        text = "Download" + if (p.totalBytes > 0) " · ${Format.bytes(p.totalBytes)}" else "",
+        onClick = { onDownloadFile(a) }, icon = Icons.Rounded.Download, large = true,
+        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Rounded.ErrorOutline, null, tint = Prism.colors.red, modifier = Modifier.size(44.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("Couldn't open this link", style = PrismType.title3, color = Prism.colors.label)
+        Spacer(Modifier.height(6.dp))
+        Text(a.message, style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(a.url, style = PrismType.caption, color = Prism.colors.tertiaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton("Try again", onClick = { onRetry(a.url) }, icon = Icons.Rounded.Refresh, filled = false)
+            if ("Update the video engine" in a.message) PillButton("Update engine", onClick = onUpdateEngine, icon = Icons.Rounded.SystemUpdate)
+        }
+    }
+}

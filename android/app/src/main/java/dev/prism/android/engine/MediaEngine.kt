@@ -1,0 +1,367 @@
+package dev.prism.android.engine
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.core.content.edit
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLException
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import dev.prism.android.data.DownloadTask
+import dev.prism.android.data.Kind
+import dev.prism.android.data.Prefs
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantReadWriteLock
+
+data class MediaInfo(
+    val url: String,
+    val title: String,
+    val uploader: String?,
+    val site: String?,
+    val durationSec: Int,
+    val thumbnail: String?,
+    val options: List<QualityOption>,
+)
+
+/** Progress of a media download, across its streams (video, then audio) and post-processing. */
+data class MediaProgress(
+    val fraction: Float,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val speedBps: Long,
+    val etaSec: Long,
+    val phase: String,
+)
+
+/**
+ * yt-dlp (with Python, QuickJS and ffmpeg) through youtubedl-android. Every call starts a
+ * separate process and blocks until it ends, so call it from a background thread.
+ */
+object MediaEngine {
+    @Volatile private var ready = false
+    private val lock = Any()
+    private val runs = ConcurrentHashMap<String, String>()
+    private val counter = AtomicLong()
+    /** Tasks asked to stop. Checked before the process starts and on every line, so no stop is missed. */
+    private val stopRequested = ConcurrentHashMap.newKeySet<String>()
+    /** Running yt-dlp holds this shared; replacing the yt-dlp file (an update) needs it alone. */
+    private val engineLock = ReentrantReadWriteLock()
+    private const val DAY_MS = 24L * 60 * 60 * 1000
+
+    private inline fun <T> usingEngine(block: () -> T): T {
+        val read = engineLock.readLock()
+        read.lock()
+        try {
+            return block()
+        } finally {
+            read.unlock()
+        }
+    }
+
+    /** Unpacks Python and ffmpeg on first use (a few seconds), then returns at once. */
+    fun ensureReady(context: Context) {
+        if (ready) return
+        synchronized(lock) {
+            if (ready) return
+            YoutubeDL.getInstance().init(context.applicationContext)
+            FFmpeg.getInstance().init(context.applicationContext)
+            ready = true
+        }
+    }
+
+    /** The bundled yt-dlp's version, asked once per run of the app (see [version]). */
+    @Volatile private var askedVersion: String? = null
+    private val VERSION = Regex("""\d{4}\.\d{1,2}\.\d{1,2}(\.\d+)?""")
+
+    /**
+     * yt-dlp's version. The updater records the version it installs, but the copy that ships
+     * inside the app has no record until the first update, so then the file itself is asked.
+     */
+    fun version(context: Context): String? = runCatching {
+        usingEngine {
+            YoutubeDL.getInstance().version(context.applicationContext)?.takeIf { it.isNotBlank() }
+                ?: askedVersion
+                ?: askVersion(context).also { askedVersion = it }
+        }
+    }.getOrNull()
+
+    private fun askVersion(context: Context): String? {
+        ensureReady(context)
+        val request = YoutubeDLRequest(emptyList<String>()).apply {
+            addOption("--ignore-config")
+            addOption("--version")
+        }
+        return YoutubeDL.getInstance().execute(request).out.lineSequence().map { it.trim() }.firstOrNull { VERSION.matches(it) }
+    }
+
+    /**
+     * Gets the newest stable yt-dlp from its GitHub releases. Returns a short status for the UI.
+     * Never replaces yt-dlp under a running download: then it says so and changes nothing.
+     */
+    fun update(context: Context): String {
+        ensureReady(context)
+        val write = engineLock.writeLock()
+        if (!write.tryLock()) return "The engine is busy. Try again when video downloads finish."
+        try {
+            val status = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+            engineState(context).edit { putLong(LAST_CHECK, System.currentTimeMillis()) }
+            return when (status) {
+                YoutubeDL.UpdateStatus.DONE -> "Updated to ${version(context) ?: "the latest version"}"
+                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "Already up to date"
+                null -> "Update finished"
+            }
+        } finally {
+            write.unlock()
+        }
+    }
+
+    /**
+     * Keeps yt-dlp current without anyone having to think of it, because sites change often and
+     * old versions stop working: at most once a day, only on Wi-Fi or another unmetered network,
+     * and only while nothing is using the engine. Failures are silent; the next start tries again.
+     */
+    fun autoUpdate(context: Context) {
+        val state = engineState(context)
+        val now = System.currentTimeMillis()
+        if (now - state.getLong(LAST_CHECK, 0L) in 0 until DAY_MS) return
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        ) return
+        val write = engineLock.writeLock()
+        if (!write.tryLock()) return
+        try {
+            ensureReady(context)
+            YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+            state.edit { putLong(LAST_CHECK, now) }
+        } catch (_: Exception) {
+            // Offline or GitHub unreachable: keep the current version.
+        } finally {
+            write.unlock()
+        }
+    }
+
+    private fun engineState(context: Context) =
+        context.applicationContext.getSharedPreferences("prism_engine", Context.MODE_PRIVATE)
+    private const val LAST_CHECK = "lastUpdateCheck"
+
+    /** Options every call gets: our settings only, nothing from config files, one video at a time. */
+    private fun base(url: String): YoutubeDLRequest {
+        require(isWebLink(url)) { "Not a web link" }
+        return YoutubeDLRequest(url).apply {
+            addOption("--ignore-config")
+            addOption("--no-playlist")
+            addOption("--playlist-items", "1")
+            addOption("--socket-timeout", 20)
+        }
+    }
+
+    /** http(s) only, no spaces, a sane length: it can never be read as an option. */
+    fun isWebLink(url: String) = url.length in 10..4096 && Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(url)
+
+    fun analyze(context: Context, url: String, preferH264: Boolean): MediaInfo {
+        ensureReady(context)
+        val info = usingEngine { YoutubeDL.getInstance().getInfo(base(url)) }
+        val duration = info.duration
+        val formats = info.formats.orEmpty().map {
+            Fmt(
+                id = it.formatId ?: "",
+                ext = it.ext,
+                vcodec = it.vcodec,
+                acodec = it.acodec,
+                height = it.height,
+                fps = it.fps,
+                size = if (it.fileSize > 0) it.fileSize else it.fileSizeApproximate,
+                tbr = it.tbr,
+                width = it.width,
+            )
+        }
+        return MediaInfo(
+            url = info.webpageUrl?.takeIf(::isWebLink) ?: url,
+            title = info.title ?: info.fulltitle ?: url,
+            uploader = info.uploader,
+            site = info.extractorKey,
+            durationSec = duration,
+            thumbnail = info.thumbnail?.takeIf { it.startsWith("https://") || it.startsWith("http://") },
+            options = MediaOptions.build(formats, duration, preferH264),
+        )
+    }
+
+    /**
+     * Downloads [task] into [dir] and returns the finished file. Interrupted downloads keep their
+     * .part files, so running the same task again continues where it stopped.
+     */
+    fun download(context: Context, task: DownloadTask, prefs: Prefs, dir: File, onProgress: (MediaProgress) -> Unit): File {
+        ensureReady(context)
+        dir.mkdirs()
+        if (task.kind == Kind.AUDIO) {
+            unfinishedConversions(dir.list()?.toList().orEmpty(), task.audioFormat ?: "mp3").forEach { File(dir, it).delete() }
+        }
+        val result = File(dir, RESULT)
+        result.delete()
+        val req = base(task.url).apply {
+            addOption("-o", File(dir, "%(title).120B [%(id)s].%(ext)s").absolutePath)
+            addCommands(listOf("--print-to-file", "after_move:filepath", result.absolutePath))
+            addOption("--newline")
+            addOption("--no-mtime")
+            addOption("--windows-filenames")
+            addOption("--retries", 10)
+            addOption("--fragment-retries", 10)
+            addOption("-N", prefs.streamFragments.coerceIn(1, 16))
+            addOption("-f", task.formatSelector ?: "bv*+ba/b")
+            if (task.kind == Kind.AUDIO) {
+                addOption("-x")
+                addOption("--audio-format", task.audioFormat ?: "mp3")
+                if ((task.audioFormat ?: "mp3") == "mp3") addOption("--audio-quality", "0")
+            } else {
+                addOption("-S", if (prefs.preferH264) "res,fps,vcodec:h264,acodec:m4a" else "res,fps")
+                addOption("--merge-output-format", "mp4")
+            }
+            if (prefs.embedMetadata) addOption("--embed-metadata")
+        }
+
+        val tracker = Tracker(task.streams.coerceAtLeast(1), task.totalBytes)
+        val pid = "${task.id}#${counter.incrementAndGet()}"
+        runs[task.id] = pid
+        try {
+            if (task.id in stopRequested) throw DownloadCanceledException()
+            usingEngine {
+                YoutubeDL.getInstance().execute(req, pid) { _, _, line ->
+                    if (task.id in stopRequested) runCatching { YoutubeDL.getInstance().destroyProcessById(pid) }
+                    else if (tracker.feed(line)) onProgress(tracker.snapshot())
+                }
+            }
+        } finally {
+            runs.remove(task.id, pid)
+        }
+
+        val printed = runCatching { result.readLines().lastOrNull { it.isNotBlank() }?.trim() }.getOrNull()?.let(::File)
+        result.delete()
+        if (printed != null && printed.isFile && printed.canonicalPath.startsWith(dir.canonicalPath + File.separator)) return printed
+        // Older yt-dlp or an already finished file: the newest "<title> [id].ext" in the folder.
+        return dir.listFiles()
+            ?.filter { it.isFile && FINAL.matches(it.name) && it.extension.lowercase() !in SKIP }
+            ?.maxByOrNull { it.lastModified() }
+            ?: throw YoutubeDLException("yt-dlp finished without a file")
+    }
+
+    /**
+     * The files to delete before an audio run. yt-dlp converts audio straight into the final
+     * "<title> [id].mp3", so a conversion that was cut off (the app was closed or updated) leaves a
+     * short file that the next run would take as finished. While the downloaded original is still
+     * there, the conversion never completed (yt-dlp deletes the original only after it succeeds):
+     * drop the converted file, and yt-dlp converts again from the original without downloading it.
+     */
+    internal fun unfinishedConversions(names: List<String>, format: String): List<String> {
+        val target = format.lowercase()
+        val finals = names.filter { FINAL.matches(it) }
+        val converted = finals.filter { it.substringAfterLast('.').lowercase() == target }
+        val originals = finals.filter { it.substringAfterLast('.').lowercase().let { ext -> ext != target && ext !in SKIP } }
+        return if (originals.isEmpty()) emptyList() else converted
+    }
+
+    /** Stops the task's yt-dlp run, now or as soon as it starts. Call [clearStop] once the task's job has ended. */
+    fun cancel(taskId: String) {
+        stopRequested += taskId
+        val pid = runs[taskId] ?: return
+        runCatching { YoutubeDL.getInstance().destroyProcessById(pid) }
+    }
+
+    fun clearStop(taskId: String) {
+        stopRequested -= taskId
+    }
+
+    /** True for the exceptions a stopped run ends with. */
+    fun isCanceled(t: Throwable) = t is YoutubeDL.CanceledException || t is DownloadCanceledException
+
+    /** The first "ERROR:" line of yt-dlp, worded for people. */
+    fun friendlyError(t: Throwable): String = friendlyError(t.message ?: t.javaClass.simpleName)
+
+    fun friendlyError(raw: String): String {
+        val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val error = lines.firstOrNull { it.contains("ERROR:") }?.substringAfter("ERROR:")?.trim()
+        if (error == null && lines.any { it.startsWith("Traceback (most recent call last)") }) {
+            // Python stopped before yt-dlp could report an error: name the exception, not the traceback header.
+            val type = lines.last().substringBefore(':').substringAfterLast('.').take(40)
+            return "The video engine stopped with an internal error ($type). Update it in Settings and try again."
+        }
+        val line = error ?: lines.firstOrNull() ?: raw
+        val low = line.lowercase()
+        return when {
+            "unsupported url" in low -> "This site isn't supported."
+            "confirm you" in low && "bot" in low -> "The site asked to confirm you're not a bot. Try again later or on another network."
+            "private video" in low || "login" in low || "sign in" in low || "cookies" in low -> "This video needs an account to watch."
+            "http error 404" in low -> "Nothing was found at this link (HTTP 404)."
+            "requested format is not available" in low -> "That quality isn't available any more. Analyze the link again."
+            "no video formats found" in low -> "No video was found on this page."
+            "unable to download" in low && ("errno" in low || "timed out" in low || "resolve" in low || "network" in low) ->
+                "Couldn't reach the site. Check your connection."
+            "http error 403" in low || "unable to extract" in low || "failed to extract" in low ->
+                "The site changed or blocked the request. Update the video engine in Settings and try again."
+            else -> line.replace(Regex("^\\[[^]]+]\\s*[\\w-]+:\\s*"), "").take(200).ifBlank { "Something went wrong." }
+        }
+    }
+
+    private const val RESULT = ".prism-result"
+    private val FINAL = Regex(""".*\[[^\]]+]\.[A-Za-z0-9]+""")
+    private val SKIP = setOf("part", "ytdl", "temp", "tmp", "jpg", "jpeg", "png", "webp", "json", "description", "vtt", "srt")
+
+    /** Turns yt-dlp's output lines into overall progress. Streams are counted as they start or are found complete. */
+    internal class Tracker(private val streams: Int, private val estimate: Long) {
+        private var stream = -1
+        private var pct = 0f
+        private var phase = "Starting"
+        private var total = -1L
+        private var speed = 0L
+        private var eta = -1L
+
+        /** Returns true when something the person can see changed. */
+        fun feed(line: String): Boolean {
+            val info = MediaOptions.parseProgress(line)
+            if (info != null) {
+                if (stream < 0) stream = 0
+                pct = info.percent
+                phase = "Downloading"
+                if (info.totalBytes > 0) total = info.totalBytes
+                speed = info.speedBps.coerceAtLeast(0)
+                eta = info.etaSec
+                return true
+            }
+            if (line.startsWith("[download]") && line.trimEnd().endsWith("has already been downloaded")) {
+                stream = (stream + 1).coerceAtMost(streams - 1)
+                pct = 100f
+                phase = "Downloading"
+                return true
+            }
+            val p = MediaOptions.phaseOf(line) ?: return false
+            if (p == "Downloading") {
+                stream = (stream + 1).coerceAtMost(streams - 1)
+                pct = 0f
+            }
+            phase = p
+            if (p != "Downloading") { speed = 0; eta = -1 }
+            return true
+        }
+
+        fun snapshot(): MediaProgress {
+            val done = when {
+                stream < 0 -> 0f
+                phase == "Downloading" -> (stream + pct / 100f) / streams
+                else -> 1f
+            }.coerceIn(0f, 1f)
+            val size = if (estimate > 0) estimate else if (streams == 1) total else -1
+            return MediaProgress(
+                fraction = done,
+                downloadedBytes = if (size > 0) (size * done).toLong() else 0,
+                totalBytes = size,
+                speedBps = speed,
+                etaSec = eta,
+                phase = phase,
+            )
+        }
+    }
+}

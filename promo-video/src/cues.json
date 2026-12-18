@@ -1,0 +1,67 @@
+{
+  "_about": "Ace investor promo. One timeline for the picture and the sound (tip 7; sound/build_audio.py reads it). 30 fps; 120 BPM = a beat every 15 frames; every cut is on a beat.",
+  "fps": 30,
+  "bpm": 120,
+  "beat": 15,
+  "width": 1920,
+  "height": 1080,
+  "durationInFrames": 1080,
+  "shots": [
+    { "id": 1, "name": "edge", "start": 0, "end": 89, "hero": 45 },
+    { "id": 2, "name": "meet", "start": 90, "end": 209, "hero": 135 },
+    { "id": 3, "name": "quality", "start": 210, "end": 329, "hero": 240 },
+    { "id": 4, "name": "found", "start": 330, "end": 449, "hero": 360 },
+    { "id": 5, "name": "never-quit", "start": 450, "end": 539, "hero": 480 },
+    { "id": 6, "name": "sound", "start": 540, "end": 629, "hero": 570 },
+    { "id": 7, "name": "library", "start": 630, "end": 749, "hero": 660 },
+    { "id": 8, "name": "private", "start": 750, "end": 869, "hero": 780 },
+    { "id": 9, "name": "end", "start": 870, "end": 1079, "hero": 900 }
+  ],
+  "moves": [
+    { "name": "tile-turn", "start": 62, "end": 128, "sound": "whoosh" },
+    { "name": "tile-to-screen", "start": 170, "end": 206, "sound": "whoosh" },
+    { "name": "phone-rise", "start": 182, "end": 206, "sound": "whoosh" },
+    { "name": "rows-lift", "start": 234, "end": 252, "sound": "lift" },
+    { "name": "rows-drop", "start": 294, "end": 306, "sound": "drop" },
+    { "name": "spin-to-browse", "start": 306, "end": 350, "sound": "whoosh" },
+    { "name": "card-lift", "start": 354, "end": 372, "sound": "lift" },
+    { "name": "card-drop", "start": 414, "end": 426, "sound": "drop" },
+    { "name": "turn-to-downloads", "start": 426, "end": 462, "sound": "whoosh" },
+    { "name": "bar-stretch", "start": 478, "end": 498, "sound": "riser" },
+    { "name": "bar-break", "start": 512, "end": 556, "sound": "whoosh" },
+    { "name": "push-audio", "start": 540, "end": 550, "sound": "tick" },
+    { "name": "fold-to-library", "start": 596, "end": 625, "sound": "whoosh" },
+    { "name": "push-library", "start": 600, "end": 610, "sound": "tick" },
+    { "name": "player-open", "start": 656, "end": 676, "sound": "lift" },
+    { "name": "player-close", "start": 716, "end": 732, "sound": "drop" },
+    { "name": "turn-to-dark", "start": 733, "end": 774, "sound": "whoosh" },
+    { "name": "spin-to-icon", "start": 836, "end": 892, "sound": "whoosh" }
+  ],
+  "text": [
+    { "shot": 2, "place": "below", "out": 165, "lines": [
+      { "in": 132, "size": "headline", "words": ["Meet", "Ace."] } ] },
+    { "shot": 3, "place": "top", "out": 315, "lines": [
+      { "in": 213, "size": "headline", "words": ["Every", "video."] },
+      { "in": 240, "size": "headline", "words": ["Every", "quality."], "gradient": [1] } ] },
+    { "shot": 4, "place": "top", "out": 424, "lines": [
+      { "in": 333, "size": "headline", "words": ["Press", "play."] },
+      { "in": 360, "size": "headline", "words": ["Ace", "finds", "it."] } ] },
+    { "shot": 5, "place": "top", "out": 525, "lines": [
+      { "in": 453, "size": "headline", "words": ["Downloads", "that", "never", "quit."], "gradient": [3] } ] },
+    { "shot": 6, "place": "top", "out": 615, "lines": [
+      { "in": 543, "size": "headline", "words": ["Just", "the", "sound."] },
+      { "in": 570, "size": "support", "words": ["MP3", "·", "M4A"] } ] },
+    { "shot": 7, "place": "top", "out": 735, "lines": [
+      { "in": 633, "size": "headline", "words": ["Your", "library."] },
+      { "in": 660, "size": "support", "words": ["Beautifully", "kept."] } ] },
+    { "shot": 8, "place": "top", "out": 835, "lines": [
+      { "in": 753, "size": "headline", "words": ["No", "account."] },
+      { "in": 780, "size": "headline", "words": ["No", "cloud."] } ] },
+    { "shot": 9, "place": "below", "out": 975, "lines": [
+      { "in": 903, "size": "headline", "words": ["Download", "at", "lightning", "speed."], "gradient": [2, 3] } ] },
+    { "shot": 9, "place": "below", "out": null, "lines": [
+      { "in": 990, "size": "headline", "words": ["Built", "for", "Android."] } ] },
+    { "shot": 9, "place": "smallprint", "out": null, "lines": [
+      { "in": 993, "size": "smallprint", "words": ["Real Ace app screens.", "Big Buck Bunny © Blender Foundation, CC BY 3.0.", "Android 10 and later."] } ] }
+  ]
+}

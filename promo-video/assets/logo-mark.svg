@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- PRISM icon foreground layer only (transparent background): a direct conversion of the Android adaptive icon
+     app/src/main/res/drawable/ic_launcher_background.xml (shape gradient, angle 315 = top-left to bottom-right)
+     + app/src/main/res/drawable/ic_launcher_foreground.xml (108 x 108 viewport). Same paths, colours and widths. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1B1B2F"/>
+      <stop offset="1" stop-color="#05050A"/>
+    </linearGradient>
+  </defs>
+  
+  <!-- incoming white beam -->
+  <path d="M22,60 L48,53" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- spectrum rays -->
+  <path d="M58,52 L86,40" fill="none" stroke="#FF375F" stroke-width="3" stroke-linecap="round"/>
+  <path d="M58,54 L87,47" fill="none" stroke="#FF9F0A" stroke-width="3" stroke-linecap="round"/>
+  <path d="M58,56 L87,54" fill="none" stroke="#FFD60A" stroke-width="3" stroke-linecap="round"/>
+  <path d="M58,58 L87,61" fill="none" stroke="#30D158" stroke-width="3" stroke-linecap="round"/>
+  <path d="M58,60 L86,68" fill="none" stroke="#64D2FF" stroke-width="3" stroke-linecap="round"/>
+  <path d="M58,62 L84,75" fill="none" stroke="#5E5CE6" stroke-width="3" stroke-linecap="round"/>
+  <!-- glass prism: fill #26FFFFFF = white at alpha 0x26 (38/255) -->
+  <path d="M54,32 L72,68 L36,68 Z" fill="#FFFFFF" fill-opacity="0.149" stroke="#F2F2F7" stroke-width="2.6" stroke-linejoin="round"/>
+</svg>

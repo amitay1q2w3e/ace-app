@@ -1,0 +1,41 @@
+{
+  "_source": "Ace for Android design tokens (app/src/main/java/dev/prism/android/ui/theme) and the colours of the Ace logo the owner supplied. Nothing here is invented.",
+  "brand": {
+    "pink": "#FF4F9A",
+    "orange": "#FF9A3C",
+    "amber": "#FFB020",
+    "yellow": "#FFC93C",
+    "teal": "#46D0C9",
+    "deepTeal": "#22B1A9",
+    "sky": "#38A3E0",
+    "violet": "#8B5CF6",
+    "purple": "#5B2DA8",
+    "night": "#1C103B",
+    "gray": "#8E8A9C"
+  },
+  "light": {
+    "bg": "#F5F2FA",
+    "card": "#FFFFFF",
+    "label": "#1A1030",
+    "secondaryLabel": "#6B6380",
+    "separator": "#DCD5E8",
+    "accent": "#C03486",
+    "green": "#14A79D",
+    "red": "#CF2A36"
+  },
+  "dark": {
+    "bg": "#130A26",
+    "card": "#1F1439",
+    "label": "#FFFFFF",
+    "separator": "#3A2D5E",
+    "accent": "#F0449A",
+    "green": "#46D0C9",
+    "red": "#FF5A5F"
+  },
+  "progressGradient": [
+    "#46D0C9",
+    "#8B5CF6",
+    "#FF4F9A",
+    "#FF9A3C"
+  ]
+}

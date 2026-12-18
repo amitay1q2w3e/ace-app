@@ -1,0 +1,19 @@
+# secrets: never commit
+*.keystore
+*.jks
+keystore.properties
+local.properties
+.env
+# build outputs and dependencies
+node_modules/
+build/
+.gradle/
+.kotlin/
+out/
+dist/
+*.apk
+*.aab
+__pycache__/
+.DS_Store
+.idea/
+*.iml

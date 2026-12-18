@@ -1,0 +1,18 @@
+{
+  "model": "Wan-AI/Wan2.2-TI2V-5B-Diffusers",
+  "image": "ref.webp",
+  "width": 1280,
+  "height": 704,
+  "frames": 49,
+  "fps": 24,
+  "steps": 25,
+  "guidance": 5.0,
+  "seed": 100,
+  "chain": false,
+  "style": "Premium 3D product animation, glossy app icon on a dark studio background, soft rim light, smooth natural motion. ",
+  "negative": "blurry, distorted, flicker, text changes, watermark, low quality, morphing, static, frozen, overexposed, jpeg artifacts",
+  "shots": [
+    "The app icon slowly turns a few degrees toward the camera while a soft light sweep crosses its surface. Slow camera push-in.",
+    {"prompt": "The app icon floats gently up and down, its colors glow brighter for a moment, camera stays still.", "frames": 49}
+  ]
+}

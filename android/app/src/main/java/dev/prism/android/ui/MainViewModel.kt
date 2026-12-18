@@ -1,0 +1,165 @@
+package dev.prism.android.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.prism.android.DownloadManager
+import dev.prism.android.NetworkState
+import dev.prism.android.PrismApp
+import dev.prism.android.data.DownloadTask
+import dev.prism.android.data.Prefs
+import dev.prism.android.engine.Analysis
+import dev.prism.android.engine.Analyzer
+import dev.prism.android.engine.MediaEngine
+import dev.prism.android.engine.MediaInfo
+import dev.prism.android.engine.MediaOptions
+import dev.prism.android.engine.QualityOption
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val prism = app as PrismApp
+    private val downloads: DownloadManager = prism.downloads
+
+    val tasks: StateFlow<List<DownloadTask>> = downloads.tasks
+    val prefs: StateFlow<Prefs> = prism.settings.prefs
+    val network: StateFlow<NetworkState> = downloads.network
+
+    private val _analysis = MutableStateFlow<Analysis?>(null)
+    val analysis: StateFlow<Analysis?> = _analysis.asStateFlow()
+    private var analyzeJob: Job? = null
+    /** The links analyzeAny last tried, so Try again tries them all. */
+    private var lastLinks: List<String> = emptyList()
+
+    /** A link found on the clipboard, offered (never downloaded) until it is used or dismissed. */
+    private val _clip = MutableStateFlow<String?>(null)
+    val clip: StateFlow<String?> = _clip.asStateFlow()
+
+    private val _banner = MutableStateFlow<String?>(null)
+    val banner: StateFlow<String?> = _banner.asStateFlow()
+    private var bannerJob: Job? = null
+
+    private val _engineVersion = MutableStateFlow<String?>(null)
+    val engineVersion: StateFlow<String?> = _engineVersion.asStateFlow()
+    private val _engineBusy = MutableStateFlow(false)
+    val engineBusy: StateFlow<Boolean> = _engineBusy.asStateFlow()
+
+    fun analyze(text: String) {
+        val url = MediaOptions.extractUrl(text.trim()) ?: text.trim()
+        if (url.isBlank()) return
+        if (_clip.value == url) _clip.value = null
+        lastLinks = emptyList()
+        analyzeJob?.cancel()
+        _analysis.value = Analysis.Loading(url)
+        analyzeJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value.preferH264) }
+            settle(url, result)
+        }
+    }
+
+    /**
+     * For the browser: tries each link in turn (the player, its page, the file it played) and shows
+     * the first that works. If none does, the first link's error is shown.
+     */
+    fun analyzeAny(links: List<String>) {
+        val urls = links.map { it.trim() }.filter(MediaEngine::isWebLink).distinct()
+        val first = urls.firstOrNull() ?: return
+        if (urls.size == 1) return analyze(first)
+        lastLinks = urls
+        analyzeJob?.cancel()
+        _analysis.value = Analysis.Loading(first)
+        analyzeJob = viewModelScope.launch {
+            var failure: Analysis.Failed? = null
+            for (url in urls) {
+                val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value.preferH264) }
+                if (result !is Analysis.Failed) return@launch settle(first, result)
+                if (failure == null) failure = result.copy(url = first)
+                if (_analysis.value != Analysis.Loading(first)) return@launch
+            }
+            failure?.let { settle(first, it) }
+        }
+    }
+
+    fun retry(url: String) = if (lastLinks.firstOrNull() == url) analyzeAny(lastLinks) else analyze(url)
+
+    /** Shows a result only if the sheet is still waiting for it. */
+    private fun settle(url: String, result: Analysis) {
+        val now = _analysis.value
+        if (now is Analysis.Loading && now.url == url) _analysis.value = result
+    }
+
+    fun closeAnalysis() {
+        analyzeJob?.cancel()
+        _analysis.value = null
+    }
+
+    fun download(info: MediaInfo, option: QualityOption) {
+        val before = tasks.value.size
+        downloads.addMedia(info, option)
+        closeAnalysis()
+        show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+    }
+
+    fun downloadFile(a: Analysis.File) {
+        val before = tasks.value.size
+        downloads.addFile(a.url, a.probe, a.kind)
+        closeAnalysis()
+        show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+    }
+
+    fun pause(id: String) = downloads.pause(id)
+    fun resume(id: String) = downloads.resume(id)
+    fun cancel(id: String) = downloads.cancel(id)
+    fun remove(id: String) = downloads.remove(id)
+    fun pauseAll() = downloads.pauseAll()
+    fun resumeAll() = downloads.resumeAll()
+    fun clearUnfinished() = downloads.clearUnfinished()
+
+    fun updatePrefs(change: (Prefs) -> Prefs) = prism.settings.update(change)
+
+    fun offerClip(url: String) {
+        if (_analysis.value == null && tasks.value.none { it.url == url }) _clip.value = url
+    }
+
+    fun dismissClip() {
+        _clip.value = null
+    }
+
+    fun show(message: String) {
+        bannerJob?.cancel()
+        _banner.value = message
+        bannerJob = viewModelScope.launch {
+            delay(2_600)
+            _banner.value = null
+        }
+    }
+
+    fun loadEngineVersion() {
+        viewModelScope.launch {
+            _engineVersion.value = withContext(Dispatchers.IO) {
+                runCatching { MediaEngine.ensureReady(getApplication()) }
+                MediaEngine.version(getApplication())
+            }
+        }
+    }
+
+    fun updateEngine() {
+        if (_engineBusy.value) return
+        _engineBusy.value = true
+        viewModelScope.launch {
+            val message = withContext(Dispatchers.IO) {
+                runCatching { MediaEngine.update(getApplication()) }
+                    .getOrElse { "Couldn't update: ${it.message?.lineSequence()?.firstOrNull()?.take(120) ?: "no connection"}" }
+            }
+            _engineVersion.value = withContext(Dispatchers.IO) { MediaEngine.version(getApplication()) }
+            _engineBusy.value = false
+            show(message)
+        }
+    }
+}
