@@ -1,91 +1,109 @@
 package dev.prism.android.ui.screens
 
-import dev.prism.android.ui.icons.AceIcons
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import dev.prism.android.data.DownloadTask
 import dev.prism.android.data.Kind
+import dev.prism.android.playback.NowPlaying
+import dev.prism.android.playback.Playback
 import dev.prism.android.ui.components.CircleIconButton
 import dev.prism.android.ui.components.Thumb
+import dev.prism.android.ui.icons.AceIcons
+import dev.prism.android.ui.theme.Prism
 import dev.prism.android.ui.theme.PrismType
 
-/** Plays a saved video or song inside Ace (Media3), from its MediaStore address. */
+/**
+ * Full-screen video, played by the app's [Playback] service. In the floating window ([pip]) only
+ * the picture shows. Songs open [NowPlayingScreen] instead.
+ */
 @OptIn(UnstableApi::class) // PlayerView's buffering/controller settings are marked unstable by Media3
 @Composable
-fun PlayerScreen(task: DownloadTask, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val player = remember(task.id) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(task.contentUri.orEmpty().toUri()))
-            prepare()
-            playWhenReady = true
-        }
-    }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(player, lifecycle) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_PAUSE) player.pause() }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            player.release()
-        }
-    }
+fun VideoPlayerScreen(now: NowPlaying, playback: Playback, pip: Boolean, onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (task.kind == Kind.AUDIO) {
-            Thumb(task.thumbnail, null, Kind.AUDIO, Modifier.align(Alignment.Center).padding(bottom = 120.dp).size(260.dp), corner = 20.dp)
-        }
         AndroidView(
             factory = {
                 PlayerView(it).apply {
-                    this.player = player
+                    player = playback.player
                     setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                    if (task.kind == Kind.AUDIO) {
-                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        controllerShowTimeoutMs = 0
-                        controllerHideOnTouch = false
-                    }
+                    setShowNextButton(now.queue.size > 1)
+                    setShowPreviousButton(now.queue.size > 1)
                 }
             },
+            update = { v ->
+                if (v.player !== playback.player) v.player = playback.player
+                v.useController = !pip
+            },
+            onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleIconButton(AceIcons.Close, "Close", onClick = onClose, tint = Color.White, background = Color.White.copy(alpha = 0.18f))
-            Spacer(Modifier.width(12.dp))
-            Text(
-                (task.savedName ?: task.title).substringBeforeLast('.'), style = PrismType.headline, color = Color.White, maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+        if (!pip) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircleIconButton(AceIcons.Close, "Close", onClick = onClose, tint = Color.White, background = Color.White.copy(alpha = 0.18f))
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    now.track.title, style = PrismType.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The bar above the tabs while something plays. Tap it for the full player. */
+@Composable
+fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val progress = if (now.durationMs > 0) (now.positionMs.toFloat() / now.durationMs).coerceIn(0f, 1f) else 0f
+    Column(
+        modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(Prism.colors.elevated)
+            .clickable(onClick = onOpen),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Thumb(now.track.artwork, null, if (now.track.isVideo) Kind.VIDEO else Kind.AUDIO, Modifier.size(42.dp), corner = 6.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(now.track.title, style = PrismType.subhead, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                now.track.artist?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Icon(
+                if (now.isPlaying) AceIcons.Pause else AceIcons.PlayArrow, if (now.isPlaying) "Pause" else "Play",
+                tint = Prism.colors.label, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { playback.toggle() }.padding(9.dp),
             )
+            if (now.queue.size > 1) {
+                Icon(
+                    AceIcons.SkipNext, "Next", tint = Prism.colors.label,
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { playback.next() }.padding(9.dp),
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Prism.colors.separator)) {
+            Box(Modifier.fillMaxWidth(progress).height(2.dp).background(Prism.colors.accent))
         }
     }
 }

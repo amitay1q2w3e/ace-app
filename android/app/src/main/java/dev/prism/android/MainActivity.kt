@@ -1,6 +1,14 @@
 package dev.prism.android
 
+import android.app.PictureInPictureParams
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import android.content.ClipDescription
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.util.Rational
+import dev.prism.android.playback.PlaybackService
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -31,6 +39,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
     private val tabRequests = MutableStateFlow<Tab?>(null)
+    private val playerRequests = MutableStateFlow(false)
+    private val inPip = MutableStateFlow(false)
     private var lastClipStamp = -1L
     /** The Browse tab's WebView lives as long as this activity, so switching tabs keeps the page. */
     private lateinit var browser: BrowserController
@@ -46,6 +56,12 @@ class MainActivity : ComponentActivity() {
         // Rotation keeps the activity (see the manifest); anything else that rebuilds it reopens the page.
         savedInstanceState?.getString(KEY_BROWSER_URL)?.takeIf(MediaSniffer::isHttp)?.let(browser::load)
         if (savedInstanceState == null) handle(intent)
+        // Keep the floating-window settings current, so Android knows when it may shrink a playing video.
+        lifecycleScope.launch {
+            combine(vm.videoOnScreen, vm.nowPlaying, vm.prefs) { _, _, _ -> }.collect {
+                if (packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) runCatching { setPictureInPictureParams(pipParams()) }
+            }
+        }
         setContent {
             val prefs by vm.prefs.collectAsStateWithLifecycle()
             val dark = when (prefs.theme) {
@@ -58,7 +74,12 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            PrismTheme(dark) { PrismRoot(vm, browser, tabRequests, onTabHandled = { tabRequests.value = null }) }
+            PrismTheme(dark) {
+                PrismRoot(
+                    vm, browser, tabRequests, onTabHandled = { tabRequests.value = null },
+                    pip = inPip, playerRequests = playerRequests, onPlayerHandled = { playerRequests.value = false },
+                )
+            }
         }
     }
 
@@ -101,9 +122,39 @@ class MainActivity : ComponentActivity() {
                 tabRequests.value = Tab.DOWNLOADS
                 vm.analyze(url)
             }
+            PlaybackService.ACTION_SHOW_PLAYER -> playerRequests.value = true
             Notifications.ACTION_SHOW_LIBRARY -> tabRequests.value = Tab.LIBRARY
             Notifications.ACTION_SHOW_DOWNLOADS -> tabRequests.value = Tab.DOWNLOADS
         }
+    }
+
+    /** Leaving Ace while a video plays shrinks it into a floating window (Settings → Floating video window). */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Android 12+ enters by itself (auto-enter); older versions need the call.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && wantsPip()) runCatching { enterPictureInPictureMode(pipParams()) }
+    }
+
+    private fun wantsPip() = vm.prefs.value.pipVideo && vm.videoOnScreen.value && vm.nowPlaying.value?.isPlaying == true &&
+        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun pipParams(): PictureInPictureParams {
+        val n = vm.nowPlaying.value
+        val ratio = if (n != null && n.videoWidth > 0 && n.videoHeight > 0) {
+            // Android allows ratios between 1:2.39 and 2.39:1.
+            val r = n.videoWidth.toFloat() / n.videoHeight
+            when { r > 2.39f -> Rational(239, 100); r < 1 / 2.39f -> Rational(100, 239); else -> Rational(n.videoWidth, n.videoHeight) }
+        } else Rational(16, 9)
+        return PictureInPictureParams.Builder().setAspectRatio(ratio).apply {
+            // Android 12+: shrink smoothly on the home gesture, without waiting for onUserLeaveHint.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAutoEnterEnabled(wantsPip())
+        }.build()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip.value = isInPictureInPictureMode
+        prism.inPictureInPicture = isInPictureInPictureMode
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

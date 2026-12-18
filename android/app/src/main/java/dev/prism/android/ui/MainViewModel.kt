@@ -7,9 +7,16 @@ import dev.prism.android.DownloadManager
 import dev.prism.android.NetworkState
 import dev.prism.android.PrismApp
 import dev.prism.android.data.DownloadTask
+import dev.prism.android.data.Status
+import dev.prism.android.data.Kind
+import dev.prism.android.playback.Track
+import dev.prism.android.playback.NowPlaying
+import dev.prism.android.playback.Playback
 import dev.prism.android.data.Prefs
 import dev.prism.android.engine.Analysis
 import dev.prism.android.engine.Analyzer
+import dev.prism.android.engine.PageMedia
+import dev.prism.android.engine.PageVideo
 import dev.prism.android.engine.MediaEngine
 import dev.prism.android.engine.MediaInfo
 import dev.prism.android.engine.MediaOptions
@@ -32,6 +39,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val tasks: StateFlow<List<DownloadTask>> = downloads.tasks
     val prefs: StateFlow<Prefs> = prism.settings.prefs
+    val playback: Playback = prism.playback
+    val nowPlaying: StateFlow<NowPlaying?> = playback.now
+
+    /** Set by the player screen: a video is on screen, so leaving Ace may shrink it into a floating window. */
+    val videoOnScreen = MutableStateFlow(false)
+
+    /**
+     * Plays a finished download. A song plays with the other songs in the library after it
+     * (newest first, like the list); a video plays on its own.
+     */
+    fun play(task: DownloadTask) {
+        val uri = task.contentUri ?: return
+        if (task.kind == Kind.VIDEO) return playback.play(listOf(trackOf(task, uri)))
+        val songs = tasks.value.filter { it.status == Status.COMPLETED && it.kind == Kind.AUDIO && it.contentUri != null }
+        val start = songs.indexOfFirst { it.id == task.id }.coerceAtLeast(0)
+        playback.play(songs.ifEmpty { listOf(task) }.map { trackOf(it, it.contentUri!!) }, start)
+    }
+
+    /** Plays the chosen downloads in order (songs and videos alike). */
+    fun playMany(list: List<DownloadTask>) {
+        val playable = list.filter { it.kind != Kind.FILE && it.contentUri != null }
+        if (playable.isNotEmpty()) playback.play(playable.map { trackOf(it, it.contentUri!!) })
+    }
+
+    fun enqueue(t: DownloadTask) { t.contentUri?.let { playback.enqueue(trackOf(t, it)); show("Added to the queue") } }
+    fun playNext(t: DownloadTask) { t.contentUri?.let { playback.playNext(trackOf(t, it)); show("Plays next") } }
+
+    fun trackOf(t: DownloadTask, uri: String) = Track(
+        id = t.id, uri = uri, title = (t.savedName ?: t.title).substringBeforeLast('.').ifBlank { t.title },
+        artist = t.uploader ?: t.site, artwork = t.thumbnail, isVideo = t.kind == Kind.VIDEO, durationMs = t.durationSec * 1000L,
+    )
     val network: StateFlow<NetworkState> = downloads.network
 
     private val _analysis = MutableStateFlow<Analysis?>(null)
@@ -111,7 +149,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         analyzeJob?.cancel()
         _analysis.value = Analysis.Loading(url)
         analyzeJob = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value.preferH264, prefs.value.youtubePoToken) }
+            val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value) }
             settle(url, result)
         }
     }
@@ -130,7 +168,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         analyzeJob = viewModelScope.launch {
             var failure: Analysis.Failed? = null
             for (url in urls) {
-                val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value.preferH264, prefs.value.youtubePoToken) }
+                val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value) }
                 if (result !is Analysis.Failed) return@launch settle(first, result)
                 if (failure == null) failure = result.copy(url = first)
                 if (_analysis.value != Analysis.Loading(first)) return@launch
@@ -163,6 +201,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val n = downloads.addPlaylist(info, audio, prefs.value)
         closeAnalysis()
         show(if (n > 0) "Added $n to Downloads" else "Already in Downloads")
+    }
+
+    /** Saves a video found on a post's page; [audio] keeps only its sound. */
+    fun downloadPage(m: PageMedia, choice: PageVideo, audio: Boolean) {
+        val before = tasks.value.size
+        downloads.addPage(m, choice, audio)
+        closeAnalysis()
+        show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+    }
+
+    /** Analyzes a link with yt-dlp only, skipping the page reader (more formats, slower). */
+    fun analyzeClassic(url: String) {
+        lastLinks = emptyList()
+        analyzeJob?.cancel()
+        _analysis.value = Analysis.Loading(url)
+        analyzeJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value.copy(pageFirst = false)) }
+            settle(url, result)
+        }
     }
 
     fun downloadFile(a: Analysis.File) {

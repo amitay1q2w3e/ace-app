@@ -72,6 +72,8 @@ class SegmentedDownloader(
     private val connections: Int,
     resume: List<SegmentState>,
     private val userAgent: String = USER_AGENT,
+    /** Extra request headers (Referer, Cookie) for links found on a page. */
+    private val headers: Map<String, String> = emptyMap(),
     private val onProgress: (FileProgress) -> Unit,
 ) {
     private class Seg(val start: Long, var end: Long, var claimed: Long, var done: Long) {
@@ -314,6 +316,7 @@ class SegmentedDownloader(
         c.instanceFollowRedirects = true
         c.setRequestProperty("User-Agent", userAgent)
         c.setRequestProperty("Accept-Encoding", "identity")
+        headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
         if (range != null) {
             c.setRequestProperty("Range", range)
             validator?.let { c.setRequestProperty("If-Range", it) }
@@ -344,7 +347,7 @@ class SegmentedDownloader(
         }
 
         /** First request: GET bytes=0-0, following up to 10 redirects, also between http and https. */
-        fun probe(url: String, userAgent: String = USER_AGENT): ProbeResult {
+        fun probe(url: String, userAgent: String = USER_AGENT, headers: Map<String, String> = emptyMap()): ProbeResult {
             var current = url
             repeat(10) {
                 val u = URL(current)
@@ -356,6 +359,8 @@ class SegmentedDownloader(
                 c.useCaches = false
                 c.setRequestProperty("User-Agent", userAgent)
                 c.setRequestProperty("Accept-Encoding", "identity")
+                // A cookie is only for the host it was given for, not for a server we are sent on to.
+                headers.forEach { (k, v) -> if (!k.equals("Cookie", true) || u.host == URL(url).host) c.setRequestProperty(k, v) }
                 c.setRequestProperty("Range", "bytes=0-0")
                 try {
                     val code = c.responseCode

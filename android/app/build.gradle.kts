@@ -98,6 +98,7 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.2.0")
     implementation("androidx.media3:media3-exoplayer:1.7.1")
     implementation("androidx.media3:media3-ui:1.7.1")
+    implementation("androidx.media3:media3-session:1.7.1")
 
     // The video library pulls in old versions of these with published CVEs; it only calls basic,
     // unchanged APIs (checked with javap), so newer releases are drop-in replacements.

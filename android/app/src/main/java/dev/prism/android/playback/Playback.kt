@@ -1,0 +1,192 @@
+package dev.prism.android.playback
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import dev.prism.android.data.Prefs
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** One song or video to play. [id] is stable across launches (used to remember where you stopped). */
+data class Track(
+    val id: String,
+    val uri: String,
+    val title: String,
+    val artist: String? = null,
+    val album: String? = null,
+    val artwork: String? = null,
+    val isVideo: Boolean = false,
+    val durationMs: Long = 0,
+)
+
+/** What the player is doing, for the UI. */
+data class NowPlaying(
+    val track: Track,
+    val isPlaying: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    val index: Int,
+    val queue: List<Track>,
+    val shuffle: Boolean,
+    val repeat: Int, // Player.REPEAT_MODE_*
+    val videoWidth: Int,
+    val videoHeight: Int,
+)
+
+/**
+ * The app's one connection to [PlaybackService]: play a list, control it, and follow its state.
+ * Remembers each track's position when [Prefs.resumePlayback] is on.
+ */
+class Playback(private val context: Context, private val prefs: () -> Prefs) {
+    private var controller: MediaController? = null
+    private var future: ListenableFuture<MediaController>? = null
+    private val pending = mutableListOf<(MediaController) -> Unit>()
+    private val tracks = mutableMapOf<String, Track>()
+    private val positions = context.getSharedPreferences("ace_positions", Context.MODE_PRIVATE)
+
+    private val _now = MutableStateFlow<NowPlaying?>(null)
+    val now: StateFlow<NowPlaying?> = _now.asStateFlow()
+
+    /** The controller, for a video surface (PlayerView). Null until connected. */
+    val player: Player? get() = controller
+
+    private fun withController(block: (MediaController) -> Unit) {
+        controller?.let { return block(it) }
+        pending += block
+        if (future != null) return
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val f = MediaController.Builder(context, token).buildAsync()
+        future = f
+        f.addListener({
+            val c = runCatching { f.get() }.getOrNull()
+            if (c == null) { future = null; pending.clear(); return@addListener }
+            controller = c
+            c.addListener(listener)
+            pending.toList().forEach { it(c) }
+            pending.clear()
+            publish()
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = publish()
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            mediaItem?.let { restorePosition(it.mediaId) }
+        }
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) savePosition()
+        }
+    }
+
+    fun play(queue: List<Track>, start: Int = 0) {
+        if (queue.isEmpty()) return
+        queue.forEach { tracks[it.id] = it }
+        withController { c ->
+            savePosition()
+            c.setMediaItems(queue.map(::itemOf), start.coerceIn(0, queue.lastIndex), C_TIME_UNSET)
+            c.prepare()
+            restorePosition(queue[start.coerceIn(0, queue.lastIndex)].id)
+            c.play()
+        }
+    }
+
+    /** Adds to the end of the queue, or plays at once when nothing is queued. */
+    fun enqueue(t: Track) {
+        tracks[t.id] = t
+        withController { c -> if (c.mediaItemCount == 0) play(listOf(t)) else c.addMediaItem(itemOf(t)) }
+    }
+
+    /** Plays [t] right after the current one. */
+    fun playNext(t: Track) {
+        tracks[t.id] = t
+        withController { c -> if (c.mediaItemCount == 0) play(listOf(t)) else c.addMediaItem(c.currentMediaItemIndex + 1, itemOf(t)) }
+    }
+
+    fun toggle() = withController { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_ENDED) it.seekTo(0); it.play() } }
+    fun pause() = controller?.pause()
+    fun next() = withController { it.seekToNext() }
+    fun previous() = withController { it.seekToPrevious() }
+    fun seekTo(ms: Long) = withController { it.seekTo(ms) }
+    fun skipTo(index: Int) = withController { if (index in 0 until it.mediaItemCount) it.seekToDefaultPosition(index) }
+    fun removeAt(index: Int) = withController { if (index in 0 until it.mediaItemCount) it.removeMediaItem(index) }
+    fun move(from: Int, to: Int) = withController { if (from in 0 until it.mediaItemCount && to in 0 until it.mediaItemCount) it.moveMediaItem(from, to) }
+    fun setShuffle(on: Boolean) = withController { it.shuffleModeEnabled = on }
+    fun cycleRepeat() = withController {
+        it.repeatMode = when (it.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+    }
+    fun setSpeed(speed: Float) = withController { it.setPlaybackSpeed(speed.coerceIn(0.5f, 2f)) }
+
+    fun stop() {
+        savePosition()
+        controller?.run { stop(); clearMediaItems() }
+        publish()
+    }
+
+    /** The current position, read fresh (the state flow is updated on events, not every frame). */
+    fun position(): Long = controller?.currentPosition ?: 0
+
+    fun publish() {
+        val c = controller ?: return run { _now.value = null }
+        val item = c.currentMediaItem ?: return run { _now.value = null }
+        val queue = (0 until c.mediaItemCount).mapNotNull { i -> c.getMediaItemAt(i).let { trackOf(it) } }
+        val track = trackOf(item) ?: return
+        val size = c.videoSize
+        _now.value = NowPlaying(
+            track, c.isPlaying, c.currentPosition.coerceAtLeast(0), c.duration.takeIf { it > 0 } ?: track.durationMs,
+            c.currentMediaItemIndex, queue, c.shuffleModeEnabled, c.repeatMode, size.width, size.height,
+        )
+    }
+
+    private fun trackOf(item: MediaItem): Track? = tracks[item.mediaId] ?: item.localConfiguration?.uri?.let { uri ->
+        Track(item.mediaId, uri.toString(), item.mediaMetadata.title?.toString() ?: "", item.mediaMetadata.artist?.toString())
+    }
+
+    private fun itemOf(t: Track): MediaItem = MediaItem.Builder()
+        .setMediaId(t.id)
+        .setUri(t.uri.toUri())
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(t.title)
+                .setArtist(t.artist)
+                .setAlbumTitle(t.album)
+                .setArtworkUri(t.artwork?.let(Uri::parse))
+                .setIsPlayable(true)
+                .setMediaType(if (t.isVideo) MediaMetadata.MEDIA_TYPE_VIDEO else MediaMetadata.MEDIA_TYPE_MUSIC)
+                .setExtras(Bundle().apply { putBoolean("video", t.isVideo) })
+                .build()
+        )
+        .build()
+
+    private fun savePosition() {
+        val c = controller ?: return
+        if (!prefs().resumePlayback) return
+        val id = c.currentMediaItem?.mediaId ?: return
+        val pos = c.currentPosition
+        val dur = c.duration
+        positions.edit {
+            // Near the end counts as finished: next time it starts from the top.
+            if (dur > 0 && pos > dur - 10_000) remove(id) else if (pos > 5_000) putLong(id, pos)
+        }
+    }
+
+    private fun restorePosition(id: String) {
+        if (!prefs().resumePlayback) return
+        val pos = positions.getLong(id, 0)
+        if (pos > 0) controller?.seekTo(pos)
+    }
+
+    private companion object {
+        const val C_TIME_UNSET = androidx.media3.common.C.TIME_UNSET
+    }
+}

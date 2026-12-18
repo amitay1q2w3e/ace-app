@@ -19,6 +19,15 @@ data class Prefs(
     val subtitles: Boolean = false,      // add captions inside the video file
     val subLang: String = "en",          // caption language code(s), e.g. "en" or "en,he"
     val youtubePoToken: String = "",     // optional YouTube PO token, for the bot check
+    val pageFirst: Boolean = true,       // Instagram, TikTok, Facebook, X: read the video from the page first
+    val ytdlpFallback: Boolean = true,   // when the page way finds nothing, try yt-dlp
+    val pageTimeoutSec: Int = 25,        // how long to wait for a page
+    val saveTreeUri: String = "",        // a folder the person picked; "" = Movies/Music/Download → Ace
+    val backgroundAudio: Boolean = true, // music keeps playing with the screen off or in other apps
+    val pipVideo: Boolean = true,        // a video pops out into a small floating window when you leave Ace
+    val resumePlayback: Boolean = true,  // reopen a song or video where you stopped
+    val skipSilence: Boolean = false,
+    val miniPlayer: Boolean = true,      // the bar above the tabs while something plays
 )
 
 class Settings(context: Context) {
@@ -40,6 +49,15 @@ class Settings(context: Context) {
         subtitles = sp.getBoolean("subtitles", false),
         subLang = sp.getString("subLang", "en") ?: "en",
         youtubePoToken = sp.getString("youtubePoToken", "") ?: "",
+        pageFirst = sp.getBoolean("pageFirst", true),
+        ytdlpFallback = sp.getBoolean("ytdlpFallback", true),
+        pageTimeoutSec = sp.getInt("pageTimeoutSec", 25),
+        saveTreeUri = sp.getString("saveTreeUri", "") ?: "",
+        backgroundAudio = sp.getBoolean("backgroundAudio", true),
+        pipVideo = sp.getBoolean("pipVideo", true),
+        resumePlayback = sp.getBoolean("resumePlayback", true),
+        skipSilence = sp.getBoolean("skipSilence", false),
+        miniPlayer = sp.getBoolean("miniPlayer", true),
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -58,6 +76,15 @@ class Settings(context: Context) {
             putBoolean("subtitles", p.subtitles)
             putString("subLang", p.subLang.lowercase().filter { it.isLetter() || it == ',' || it == '-' }.take(40).ifBlank { "en" })
             putString("youtubePoToken", p.youtubePoToken.trim().take(500))
+            putBoolean("pageFirst", p.pageFirst)
+            putBoolean("ytdlpFallback", p.ytdlpFallback)
+            putInt("pageTimeoutSec", p.pageTimeoutSec.coerceIn(10, 60))
+            putString("saveTreeUri", p.saveTreeUri.takeIf { it.startsWith("content://") }.orEmpty())
+            putBoolean("backgroundAudio", p.backgroundAudio)
+            putBoolean("pipVideo", p.pipVideo)
+            putBoolean("resumePlayback", p.resumePlayback)
+            putBoolean("skipSilence", p.skipSilence)
+            putBoolean("miniPlayer", p.miniPlayer)
         }
         _prefs.value = read()
     }

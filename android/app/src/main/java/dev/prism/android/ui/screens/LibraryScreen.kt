@@ -58,6 +58,8 @@ import dev.prism.android.data.DownloadTask
 import dev.prism.android.data.Kind
 import dev.prism.android.data.Status
 import dev.prism.android.engine.Publisher
+import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import dev.prism.android.ui.Format
 import dev.prism.android.ui.MainViewModel
 import dev.prism.android.ui.components.EmptyState
@@ -76,6 +78,11 @@ data class LibraryActions(
     val share: (DownloadTask) -> Unit,
     val delete: (DownloadTask) -> Unit,
     val forget: (DownloadTask) -> Unit,
+    val shareMany: (List<DownloadTask>) -> Unit = {},
+    val deleteMany: (List<DownloadTask>) -> Unit = {},
+    val playMany: (List<DownloadTask>) -> Unit = {},
+    val enqueue: (DownloadTask) -> Unit = {},
+    val playNext: (DownloadTask) -> Unit = {},
 )
 
 @Composable
@@ -83,6 +90,10 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
+    // Select mode: tap cards to pick several, then play, share or delete them together.
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var picked by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    BackHandler(enabled = selecting) { selecting = false; picked = emptyList() }
     val all = tasks.filter { it.status == Status.COMPLETED && it.contentUri != null }.sortedByDescending { it.finishedAt }
     val shown = all.filter {
         when (filter) {
@@ -111,7 +122,15 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
             Column {
                 // The grid already insets its content by 16 dp; shift the title back so it lines up with the other tabs.
                 // (Compose rejects negative padding, so this must be an offset.)
-                LargeTitleHeader("Library", Modifier.offset(x = (-16).dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LargeTitleHeader("Library", Modifier.offset(x = (-16).dp).weight(1f))
+                    if (all.isNotEmpty()) {
+                        Text(
+                            if (selecting) "Done" else "Select", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { selecting = !selecting; picked = emptyList() }.padding(8.dp),
+                        )
+                    }
+                }
                 if (all.isNotEmpty()) {
                     Text(
                         "${all.size} item${if (all.size == 1) "" else "s"} · ${Format.bytes(total)}",
@@ -133,7 +152,41 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                 }
             }
         }
-        items(shown, key = { it.id }) { t -> LibraryCard(t, t.id in missing, actions) }
+        items(shown, key = { it.id }) { t ->
+            if (selecting) {
+                val on = t.id in picked
+                Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { picked = if (on) picked - t.id else picked + t.id }) {
+                    LibraryCard(t, t.id in missing, actions, enabled = false)
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(RoundedCornerShape(50))
+                            .background(if (on) Prism.colors.accent else Color.Black.copy(alpha = 0.35f)),
+                        contentAlignment = Alignment.Center,
+                    ) { if (on) Icon(AceIcons.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                }
+            } else {
+                LibraryCard(t, t.id in missing, actions)
+            }
+        }
+    }
+    if (selecting) {
+        val chosen = shown.filter { it.id in picked }
+        Box(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadding + 8.dp, start = 12.dp, end = 12.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp)).background(Prism.colors.elevated).padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (picked.size == shown.size) "None" else "All", style = PrismType.subhead, color = Prism.colors.accent,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { picked = if (picked.size == shown.size) emptyList() else shown.map { it.id } }.padding(10.dp),
+                )
+                Text("${chosen.size} picked", style = PrismType.subhead, color = Prism.colors.secondaryLabel, modifier = Modifier.weight(1f))
+                val ok = chosen.isNotEmpty()
+                SelectAction(AceIcons.PlayArrow, "Play", ok) { actions.playMany(chosen); selecting = false; picked = emptyList() }
+                SelectAction(AceIcons.Share, "Share", ok) { actions.shareMany(chosen) }
+                SelectAction(AceIcons.Delete, "Delete", ok, Prism.colors.red) { actions.deleteMany(chosen); selecting = false; picked = emptyList() }
+            }
+        }
     }
 }
 
@@ -172,12 +225,20 @@ private fun Modifier.combinedClickableCompat(onLongClick: (() -> Unit)? = null, 
     combinedClickable(onClick = onClick, onLongClick = onLongClick)
 
 @Composable
-private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActions) {
+private fun SelectAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, tint: Color = Prism.colors.accent, onClick: () -> Unit) {
+    Icon(
+        icon, label, tint = if (enabled) tint else Prism.colors.tertiaryLabel,
+        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(enabled = enabled, onClick = onClick).padding(10.dp),
+    )
+}
+
+@Composable
+private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActions, enabled: Boolean = true) {
     var menu by remember { mutableStateOf(false) }
     Box {
         Column(
             Modifier.alpha(if (missing) 0.45f else 1f).clip(RoundedCornerShape(12.dp))
-                .combinedClickableCompat(onLongClick = { menu = true }) { if (missing) menu = true else actions.open(t) }
+                .then(if (enabled) Modifier.combinedClickableCompat(onLongClick = { menu = true }) { if (missing) menu = true else actions.open(t) } else Modifier)
                 // Room under the caption, so the rounded clip (it shapes the press ripple) never cuts the text.
                 .padding(bottom = 8.dp),
         ) {
@@ -210,6 +271,8 @@ private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActio
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
             if (!missing) {
                 if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text("Play") }, leadingIcon = { Icon(AceIcons.PlayArrow, null) }, onClick = { menu = false; actions.open(t) })
+                if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text("Play next") }, leadingIcon = { Icon(AceIcons.SkipNext, null) }, onClick = { menu = false; actions.playNext(t) })
+                if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text("Add to queue") }, leadingIcon = { Icon(AceIcons.QueueMusic, null) }, onClick = { menu = false; actions.enqueue(t) })
                 DropdownMenuItem(text = { Text("Open with…") }, leadingIcon = { Icon(AceIcons.OpenInNew, null) }, onClick = { menu = false; actions.openWith(t) })
                 DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(AceIcons.Share, null) }, onClick = { menu = false; actions.share(t) })
                 DropdownMenuItem(

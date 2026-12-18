@@ -53,6 +53,12 @@ import androidx.compose.ui.Alignment
 import dev.prism.android.ui.components.AceLogo
 import dev.prism.android.ui.theme.Brand
 import dev.prism.android.data.Kind
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import dev.prism.android.engine.Publisher
+
+private const val FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
 private val QUALITIES = listOf(0 to "Best available", 2160 to "2160p (4K)", 1440 to "1440p", 1080 to "1080p", 720 to "720p", 480 to "480p", 360 to "360p")
 
@@ -64,6 +70,12 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
     val context = LocalContext.current
     var qualityMenu by remember { mutableStateOf(false) }
     var licenses by remember { mutableStateOf(false) }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, FLAGS) }
+            vm.updatePrefs { it.copy(saveTreeUri = uri.toString()) }
+        }
+    }
     LaunchedEffect(Unit) { vm.loadEngineVersion() }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState()).padding(bottom = bottomPadding + 28.dp)) {
@@ -118,14 +130,72 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
         }
         SectionFooter("More connections help on servers that slow down each one. Downloads pause on mobile data with Wi-Fi only on, and continue on Wi-Fi.")
 
+        SectionHeader("Instagram, TikTok, Facebook, X")
+        GroupCard {
+            GroupRow("Read the video from the page", icon = AceIcons.Bolt, iconColor = Brand.orange) {
+                PrismSwitch(prefs.pageFirst) { on -> vm.updatePrefs { it.copy(pageFirst = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("If that fails, try yt-dlp", icon = AceIcons.Refresh, iconColor = Brand.violet) {
+                PrismSwitch(prefs.ytdlpFallback) { on -> vm.updatePrefs { it.copy(ytdlpFallback = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Wait for the page", icon = AceIcons.Info, iconColor = Brand.gray) {
+                Box(Modifier.size(width = 186.dp, height = 34.dp)) {
+                    val steps = listOf(15, 25, 40)
+                    SegmentedControl(steps.map { "$it s" }, steps.indexOf(prefs.pageTimeoutSec).coerceAtLeast(1), onSelect = { i ->
+                        vm.updatePrefs { it.copy(pageTimeoutSec = steps[i]) }
+                    })
+                }
+            }
+        }
+        SectionFooter("Ace opens the post in a hidden browser, finds the video the page shows, and downloads it in parts (Connections per file). Nothing is signed in: only public posts.")
+
         SectionHeader("Files")
         GroupCard {
             GroupRow("Add title and artist", icon = AceIcons.Label, iconColor = Brand.gray) {
                 PrismSwitch(prefs.embedMetadata) { on -> vm.updatePrefs { it.copy(embedMetadata = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Saved in", icon = AceIcons.Folder, iconColor = Brand.amber, subtitle = listOf(Kind.VIDEO, Kind.AUDIO, Kind.FILE).joinToString(" · ") { folderOf(it) })
+            GroupRow(
+                "Save to", icon = AceIcons.Folder, iconColor = Brand.amber, chevron = true,
+                subtitle = if (prefs.saveTreeUri.isNotEmpty()) Publisher.folderLabel(prefs.saveTreeUri)
+                else listOf(Kind.VIDEO, Kind.AUDIO, Kind.FILE).joinToString(" · ") { folderOf(it) },
+                onClick = { runCatching { pickFolder.launch(null) } },
+            )
+            if (prefs.saveTreeUri.isNotEmpty()) {
+                RowDivider(inset = 59.dp)
+                GroupRow("Use the usual folders", icon = AceIcons.Refresh, iconColor = Brand.gray, titleColor = Prism.colors.accent, onClick = {
+                    runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(prefs.saveTreeUri), FLAGS) }
+                    vm.updatePrefs { it.copy(saveTreeUri = "") }
+                })
+            }
         }
+        SectionFooter("Pick any folder, also on an SD card. The usual folders show up in your gallery and music apps by themselves.")
+
+        SectionHeader("Playback")
+        GroupCard {
+            GroupRow("Keep playing in the background", icon = AceIcons.MusicNote, iconColor = Brand.pink) {
+                PrismSwitch(prefs.backgroundAudio) { on -> vm.updatePrefs { it.copy(backgroundAudio = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Floating video window", icon = AceIcons.Movie, iconColor = Brand.orange) {
+                PrismSwitch(prefs.pipVideo) { on -> vm.updatePrefs { it.copy(pipVideo = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Mini-player above the tabs", icon = AceIcons.Bolt, iconColor = Brand.violet) {
+                PrismSwitch(prefs.miniPlayer) { on -> vm.updatePrefs { it.copy(miniPlayer = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Continue where I stopped", icon = AceIcons.Refresh, iconColor = Brand.sky) {
+                PrismSwitch(prefs.resumePlayback) { on -> vm.updatePrefs { it.copy(resumePlayback = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Skip silence", icon = AceIcons.Label, iconColor = Brand.gray) {
+                PrismSwitch(prefs.skipSilence) { on -> vm.updatePrefs { it.copy(skipSilence = on) } }
+            }
+        }
+        SectionFooter("Music keeps playing with the screen off or in other apps; control it from the notification. A playing video shrinks into a small window when you leave Ace.")
 
         SectionHeader("Subtitles")
         GroupCard {

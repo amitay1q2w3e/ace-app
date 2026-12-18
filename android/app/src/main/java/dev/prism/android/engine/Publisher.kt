@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import dev.prism.android.data.Kind
@@ -49,9 +50,11 @@ object Publisher {
         if (free < bytes + RESERVE) throw NoSpaceException()
     }
 
-    fun publish(context: Context, file: File, kind: Kind, displayName: String = file.name, mimeHint: String? = null): Saved {
+    fun publish(context: Context, file: File, kind: Kind, displayName: String = file.name, mimeHint: String? = null, treeUri: String = ""): Saved {
         val size = file.length()
         val mime = mimeHint?.takeIf { it.contains('/') && it != "application/octet-stream" } ?: mimeOf(displayName, kind)
+        // A folder the person picked in Settings; if it is gone or no longer allowed, the usual folders.
+        if (treeUri.isNotEmpty()) runCatching { return publishToTree(context, file, Uri.parse(treeUri), displayName, mime) }
         ensureSpace(context, size)
         val r = context.contentResolver
         val uri = when {
@@ -95,6 +98,28 @@ object Publisher {
         return Saved(uri, name, size, mime)
     }
 
+    private fun publishToTree(context: Context, file: File, tree: Uri, displayName: String, mime: String): Saved {
+        val r = context.contentResolver
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val uri = DocumentsContract.createDocument(r, parent, mime, displayName) ?: throw IOException("Couldn't create the file in the chosen folder")
+        try {
+            (r.openOutputStream(uri, "w") ?: throw IOException("Couldn't open the new file")).use { o ->
+                FileInputStream(file).use { it.copyTo(o, 1 shl 16) }
+            }
+        } catch (t: Throwable) {
+            runCatching { DocumentsContract.deleteDocument(r, uri) }
+            throw t
+        }
+        val name = runCatching {
+            r.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull() ?: displayName
+        return Saved(uri, name, file.length(), mime)
+    }
+
+    /** A readable name for a folder picked with the system picker, e.g. "Download/Ace". */
+    fun folderLabel(treeUri: String): String =
+        runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(treeUri)).substringAfter(':').ifBlank { "Phone storage" } }.getOrDefault("Chosen folder")
+
     private fun insert(r: ContentResolver, collection: Uri, relativePath: String, name: String, mime: String): Uri? = runCatching {
         r.insert(collection, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -106,7 +131,8 @@ object Publisher {
 
     /** Whether the saved file is still there (it may have been deleted in another app). */
     fun exists(context: Context, uri: Uri): Boolean = runCatching {
-        context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.moveToFirst() } ?: false
+        val column = if (DocumentsContract.isDocumentUri(context, uri)) DocumentsContract.Document.COLUMN_DOCUMENT_ID else MediaStore.MediaColumns._ID
+        context.contentResolver.query(uri, arrayOf(column), null, null, null)?.use { it.moveToFirst() } ?: false
     }.getOrDefault(false)
 
     /**
@@ -115,6 +141,10 @@ object Publisher {
      */
     fun delete(context: Context, uri: Uri): IntentSender? {
         val r = context.contentResolver
+        if (DocumentsContract.isDocumentUri(context, uri)) {
+            DocumentsContract.deleteDocument(r, uri)
+            return null
+        }
         return try {
             r.delete(uri, null, null)
             null

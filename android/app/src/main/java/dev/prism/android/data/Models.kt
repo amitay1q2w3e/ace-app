@@ -39,6 +39,12 @@ data class DownloadTask(
     val lastModified: String? = null,
     val segments: List<SegmentState> = emptyList(),
     val connections: Int = 0,
+    // Found on a page (Instagram, TikTok, Facebook, X): read again when the saved link expires
+    val pageUrl: String? = null,
+    val userAgent: String? = null,
+    val pageHeight: Int = 0,
+    /** Keep only the sound of the downloaded video (saved as M4A, without re-encoding). */
+    val audioOnly: Boolean = false,
     // Progress
     val totalBytes: Long = -1,
     val downloadedBytes: Long = 0,

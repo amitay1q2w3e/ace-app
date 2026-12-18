@@ -74,6 +74,16 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import dev.prism.android.browser.Bookmark
+import dev.prism.android.browser.Bookmarks
+import dev.prism.android.ui.components.GroupRow
+import dev.prism.android.ui.components.RowDivider
 import dev.prism.android.browser.BrowserController
 import dev.prism.android.browser.FoundMedia
 import dev.prism.android.browser.MediaSniffer
@@ -89,19 +99,6 @@ import dev.prism.android.ui.theme.Brand
 import dev.prism.android.ui.theme.Prism
 import dev.prism.android.ui.theme.PrismType
 import dev.prism.android.ui.theme.Spectrum
-
-private class Site(val name: String, val url: String, val color: Color)
-
-private val SITES = listOf(
-    Site("YouTube", "https://m.youtube.com", Brand.pink),
-    Site("Vimeo", "https://vimeo.com/watch", Brand.sky),
-    Site("Dailymotion", "https://www.dailymotion.com", Brand.violet),
-    Site("Internet Archive", "https://archive.org/details/movies", Brand.purple),
-    Site("SoundCloud", "https://soundcloud.com/discover", Brand.orange),
-    Site("TED", "https://www.ted.com/talks", Brand.deepTeal),
-    Site("Bandcamp", "https://bandcamp.com", Brand.teal),
-    Site("Reddit", "https://www.reddit.com/r/videos", Brand.amber),
-)
 
 /**
  * The Browse tab: a web browser that notices videos and songs. When one starts playing, a card
@@ -126,7 +123,7 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
         if (onStart) {
             LargeTitleHeader("Browse")
             AddressBar(state.url, loading = false, onSubmit = browser::load, onReload = {}, onStop = {}, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            StartPage(onOpen = browser::load, modifier = Modifier.weight(1f))
+            StartPage(browser.bookmarks, onOpen = browser::load, modifier = Modifier.weight(1f))
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleIconButton(
@@ -139,7 +136,26 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
                     onSubmit = browser::load, onReload = browser::reload, onStop = browser::stop,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(8.dp))
+                Box {
+                    var menu by remember { mutableStateOf(false) }
+                    val saved by browser.bookmarks.all.collectAsStateWithLifecycle()
+                    val marked = saved.any { !it.tile && MediaSniffer.pageKey(it.url).trimEnd('/') == MediaSniffer.pageKey(state.url).trimEnd('/') }
+                    CircleIconButton(
+                        if (marked) AceIcons.Bookmark else AceIcons.BookmarkAdd, if (marked) "Bookmarked" else "Bookmark",
+                        onClick = { menu = true }, background = Color.Transparent, size = 40.dp,
+                        tint = if (marked) Prism.colors.accent else Prism.colors.label,
+                    )
+                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (marked) "Remove bookmark" else "Bookmark this page") },
+                            onClick = { menu = false; vm.show(if (browser.bookmarks.toggle(state.title, state.url)) "Bookmarked" else "Bookmark removed") },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add to start page") },
+                            onClick = { menu = false; browser.bookmarks.addTile(state.title, state.url); vm.show("Added to the start page") },
+                        )
+                    }
+                }
                 CircleIconButton(
                     AceIcons.Download, "Download from this page",
                     onClick = { vm.analyzeAny(browser.candidates(found)) },
@@ -297,13 +313,38 @@ private fun FoundCard(found: FoundMedia, fallbackTitle: String, onDownload: () -
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun StartPage(onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    val all by bookmarks.all.collectAsStateWithLifecycle()
+    val tiles = all.filter { it.tile }
+    val marks = all.filterNot { it.tile }
+    var editing by remember { mutableStateOf<Bookmark?>(null) }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
-        SectionHeader("Favourites")
-        SITES.chunked(4).forEach { row ->
+        SectionHeader("Quick access")
+        if (tiles.isEmpty()) {
+            Text(
+                "Restore the usual sites", style = PrismType.subhead, color = Prism.colors.accent,
+                modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp).clickable { bookmarks.restoreDefaults() },
+            )
+        }
+        tiles.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                row.forEach { site -> SiteTile(site, Modifier.weight(1f)) { onOpen(site.url) } }
+                row.forEach { b -> SiteTile(b, Modifier.weight(1f), onClick = { onOpen(b.url) }, onLongClick = { editing = b }) }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        SectionFooter("Touch and hold a tile to remove it. Add any page from the bookmark button while browsing.")
+        if (marks.isNotEmpty()) {
+            SectionHeader("Bookmarks")
+            GroupCard {
+                marks.forEachIndexed { i, b ->
+                    GroupRow(
+                        b.title, icon = AceIcons.Bookmark, iconColor = Brand.violet, subtitle = MediaSniffer.displayHost(b.url),
+                        modifier = Modifier.combinedClickable(onClick = { onOpen(b.url) }, onLongClick = { editing = b }),
+                    )
+                    if (i < marks.lastIndex) RowDivider(inset = 59.dp)
+                }
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -324,19 +365,32 @@ private fun StartPage(onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
         }
         SectionFooter("Only save what you have the right to. Ace's browser blocks cross-site cookies and opens other apps only when you tap a link.")
     }
+    editing?.let { b ->
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text(b.title) },
+            text = { Text(b.url, style = PrismType.footnote) },
+            confirmButton = { TextButton(onClick = { bookmarks.remove(b); editing = null }) { Text("Remove", color = Prism.colors.red) } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+        )
+    }
 }
 
+private val TILE_COLORS = listOf(Brand.pink, Brand.sky, Brand.violet, Brand.purple, Brand.orange, Brand.deepTeal, Brand.teal, Brand.amber)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SiteTile(site: Site, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun SiteTile(site: Bookmark, modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val color = TILE_COLORS[(MediaSniffer.displayHost(site.url).hashCode() and 0x7fffffff) % TILE_COLORS.size]
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+        modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(58.dp).clip(RoundedCornerShape(15.dp)).background(site.color), contentAlignment = Alignment.Center) {
-            Text(site.name.take(1), style = PrismType.title2, color = Color.White)
+        Box(Modifier.size(58.dp).clip(RoundedCornerShape(15.dp)).background(color), contentAlignment = Alignment.Center) {
+            Text(site.title.take(1).uppercase(), style = PrismType.title2, color = Color.White)
         }
         Spacer(Modifier.height(6.dp))
-        Text(site.name, style = PrismType.caption, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(site.title, style = PrismType.caption, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

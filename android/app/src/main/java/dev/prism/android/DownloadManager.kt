@@ -13,7 +13,12 @@ import dev.prism.android.data.Prefs
 import dev.prism.android.data.Settings
 import dev.prism.android.data.Status
 import dev.prism.android.data.TaskStore
+import android.webkit.CookieManager
+import dev.prism.android.engine.AudioExtractor
 import dev.prism.android.engine.DownloadCanceledException
+import dev.prism.android.engine.PageExtractor
+import dev.prism.android.engine.PageMedia
+import dev.prism.android.engine.PageVideo
 import dev.prism.android.engine.FileChangedException
 import dev.prism.android.engine.FileProgress
 import dev.prism.android.engine.MediaCheck
@@ -149,6 +154,30 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
         )
     }
 
+    /** A video read from a post's page; downloaded in parts like a direct file. */
+    fun addPage(m: PageMedia, choice: PageVideo, audio: Boolean): DownloadTask {
+        existing(m.pageUrl) { it.pageUrl == m.pageUrl && it.audioOnly == audio }?.let { return it }
+        val name = PageExtractor.fileName(m.title, m.site)
+        return add(
+            DownloadTask(
+                id = UUID.randomUUID().toString(),
+                url = choice.url,
+                kind = if (audio) Kind.AUDIO else Kind.VIDEO,
+                title = m.title.lineSequence().firstOrNull { it.isNotBlank() }?.take(120) ?: "${m.site} video",
+                direct = true,
+                fileName = if (audio) name.removeSuffix(".mp4") + ".m4a" else name,
+                mimeType = if (audio) "audio/mp4" else "video/mp4",
+                thumbnail = m.thumbnail,
+                site = m.site,
+                qualityLabel = if (audio) "M4A" else if (choice.height > 0) "${choice.height}p" else "Best",
+                pageUrl = m.pageUrl,
+                userAgent = m.userAgent,
+                pageHeight = choice.height,
+                audioOnly = audio,
+            )
+        )
+    }
+
     /**
      * Queues every item of a playlist with one choice: video up to the preferred height, or audio
      * in the preferred format. Each item is analyzed by yt-dlp when its turn comes.
@@ -179,7 +208,7 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
 
     /** The same download, if it is already in the queue: tapping Download twice starts it once. */
     private fun existing(url: String, same: (DownloadTask) -> Boolean) =
-        _tasks.value.firstOrNull { it.url == url && (it.status.isActive || it.status == Status.PAUSED) && same(it) }
+        _tasks.value.firstOrNull { (it.url == url || it.pageUrl == url) && (it.status.isActive || it.status == Status.PAUSED) && same(it) }
 
     private fun add(task: DownloadTask): DownloadTask {
         _tasks.update { listOf(task) + it }
@@ -325,14 +354,24 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
             val task = find(id) ?: return
             val prefs = settings.prefs.value
             val dir = workDir(id).apply { mkdirs() }
-            val file = if (task.direct) runFile(task, prefs, dir) else runMedia(task, prefs, dir)
+            var file = when {
+                task.direct && task.pageUrl != null -> runPage(task, prefs, dir)
+                task.direct -> runFile(task, prefs, dir)
+                else -> runMedia(task, prefs, dir)
+            }
+            val now = find(id) ?: return
+            if (now.direct && now.audioOnly) {
+                set(id) { it.copy(status = Status.PROCESSING, phase = "Keeping the sound") }
+                file = AudioExtractor.toM4a(file, File(dir, "audio.m4a"))
+            }
             if (task.kind != Kind.FILE) MediaCheck.requireMedia(file)
             synchronized(lock) {
                 if (after[id] == Status.CANCELED) throw DownloadCanceledException()
                 set(id, persist = true) { it.copy(status = Status.PROCESSING, phase = "Saving", progress = 1f, speedBps = 0, etaSec = -1) }
             }
-            val name = if (task.direct) task.fileName ?: file.name else displayName(file.name)
-            saved = Publisher.publish(app, file, task.kind, name, if (task.direct) task.mimeType else null)
+            val last = find(id) ?: task
+            val name = if (last.direct) last.fileName ?: file.name else displayName(file.name)
+            saved = Publisher.publish(app, file, last.kind, name, if (last.direct) last.mimeType else null, prefs.saveTreeUri)
         } catch (t: Throwable) {
             error = t
         } finally {
@@ -344,7 +383,9 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
         var task = first
         val target = File(dir, "file.bin")
         for (attempt in 0..1) {
-            val probe = SegmentedDownloader.probe(task.url)
+            val ua = task.userAgent ?: SegmentedDownloader.USER_AGENT
+            val headers = headersFor(task)
+            val probe = SegmentedDownloader.probe(task.url, ua, headers)
             if (probe.isWebPage) throw IOException("The link opens a web page now, not a file.")
             // Same file as before? Then continue where we stopped; else start over.
             val same = probe.totalBytes == task.totalBytes && probe.etag == task.etag && probe.lastModified == task.lastModified
@@ -360,7 +401,9 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
             val resume = task.segments
             if (probe.totalBytes > 0) ensureLocalSpace(dir, probe.totalBytes - resume.sumOf { it.done - it.start })
             // If-Range always carries the validator of the version we started with.
-            val d = SegmentedDownloader(probe, task.etag ?: task.lastModified, target, prefs.fileConnections, resume) { onFileProgress(first.id, it) }
+            val d = SegmentedDownloader(probe, task.etag ?: task.lastModified, target, prefs.fileConnections, resume, ua, headersFor(task, probe.finalUrl)) {
+                onFileProgress(first.id, it)
+            }
             synchronized(lock) {
                 if (after.containsKey(first.id)) throw DownloadCanceledException()
                 files[first.id] = d
@@ -381,6 +424,61 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
         }
         throw FileChangedException()
     }
+
+    /** Page tasks send the page as Referer, and the cookies the site gave the hidden browser (no sign-in). */
+    private fun headersFor(task: DownloadTask, url: String = task.url): Map<String, String> {
+        val page = task.pageUrl ?: return emptyMap()
+        val h = mutableMapOf("Referer" to page)
+        runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { h["Cookie"] = it }
+        return h
+    }
+
+    /**
+     * A video found on a page. Its link is signed and expires, so when it no longer works the page
+     * is read again for a fresh one. If that fails too, yt-dlp gets the page (when allowed).
+     */
+    private fun runPage(first: DownloadTask, prefs: Prefs, dir: File): File {
+        var refreshed = false
+        while (true) {
+            val task = find(first.id) ?: throw DownloadCanceledException()
+            try {
+                return runFile(task, prefs, dir)
+            } catch (e: Throwable) {
+                if (e is DownloadCanceledException || e is NoSpaceException || isCanceled(first.id)) throw e
+                if (!_network.value.online) throw e
+                if (!refreshed) {
+                    refreshed = true
+                    val fresh = runCatching {
+                        set(first.id) { it.copy(phase = "Reading the page again") }
+                        PageExtractor.extract(app, task.pageUrl!!, prefs.pageTimeoutSec * 1000L)
+                    }.getOrNull()
+                    val pick = fresh?.let { PageExtractor.closest(it.videos, task.pageHeight) }
+                    if (pick != null) {
+                        File(dir, "file.bin").delete()
+                        set(first.id, persist = true) {
+                            it.copy(url = pick.url, segments = emptyList(), downloadedBytes = 0, progress = 0f, etag = null, lastModified = null, totalBytes = -1, phase = "")
+                        }
+                        continue
+                    }
+                }
+                if (!prefs.ytdlpFallback) throw e
+                // Last way: yt-dlp reads the page itself.
+                File(dir, "file.bin").delete()
+                val audio = task.audioOnly
+                val t = set(first.id, persist = true) {
+                    it.copy(
+                        direct = false, url = task.pageUrl!!, audioOnly = false, segments = emptyList(), downloadedBytes = 0, progress = 0f,
+                        formatSelector = if (audio) "ba/b" else MediaOptions.playlistVideoSelector(if (task.pageHeight > 0) task.pageHeight else prefs.videoQuality),
+                        audioFormat = if (audio) prefs.audioFormat else null, streams = if (audio) 1 else 2, fileName = null, mimeType = null,
+                        qualityLabel = if (audio) prefs.audioFormat.uppercase() else it.qualityLabel, phase = "Trying yt-dlp",
+                    )
+                } ?: throw e
+                return runMedia(t, prefs, dir)
+            }
+        }
+    }
+
+    private fun isCanceled(id: String) = synchronized(lock) { after.containsKey(id) }
 
     private fun runMedia(task: DownloadTask, prefs: Prefs, dir: File): File {
         if (task.totalBytes > 0) ensureLocalSpace(dir, task.totalBytes)

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.provider.MediaStore
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,7 +58,9 @@ import dev.prism.android.ui.screens.FullscreenVideo
 import dev.prism.android.ui.screens.DownloadsScreen
 import dev.prism.android.ui.screens.LibraryActions
 import dev.prism.android.ui.screens.LibraryScreen
-import dev.prism.android.ui.screens.PlayerScreen
+import dev.prism.android.ui.screens.MiniPlayer
+import dev.prism.android.ui.screens.NowPlayingScreen
+import dev.prism.android.ui.screens.VideoPlayerScreen
 import dev.prism.android.ui.screens.SettingsScreen
 import dev.prism.android.ui.theme.Prism
 import kotlinx.coroutines.Dispatchers
@@ -65,13 +68,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val MiniPlayerHeight = 66.dp
+
 @Composable
-fun PrismRoot(vm: MainViewModel, browser: BrowserController, tabRequests: StateFlow<Tab?>, onTabHandled: () -> Unit) {
+fun PrismRoot(
+    vm: MainViewModel, browser: BrowserController, tabRequests: StateFlow<Tab?>, onTabHandled: () -> Unit,
+    pip: StateFlow<Boolean>, playerRequests: StateFlow<Boolean>, onPlayerHandled: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.DOWNLOADS) }
-    var playingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showPlayer by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<DownloadTask?>(null) }
+    var confirmDeleteMany by remember { mutableStateOf<List<DownloadTask>>(emptyList()) }
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     val analysis by vm.analysis.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
@@ -79,17 +88,26 @@ fun PrismRoot(vm: MainViewModel, browser: BrowserController, tabRequests: StateF
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     val request by tabRequests.collectAsStateWithLifecycle()
     val fullscreen by browser.fullscreen.collectAsStateWithLifecycle()
-    val playing = playingId?.let { id -> tasks.firstOrNull { it.id == id } }
+    val now by vm.nowPlaying.collectAsStateWithLifecycle()
+    val inPip by pip.collectAsStateWithLifecycle()
+    val openPlayer by playerRequests.collectAsStateWithLifecycle()
+    LaunchedEffect(openPlayer) { if (openPlayer) { showPlayer = true; onPlayerHandled() } }
+    // The position moves on its own while playing; refresh it for the progress bars.
+    LaunchedEffect(now?.isPlaying) {
+        while (now?.isPlaying == true) { vm.playback.publish(); kotlinx.coroutines.delay(500) }
+    }
+    val playerOpen = showPlayer && now != null
+    LaunchedEffect(playerOpen, now?.track?.isVideo) { vm.videoOnScreen.value = playerOpen && now?.track?.isVideo == true }
 
     // Registered first, so screens' own back handlers (the browser's history, its address bar,
     // a full-screen video) take precedence over these.
-    BackHandler(enabled = playingId == null && tab != Tab.DOWNLOADS) { tab = Tab.DOWNLOADS }
-    BackHandler(enabled = playingId != null) { playingId = null }
+    BackHandler(enabled = !playerOpen && tab != Tab.DOWNLOADS) { tab = Tab.DOWNLOADS }
+    BackHandler(enabled = playerOpen) { showPlayer = false }
 
     LaunchedEffect(request) {
         request?.let {
             tab = it
-            playingId = null
+            showPlayer = false
             onTabHandled()
         }
     }
@@ -109,7 +127,7 @@ fun PrismRoot(vm: MainViewModel, browser: BrowserController, tabRequests: StateF
         val id = pendingDeleteId
         pendingDeleteId = null
         if (result.resultCode == Activity.RESULT_OK && id != null) {
-            vm.remove(id)
+            id.split(',').filter { it.isNotEmpty() }.forEach(vm::remove)
             vm.show("Deleted")
         }
     }
@@ -130,19 +148,53 @@ fun PrismRoot(vm: MainViewModel, browser: BrowserController, tabRequests: StateF
         }
     }
 
+    /** Deletes several files; any Android wants confirmed are confirmed together in one system dialog. */
+    fun deleteFiles(list: List<DownloadTask>) {
+        scope.launch {
+            val ask = mutableListOf<DownloadTask>()
+            var done = 0
+            withContext(Dispatchers.IO) {
+                for (t in list) {
+                    val uri = t.contentUri ?: continue
+                    runCatching { Publisher.delete(context, uri.toUri()) }
+                        .onSuccess { if (it == null) { done++; withContext(Dispatchers.Main) { vm.remove(t.id) } } else ask += t }
+                }
+            }
+            if (ask.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val sender = MediaStore.createDeleteRequest(context.contentResolver, ask.mapNotNull { it.contentUri?.toUri() }).intentSender
+                pendingDeleteId = ask.joinToString(",") { it.id }
+                deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+            }
+            if (done > 0) vm.show("Deleted $done")
+        }
+    }
+
     val actions = LibraryActions(
-        open = { t -> if (t.kind == Kind.FILE) openWith(context, t) else playingId = t.id },
+        open = { t -> if (t.kind == Kind.FILE) openWith(context, t) else { vm.play(t); showPlayer = true } },
         openWith = { openWith(context, it) },
         share = { share(context, it) },
         delete = { confirmDelete = it },
         forget = { vm.remove(it.id) },
+        shareMany = { shareMany(context, it) },
+        deleteMany = { confirmDeleteMany = it },
+        playMany = { list -> vm.playMany(list); showPlayer = true },
+        enqueue = vm::enqueue,
+        playNext = vm::playNext,
     )
 
     var lastBanner by remember { mutableStateOf("") }
     banner?.let { lastBanner = it }
 
+    // In the floating window only the video shows.
+    if (inPip && now?.track?.isVideo == true) {
+        VideoPlayerScreen(now!!, vm.playback, pip = true, onClose = {})
+        return
+    }
+
     Box(Modifier.fillMaxSize().background(Prism.colors.background)) {
-        val bottom = TabBarHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val tabsHeight = TabBarHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val mini = now != null && prefs.miniPlayer && !playerOpen
+        val bottom = tabsHeight + if (mini) MiniPlayerHeight else 0.dp
         when (tab) {
             Tab.DOWNLOADS -> DownloadsScreen(
                 vm, bottom,
@@ -157,13 +209,19 @@ fun PrismRoot(vm: MainViewModel, browser: BrowserController, tabRequests: StateF
             })
         }
         TabBar(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter), badge = active)
+        if (mini) MiniPlayer(now!!, vm.playback, onOpen = { showPlayer = true }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = tabsHeight + 6.dp))
         AnimatedVisibility(
             banner != null,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp),
             enter = slideInVertically { -it } + fadeIn(),
             exit = slideOutVertically { -it } + fadeOut(),
         ) { Banner(lastBanner) }
-        if (playing != null && playing.contentUri != null) PlayerScreen(playing, onClose = { playingId = null })
+        now?.let { n ->
+            if (showPlayer) {
+                if (n.track.isVideo) VideoPlayerScreen(n, vm.playback, pip = false, onClose = { showPlayer = false })
+                else NowPlayingScreen(n, vm.playback, onClose = { showPlayer = false })
+            }
+        }
         fullscreen?.let { FullscreenVideo(it, onExit = browser::exitFullscreen) }
     }
 
@@ -175,6 +233,8 @@ fun PrismRoot(vm: MainViewModel, browser: BrowserController, tabRequests: StateF
             onDownloadFile = vm::downloadFile,
             onRetry = vm::retry,
             onDownloadPlaylist = vm::downloadPlaylist,
+            onDownloadPage = vm::downloadPage,
+            onClassic = vm::analyzeClassic,
             onUpdateEngine = {
                 vm.closeAnalysis()
                 tab = Tab.SETTINGS
@@ -210,6 +270,19 @@ fun PrismRoot(vm: MainViewModel, browser: BrowserController, tabRequests: StateF
         )
     }
 
+    if (confirmDeleteMany.isNotEmpty()) {
+        val list = confirmDeleteMany
+        AlertDialog(
+            onDismissRequest = { confirmDeleteMany = emptyList() },
+            title = { Text("Delete ${list.size} files?") },
+            text = { Text("They are removed from your phone. This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDeleteMany = emptyList(); deleteFiles(list) }) { Text("Delete", color = Prism.colors.red) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteMany = emptyList() }) { Text("Cancel") } },
+        )
+    }
+
     confirmDelete?.let { t ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
@@ -224,6 +297,14 @@ fun PrismRoot(vm: MainViewModel, browser: BrowserController, tabRequests: StateF
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
         )
     }
+}
+
+private fun shareMany(context: Context, list: List<DownloadTask>) {
+    val uris = ArrayList(list.mapNotNull { it.contentUri?.toUri() })
+    if (uris.isEmpty()) return
+    val type = list.mapNotNull { it.mimeType?.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
+    val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { context.startActivity(Intent.createChooser(send, null)) }
 }
 
 private fun readClipboard(context: Context): String? = runCatching {

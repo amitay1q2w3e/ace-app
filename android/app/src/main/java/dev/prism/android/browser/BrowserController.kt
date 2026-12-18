@@ -62,6 +62,8 @@ data class FoundMedia(val frameUrl: String, val pageUrl: String, val mediaUrl: S
 class BrowserController(private val activity: ComponentActivity) {
     private val main = Handler(Looper.getMainLooper())
     private val prefs by lazy { activity.applicationContext.getSharedPreferences("ace_browser", Context.MODE_PRIVATE) }
+    /** Saved pages and the start page's tiles. */
+    val bookmarks by lazy { Bookmarks(activity.applicationContext) }
     private val _state = MutableStateFlow(BrowserState())
     val state: StateFlow<BrowserState> = _state.asStateFlow()
     private val _found = MutableStateFlow<FoundMedia?>(null)

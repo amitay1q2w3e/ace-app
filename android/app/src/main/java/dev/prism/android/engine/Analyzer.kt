@@ -2,6 +2,7 @@ package dev.prism.android.engine
 
 import android.content.Context
 import dev.prism.android.data.Kind
+import dev.prism.android.data.Prefs
 
 /** What a link turned out to be. */
 sealed interface Analysis {
@@ -11,6 +12,8 @@ sealed interface Analysis {
     data class Media(override val url: String, val info: MediaInfo) : Analysis
     data class File(override val url: String, val probe: ProbeResult, val kind: Kind) : Analysis
     data class Playlist(override val url: String, val info: PlaylistInfo) : Analysis
+    /** The video was read from the post's page (Instagram, TikTok, Facebook, X). */
+    data class Page(override val url: String, val media: PageMedia) : Analysis
     data class Failed(override val url: String, val message: String, val details: String? = null) : Analysis
 }
 
@@ -20,8 +23,22 @@ object Analyzer {
      * several connections. Everything else goes to yt-dlp, which knows how to find the video on a page.
      * Blocks: call it from a background thread.
      */
-    fun analyze(context: Context, url: String, preferH264: Boolean, poToken: String = ""): Analysis {
+    fun analyze(context: Context, url: String, prefs: Prefs): Analysis {
         if (!MediaEngine.isWebLink(url)) return Analysis.Failed(url, "That isn't a web link. Links start with http:// or https://.")
+        // Instagram, TikTok, Facebook and X: read the video from the page first, the way a browser shows it.
+        var pageError: Throwable? = null
+        if (prefs.pageFirst && PageExtractor.supports(url)) {
+            try {
+                return Analysis.Page(url, PageExtractor.extract(context, url, prefs.pageTimeoutSec * 1000L))
+            } catch (t: Throwable) {
+                pageError = t
+                if (!prefs.ytdlpFallback) return Analysis.Failed(url, t.message ?: "Couldn't read the page.", t.toString())
+            }
+        }
+        return analyzeOther(context, url, prefs.preferH264, prefs.youtubePoToken, pageError)
+    }
+
+    private fun analyzeOther(context: Context, url: String, preferH264: Boolean, poToken: String, pageError: Throwable?): Analysis {
         if (Playlists.isPlaylistLink(url)) {
             runCatching { Playlists.analyze(context, url) }.getOrNull()?.let { if (it.entries.size > 1) return Analysis.Playlist(url, it) }
         }
@@ -36,7 +53,10 @@ object Analyzer {
                 Analysis.Failed(url, "This link doesn't lead to a video: the server answers with ${probe.mimeType.ifBlank { "unknown data" }}" +
                     (if (probe.totalBytes >= 0) " (${probe.totalBytes} bytes)." else "."))
             } else {
-                Analysis.Failed(url, MediaEngine.friendlyError(t), MediaEngine.rawError(t))
+                Analysis.Failed(
+                    url, MediaEngine.friendlyError(t),
+                    listOfNotNull(pageError?.let { "Page: ${it.message}" }, MediaEngine.rawError(t)).joinToString("\n").ifBlank { null },
+                )
             }
         }
     }

@@ -57,6 +57,11 @@ import dev.prism.android.ui.components.PillButton
 import dev.prism.android.ui.components.RowDivider
 import dev.prism.android.ui.components.SegmentedControl
 import dev.prism.android.ui.components.Thumb
+import dev.prism.android.engine.PageExtractor
+import dev.prism.android.engine.PageMedia
+import dev.prism.android.engine.PageVideo
+import dev.prism.android.engine.Publisher
+import androidx.compose.runtime.remember
 import dev.prism.android.ui.theme.Prism
 import dev.prism.android.ui.theme.PrismType
 
@@ -71,6 +76,8 @@ fun AnalyzeSheet(
     onRetry: (String) -> Unit,
     onUpdateEngine: () -> Unit,
     onDownloadPlaylist: (PlaylistInfo, Boolean) -> Unit = { _, _ -> },
+    onDownloadPage: (PageMedia, PageVideo, Boolean) -> Unit = { _, _, _ -> },
+    onClassic: (String) -> Unit = {},
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -85,6 +92,7 @@ fun AnalyzeSheet(
                 is Analysis.Media -> MediaChoice(analysis.info, prefs, onDownload)
                 is Analysis.File -> FileChoice(analysis, onDownloadFile)
                 is Analysis.Playlist -> PlaylistChoice(analysis.info, prefs, onDownloadPlaylist)
+                is Analysis.Page -> PageChoice(analysis.media, prefs, onDownloadPage, onClassic)
                 is Analysis.Failed -> Failed(analysis, onRetry, onUpdateEngine)
             }
         }
@@ -259,27 +267,115 @@ private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine
 @Composable
 private fun PlaylistChoice(info: PlaylistInfo, prefs: Prefs, onDownload: (PlaylistInfo, Boolean) -> Unit) {
     var audio by rememberSaveable(info.title) { mutableIntStateOf(0) }
+    // Every item starts picked; tap to leave one out.
+    var off by rememberSaveable(info.title) { mutableStateOf(emptyList<Int>()) }
+    var showAll by rememberSaveable(info.title) { mutableStateOf(false) }
+    val picked = info.entries.indices.filterNot { it in off }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(info.title, style = PrismType.headline, color = Prism.colors.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        Text(listOfNotNull(info.site, "${info.entries.size} items").joinToString(" · "), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+        Text(listOfNotNull(info.site, "${info.entries.size} items", "${picked.size} picked").joinToString(" · "), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
     }
     SegmentedControl(listOf("Video", "Audio only"), audio, onSelect = { audio = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillButton("Pick all", onClick = { off = emptyList() }, filled = false)
+        PillButton("Pick none", onClick = { off = info.entries.indices.toList() }, filled = false)
+    }
+    Spacer(Modifier.height(8.dp))
+    val shown = if (showAll) info.entries.size else minOf(info.entries.size, 12)
     GroupCard {
-        info.entries.take(8).forEachIndexed { i, e ->
-            GroupRow("${i + 1}. ${e.title}", value = e.durationSec.takeIf { it > 0 }?.let { Format.clock(it.toLong()) } ?: "")
-            if (i < minOf(info.entries.size, 8) - 1) RowDivider()
+        info.entries.take(shown).forEachIndexed { i, e ->
+            val on = i !in off
+            Row(
+                Modifier.fillMaxWidth().clickable { off = if (on) off + i else off - i }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CheckDot(on)
+                Spacer(Modifier.width(12.dp))
+                Text("${i + 1}. ${e.title}", style = PrismType.body, color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                e.durationSec.takeIf { it > 0 }?.let { Text(Format.clock(it.toLong()), style = PrismType.footnote, color = Prism.colors.secondaryLabel) }
+            }
+            if (i < shown - 1) RowDivider(inset = 50.dp)
         }
-        if (info.entries.size > 8) { RowDivider(); GroupRow("+ ${info.entries.size - 8} more") }
+        if (!showAll && info.entries.size > shown) { RowDivider(); GroupRow("Show all ${info.entries.size}", onClick = { showAll = true }) }
     }
     Spacer(Modifier.height(16.dp))
     PillButton(
-        text = "Download all ${info.entries.size}",
-        onClick = { onDownload(info, audio == 1) }, icon = AceIcons.Download, large = true,
+        text = if (picked.size == info.entries.size) "Download all ${picked.size}" else "Download ${picked.size}",
+        onClick = { if (picked.isNotEmpty()) onDownload(info.copy(entries = picked.map { info.entries[it] }), audio == 1) },
+        icon = AceIcons.Download, large = true,
         modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
     )
     Text(
         if (audio == 1) "Each item as ${prefs.audioFormat.uppercase()}." else "Each item in the best quality up to ${if (prefs.videoQuality > 0) "${prefs.videoQuality}p" else "the highest"}.",
         style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun CheckDot(on: Boolean) {
+    Box(
+        Modifier.size(24.dp).clip(CircleShape)
+            .then(if (on) Modifier.background(Prism.colors.accent) else Modifier.border(1.5.dp, Prism.colors.tertiaryLabel, CircleShape)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) Icon(AceIcons.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+    }
+}
+
+/** A video read from the post's page: pick a size, or keep only the sound. */
+@Composable
+private fun PageChoice(m: PageMedia, prefs: Prefs, onDownload: (PageMedia, PageVideo, Boolean) -> Unit, onClassic: (String) -> Unit) {
+    val choices = remember(m) { PageExtractor.choices(m.videos) }
+    var tab by rememberSaveable(m.pageUrl) { mutableIntStateOf(0) }
+    val default = PageExtractor.closest(choices, prefs.videoQuality) ?: choices.first()
+    var chosenUrl by rememberSaveable(m.pageUrl) { mutableStateOf(default.url) }
+    val chosen = choices.firstOrNull { it.url == chosenUrl } ?: default
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Thumb(m.thumbnail, null, Kind.VIDEO, Modifier.width(110.dp).aspectRatio(9f / 12f), corner = 10.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(m.title, style = PrismType.headline, color = Prism.colors.label, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(3.dp))
+            Text("${m.site} · read from the page", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+        }
+    }
+    SegmentedControl(listOf("Video", "Audio only"), tab, onSelect = { tab = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+    if (tab == 0) {
+        GroupCard {
+            choices.forEachIndexed { i, v ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { chosenUrl = v.url }.padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CheckDot(v.url == chosen.url)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (v.height > 0) "${v.height}p" else "Original", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
+                        Text(
+                            listOfNotNull("MP4", v.width.takeIf { it > 0 && v.height > 0 }?.let { "${it}×${v.height}" }, v.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" }).joinToString(" · "),
+                            style = PrismType.footnote, color = Prism.colors.secondaryLabel,
+                        )
+                    }
+                }
+                if (i < choices.lastIndex) RowDivider(inset = 52.dp)
+            }
+        }
+    } else {
+        GroupCard { GroupRow("Sound only", value = "M4A, same quality as the video") }
+    }
+    Spacer(Modifier.height(16.dp))
+    PillButton(
+        text = "Download", onClick = { onDownload(m, chosen, tab == 1) }, icon = AceIcons.Download, large = true,
+        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+    )
+    Text(
+        "Downloaded in ${prefs.fileConnections} parts at once. Saved to ${if (prefs.saveTreeUri.isNotEmpty()) Publisher.folderLabel(prefs.saveTreeUri) else folderOf(if (tab == 1) Kind.AUDIO else Kind.VIDEO)}.",
+        style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+    )
+    Text(
+        "More formats (yt-dlp)", style = PrismType.subhead, color = Prism.colors.accent, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().clickable { onClassic(m.pageUrl) }.padding(10.dp),
     )
 }

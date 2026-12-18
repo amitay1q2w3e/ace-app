@@ -2,7 +2,11 @@ package dev.prism.android
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import dev.prism.android.data.Settings
+import dev.prism.android.playback.Playback
 import dev.prism.android.engine.MediaEngine
 import dev.prism.android.service.DownloadService
 import dev.prism.android.service.Notifications
@@ -16,6 +20,10 @@ class PrismApp : Application() {
         private set
     lateinit var downloads: DownloadManager
         private set
+    lateinit var playback: Playback
+        private set
+    /** True while the video plays in the small floating window: leaving Ace must not pause it then. */
+    @Volatile var inPictureInPicture = false
 
     private val scope = MainScope()
 
@@ -24,6 +32,11 @@ class PrismApp : Application() {
         settings = Settings(this)
         Notifications.ensureChannels(this)
         downloads = DownloadManager(this, settings)
+        playback = Playback(this) { settings.prefs.value }
+        // With background play off, leaving Ace pauses whatever plays (the floating video window excepted).
+        ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_STOP && !settings.prefs.value.backgroundAudio && !inPictureInPicture) playback.pause()
+        })
         // The service keeps downloads going with the screen off; it stops itself when all are done.
         scope.launch {
             downloads.tasks.map { list -> list.any { it.status.isActive } }.distinctUntilChanged().collect { busy ->
