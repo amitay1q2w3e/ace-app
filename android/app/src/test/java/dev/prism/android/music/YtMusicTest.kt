@@ -85,4 +85,28 @@ class YtMusicTest {
         assertEquals(MusicKind.ARTIST to "UCRr1xG_2WIDs18a6cIiCxeA", YtMusic.pageIdOf("https://music.youtube.com/channel/UCRr1xG_2WIDs18a6cIiCxeA"))
         assertEquals(null, YtMusic.pageIdOf("daft punk"))
     }
+
+    @Test fun searchHasANextPageAndTheNextPageParses() {
+        assertTrue(YtMusic.nextToken(load("songs")) != null)
+        val more = load("search_songs_more")
+        val songs = YtMusic.parseSearch(more, MusicKind.SONG)
+        assertTrue(songs.isNotEmpty())
+        assertTrue(songs.all { it.kind == MusicKind.SONG && it.id.length == 11 })
+        assertTrue(YtMusic.nextToken(more) != null)
+    }
+
+    @Test fun artistPageLinksToAllSongsAndAllAlbums() {
+        val p = YtMusic.parseArtist(load("artist"))
+        assertTrue(p.allSongs, p.allSongs.startsWith("VL"))
+        assertTrue(p.allAlbums?.id.orEmpty().startsWith("MPAD"))
+        assertTrue(p.allAlbums?.params.orEmpty().isNotEmpty())
+    }
+
+    @Test fun allAlbumsGridParses() {
+        val albums = YtMusic.parseGrid(load("artist_albums"), "Daft Punk")
+        assertEquals(3, albums.size)
+        assertTrue(albums.all { it.kind == MusicKind.ALBUM && it.id.startsWith("MPRE") && it.artist == "Daft Punk" })
+        assertTrue(albums.first().cover.contains("=w544-h544"))
+        assertTrue(albums.any { it.year.length == 4 })
+    }
 }

@@ -51,7 +51,65 @@ data class MusicPage(
     val tracks: List<MusicItem> = emptyList(),
     val albums: List<MusicItem> = emptyList(),
     val singles: List<MusicItem> = emptyList(),
+    /** For an artist: the browse ids behind "Top songs", "Albums" and "Singles" that list all of them. */
+    val allSongs: String = "",
+    val allAlbums: Browse? = null,
+    val allSingles: Browse? = null,
 )
+
+/** A browse id and its params: one YouTube Music page. */
+data class Browse(val id: String, val params: String = "")
+
+/**
+ * A search that hands out [n] results at a time, never the same one twice, reading YouTube Music's
+ * next pages as needed. The next batch is read ahead in the background, so "more" is instant.
+ */
+class MusicSearch(val query: String, val kind: MusicKind) {
+    private val seen = HashSet<String>()
+    private val buffer = ArrayList<MusicItem>()
+    private var token: String? = null
+    private var started = false
+
+    /** The next [n] results; [partial] gets the first ones as soon as they arrive. */
+    @Synchronized
+    fun next(n: Int = BATCH, partial: (List<MusicItem>) -> Unit = {}): List<MusicItem> {
+        fill(n) { if (buffer.size < n) partial(buffer.toList()) }
+        val out = buffer.take(n)
+        buffer.subList(0, out.size).clear()
+        return out
+    }
+
+    /** Reads ahead so the next [n] are ready. A failure here is ignored: "more" tries again. */
+    @Synchronized
+    fun prefetch(n: Int = BATCH) {
+        runCatching { fill(n) {} }
+    }
+
+    /** Whether "more" can bring anything. */
+    val hasMore: Boolean @Synchronized get() = buffer.isNotEmpty() || canRead
+
+    private val canRead get() = !started || token != null
+
+    private fun fill(n: Int, after: () -> Unit) {
+        var reads = 0
+        while (buffer.size < n && canRead && reads++ < 5) {
+            // The first page failing is an error; a later one keeps what was found.
+            if (!started || buffer.isEmpty()) read() else if (runCatching { read() }.isFailure) break
+            after()
+        }
+    }
+
+    private fun read() {
+        val root = if (!started) YtMusic.searchPage(query, kind) else YtMusic.searchMore(token ?: return)
+        started = true
+        val fresh = YtMusic.parseSearch(root, kind).filter { seen.add(it.id) }
+        buffer += fresh
+        // A page with nothing new ends the search.
+        token = YtMusic.nextToken(root)?.takeIf { fresh.isNotEmpty() }
+    }
+
+    companion object { const val BATCH = 30 }
+}
 
 /**
  * Reads YouTube Music's own web API (no account, no key) for search, albums, artists and playlists,
@@ -64,9 +122,37 @@ object YtMusic {
     private const val MAX_PLAYLIST = 500
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun search(query: String, kind: MusicKind): List<MusicItem> {
-        val body = request("search") { put("query", query.trim().take(150)); put("params", java.net.URLDecoder.decode(kind.params, "UTF-8")) }
-        return parseSearch(body, kind)
+    fun search(query: String, kind: MusicKind): List<MusicItem> = parseSearch(searchPage(query, kind), kind)
+
+    internal fun searchPage(query: String, kind: MusicKind): JsonObject =
+        request("search") { put("query", query.trim().take(150)); put("params", java.net.URLDecoder.decode(kind.params, "UTF-8")) }
+
+    internal fun searchMore(token: String): JsonObject {
+        val t = java.net.URLEncoder.encode(token, "UTF-8")
+        return request("search?ctoken=$t&continuation=$t&type=next") {}
+    }
+
+    internal fun nextToken(root: JsonObject): String? = continuation(root)
+
+    /** Every album (or single) of an artist, from the "Albums" list's own page; falls back to [shown]. */
+    fun allOf(more: Browse?, shown: List<MusicItem>, artist: String): List<MusicItem> {
+        if (more == null) return shown
+        val root = runCatching { request("browse") { put("browseId", more.id); if (more.params.isNotEmpty()) put("params", java.net.URLDecoder.decode(more.params, "UTF-8")) } }
+            .getOrNull() ?: return shown
+        val list = parseGrid(root, artist)
+        return list.ifEmpty { shown }
+    }
+
+    /** Opens many albums at once (4 at a time), in their order; an album that fails is left out. */
+    fun albums(list: List<MusicItem>, progress: (Int) -> Unit = {}): List<MusicPage> {
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val done = java.util.concurrent.atomic.AtomicInteger()
+            val futures = list.map { a -> pool.submit<MusicPage?> { runCatching { album(a.id) }.getOrNull().also { progress(done.incrementAndGet()) } } }
+            return futures.mapNotNull { runCatching { it.get() }.getOrNull() }.filter { it.tracks.isNotEmpty() }
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     fun album(browseId: String): MusicPage = parseAlbum(request("browse") { put("browseId", browseId) })
@@ -107,6 +193,12 @@ object YtMusic {
 
     // ---- Network ------------------------------------------------------------------------
 
+    /** Recent answers, so going back, opening a page again or "more" doesn't wait on the network. */
+    private val cache = object : LinkedHashMap<String, Pair<Long, JsonObject>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, JsonObject>>) = size > 60
+    }
+    private const val CACHE_MS = 15 * 60_000L
+
     private fun request(endpoint: String, fill: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonObject {
         val payload = buildJsonObject {
             putJsonObject("context") {
@@ -117,11 +209,17 @@ object YtMusic {
             }
             fill()
         }.toString()
+        val key = endpoint + payload
+        synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < CACHE_MS }?.let { return it.second } }
+        return fetch(endpoint, payload).also { synchronized(cache) { cache[key] = System.currentTimeMillis() to it } }
+    }
+
+    private fun fetch(endpoint: String, payload: String): JsonObject {
         val sep = if ('?' in endpoint) '&' else '?'
         val c = URL("$BASE$endpoint${sep}prettyPrint=false").openConnection() as HttpURLConnection
         try {
             c.requestMethod = "POST"
-            c.connectTimeout = 15_000; c.readTimeout = 20_000
+            c.connectTimeout = 8_000; c.readTimeout = 15_000
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")
             c.setRequestProperty("Origin", "https://music.youtube.com")
@@ -168,17 +266,41 @@ object YtMusic {
         val name = h?.let { text(it["title"]) }.orEmpty()
         val shelf = all(root, "musicShelfRenderer").firstOrNull() as? JsonObject
         val songs = shelf?.let { items(it) }.orEmpty().mapNotNull { item(it, MusicKind.SONG) }.filter { it.kind == MusicKind.SONG }
+        val allSongs = shelf?.let { s -> browseOf(s["bottomEndpoint"]) ?: runs(s["title"]).firstNotNullOfOrNull { r -> r.browseId } }
+            ?.takeIf { it.startsWith("VL") }.orEmpty()
         var albums = emptyList<MusicItem>()
         var singles = emptyList<MusicItem>()
+        var allAlbums: Browse? = null
+        var allSingles: Browse? = null
         for (c in all(root, "musicCarouselShelfRenderer").filterIsInstance<JsonObject>()) {
-            val head = text((c["header"] as? JsonObject)?.get("musicCarouselShelfBasicHeaderRenderer")?.let { (it as JsonObject)["title"] })
+            val header = (c["header"] as? JsonObject)?.get("musicCarouselShelfBasicHeaderRenderer") as? JsonObject
+            val head = text(header?.get("title"))
             val list = all(c, "musicTwoRowItemRenderer").filterIsInstance<JsonObject>().mapNotNull { twoRow(it, name) }.filter { it.kind == MusicKind.ALBUM }
+            val more = header?.let { moreOf(it) }?.takeIf { it.id.startsWith("MPAD") }
             when {
-                head.equals("Albums", true) -> albums = list
-                head.startsWith("Singles", true) -> singles = list
+                head.equals("Albums", true) -> { albums = list; allAlbums = more }
+                head.startsWith("Singles", true) -> { singles = list; allSingles = more }
             }
         }
-        return MusicPage(MusicKind.ARTIST, name, name, "", h?.let { cover(it) }.orEmpty(), songs, albums, singles)
+        return MusicPage(MusicKind.ARTIST, name, name, "", h?.let { cover(it) }.orEmpty(), songs, albums, singles, allSongs, allAlbums, allSingles)
+    }
+
+    /** The albums on an artist's "Albums" or "Singles" page. */
+    internal fun parseGrid(root: JsonObject, artist: String): List<MusicItem> =
+        all(root, "musicTwoRowItemRenderer").filterIsInstance<JsonObject>().mapNotNull { twoRow(it, artist) }
+            .filter { it.kind == MusicKind.ALBUM }.distinctBy { it.id }
+
+    private fun browseOf(el: JsonElement?): String? =
+        ((el as? JsonObject)?.get("browseEndpoint") as? JsonObject)?.let { str(it, "browseId") }
+
+    private fun moreOf(header: JsonObject): Browse? {
+        val nav = (((header["moreContentButton"] as? JsonObject)?.get("buttonRenderer") as? JsonObject)?.get("navigationEndpoint") as? JsonObject)
+            ?.get("browseEndpoint") as? JsonObject
+            ?: (((header["title"] as? JsonObject)?.get("runs") as? JsonArray)?.firstOrNull() as? JsonObject)
+                ?.let { (it["navigationEndpoint"] as? JsonObject)?.get("browseEndpoint") as? JsonObject }
+            ?: return null
+        val id = str(nav, "browseId") ?: return null
+        return Browse(id, str(nav, "params").orEmpty())
     }
 
     private data class Run(val text: String, val pageType: String?, val browseId: String?, val videoId: String?)

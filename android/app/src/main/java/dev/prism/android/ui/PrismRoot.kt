@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
@@ -77,6 +78,7 @@ import kotlinx.coroutines.withContext
 
 private val MiniPlayerHeight = 66.dp
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PrismRoot(
     vm: MainViewModel, browser: BrowserController, tabRequests: StateFlow<Tab?>, onTabHandled: () -> Unit,
@@ -104,6 +106,7 @@ fun PrismRoot(
         while (now?.isPlaying == true) { vm.playback.publish(); kotlinx.coroutines.delay(500) }
     }
     val playerOpen = showPlayer && now != null
+    var miniClosedFor by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(playerOpen, now?.track?.isVideo) { vm.videoOnScreen.value = playerOpen && now?.track?.isVideo == true }
 
     // Registered first, so screens' own back handlers (the browser's history, its address bar,
@@ -200,7 +203,9 @@ fun PrismRoot(
 
     Box(Modifier.fillMaxSize().background(Prism.colors.background)) {
         val tabsHeight = TabBarHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val mini = now != null && prefs.miniPlayer && !playerOpen
+        // Closed with its ×, the bar stays away until another song starts; it also steps aside while typing.
+        val keyboard = WindowInsets.isImeVisible
+        val mini = now != null && prefs.miniPlayer && !playerOpen && !keyboard && miniClosedFor != now?.track?.id
         val bottom = tabsHeight + if (mini) MiniPlayerHeight else 0.dp
         when (tab) {
             Tab.DOWNLOADS -> DownloadsScreen(
@@ -217,7 +222,10 @@ fun PrismRoot(
             })
         }
         TabBar(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter), badge = active)
-        if (mini) MiniPlayer(now!!, vm.playback, onOpen = { showPlayer = true }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = tabsHeight + 6.dp))
+        if (mini) MiniPlayer(now!!, vm.playback, onOpen = { showPlayer = true }, onClose = {
+            miniClosedFor = now?.track?.id
+            if (now?.isPlaying != true) vm.playback.stop()
+        }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = tabsHeight + 6.dp))
         AnimatedVisibility(
             banner != null,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp),
@@ -290,7 +298,7 @@ fun PrismRoot(
     // The start screen: the Ace picture and the credit, for a moment when the app opens.
     var started by rememberSaveable { mutableStateOf(!prefs.startScreen) }
     if (!started) {
-        LaunchedEffect(Unit) { kotlinx.coroutines.delay(1400); started = true }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(800); started = true }
         StartScreen(onTap = { started = true })
     }
     whatsNew?.let { (title, body) ->

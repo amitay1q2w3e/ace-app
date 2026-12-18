@@ -58,6 +58,11 @@ import dev.prism.android.data.Status
 import dev.prism.android.music.MusicItem
 import dev.prism.android.music.MusicKind
 import dev.prism.android.music.MusicPage
+import dev.prism.android.music.MusicSearch
+import dev.prism.android.data.RecentSearches
+import dev.prism.android.ui.components.RecentChips
+import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.launch
 import dev.prism.android.music.YtMusic
 import dev.prism.android.ui.Format
 import dev.prism.android.ui.MainViewModel
@@ -107,12 +112,14 @@ fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () 
                 }
             }
         }
+        val artistWork by vm.artistWork.collectAsStateWithLifecycle()
         PageView(
-            opened, page, byUrl, bottomPadding,
+            opened, page, byUrl, bottomPadding, artistWork,
             onBack = { stack = stack.dropLast(1) },
             onRetry = { attempt++ },
             onOpen = { stack = stack + it },
             onDownload = ::download,
+            onDownloadArtist = vm::downloadArtist,
         )
         return
     }
@@ -127,19 +134,44 @@ fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () 
             query = ""
         }
     }
-    val results by produceState<Result<List<MusicItem>>?>(null, submitted, kind, attempt) {
+    // 30 results at a time; ♻️ brings the next 30, never the same ones. The next batch is read ahead.
+    val pager = remember(submitted, kind, attempt) {
+        if (submitted.isBlank() || spotify || pasted != null) null else MusicSearch(submitted, kind)
+    }
+    var batch by remember(pager) { mutableIntStateOf(0) }
+    var more by remember(pager) { mutableStateOf(false) }
+    val results by produceState<Result<List<MusicItem>>?>(null, pager, batch) {
         value = null
-        if (submitted.isBlank() || spotify || pasted != null) return@produceState
-        value = withContext(Dispatchers.IO) { runCatching { YtMusic.search(submitted, kind) } }
+        val p = pager ?: return@produceState
+        val scope = this
+        value = withContext(Dispatchers.IO) {
+            runCatching { p.next(MusicSearch.BATCH) { first -> scope.launch { if (value == null) value = Result.success(first) } } }
+        }
+        more = p.hasMore
+        withContext(Dispatchers.IO) { p.prefetch() }
+        more = p.hasMore
+    }
+    val listState = rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(batch) { if (batch > 0) listState.scrollToItem(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val recent by remember { RecentSearches.flow(context, RecentSearches.MUSIC) }.collectAsStateWithLifecycle()
+    fun submit(q: String) {
+        query = q
+        submitted = q.trim()
+        if (submitted.isNotBlank() && YtMusic.pageIdOf(submitted) == null && "spotify" !in submitted) RecentSearches.add(context, RecentSearches.MUSIC, submitted)
     }
 
     LazyColumn(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+        state = listState,
         contentPadding = PaddingValues(bottom = bottomPadding + 28.dp),
     ) {
         item(key = "head") { header() }
         item(key = "search") {
-            MusicQuery(query, onChange = { query = it }, onSubmit = { submitted = query.trim() })
+            MusicQuery(query, onChange = { query = it }, onSubmit = { submit(query) })
+        }
+        if (query.isEmpty() || submitted.isBlank()) item(key = "recent") {
+            RecentChips(recent, onPick = { submit(it) }, onRemove = { RecentSearches.remove(context, RecentSearches.MUSIC, it) })
         }
         item(key = "kinds") {
             SegmentedControl(MusicKind.entries.map { it.label }, kindIdx, onSelect = { kindIdx = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
@@ -149,9 +181,10 @@ fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () 
             spotify -> item(key = "spotify") {
                 Note("Spotify links can't be opened here. Search the song, album or playlist name instead: Ace finds it on YouTube Music with the same tags and cover.")
             }
-            submitted.isBlank() -> item(key = "hint") {
+            submitted.isBlank() && recent.isEmpty() -> item(key = "hint") {
                 Note("Search an artist, a song, an album or a playlist. Download one song, or a whole album or playlist in one tap. Covers and tags are saved inside every file.")
             }
+            submitted.isBlank() -> {}
             results == null -> item(key = "loading") { Loading() }
             results!!.isFailure -> item(key = "error") {
                 Failure(results!!.exceptionOrNull()) { attempt++ }
@@ -159,6 +192,14 @@ fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () 
             results!!.getOrNull().isNullOrEmpty() -> item(key = "none") { Note("Nothing found. Try other words.") }
             else -> {
                 val list = results!!.getOrThrow()
+                val from = batch * MusicSearch.BATCH + 1
+                item(key = "range") {
+                    Text(
+                        if (batch == 0) "Top ${list.size}" else "Results $from–${from + list.size - 1}",
+                        style = PrismType.footnote.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.secondaryLabel,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
+                    )
+                }
                 if (kind == MusicKind.SONG) {
                     item(key = "all") {
                         DownloadAll(list.size) { download(list) }
@@ -168,6 +209,7 @@ fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () 
                     if (m.kind == MusicKind.SONG) SongRow(m, byUrl[m.url], onDownload = { download(listOf(m)) })
                     else CollectionRow(m) { stack = stack + Opened(m.kind, m.id, m.title) }
                 }
+                if (more) item(key = "more") { MoreButton { batch++ } }
             }
         }
     }
@@ -175,9 +217,27 @@ fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () 
 
 @Composable
 private fun PageView(
-    opened: Opened, page: Result<MusicPage>?, byUrl: Map<String, DownloadTask>, bottomPadding: Dp,
+    opened: Opened, page: Result<MusicPage>?, byUrl: Map<String, DownloadTask>, bottomPadding: Dp, artistWork: String?,
     onBack: () -> Unit, onRetry: () -> Unit, onOpen: (Opened) -> Unit, onDownload: (List<MusicItem>, String?) -> Unit,
+    onDownloadArtist: (MusicPage, Boolean) -> Unit,
 ) {
+    val p0 = page?.getOrNull()
+    // An artist's songs, most played first, 30 at a time (♻️ for the next 30).
+    val allSongs by produceState<List<MusicItem>?>(null, p0?.allSongs) {
+        val id = p0?.allSongs?.takeIf { p0.kind == MusicKind.ARTIST && it.isNotBlank() } ?: return@produceState
+        value = withContext(Dispatchers.IO) { runCatching { YtMusic.playlist(id).tracks }.getOrNull() }
+    }
+    var songBatch by remember(p0?.allSongs) { mutableIntStateOf(0) }
+    var askAlbums by remember { mutableStateOf(false) }
+    if (askAlbums && p0 != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askAlbums = false },
+            title = { Text("Download all of ${p0.title}?") },
+            text = { Text("Every album, each song with its tags and cover. Singles and EPs too if you like.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { askAlbums = false; onDownloadArtist(p0, false) }) { Text("Albums") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { askAlbums = false; onDownloadArtist(p0, true) }) { Text("Albums + singles") } },
+        )
+    }
     LazyColumn(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
         contentPadding = PaddingValues(bottom = bottomPadding + 28.dp),
@@ -213,14 +273,40 @@ private fun PageView(
                   }
                   Spacer(Modifier.height(10.dp))
                 }
-                if (p.tracks.isNotEmpty()) {
-                    item(key = "all") {
-                        val label = when (p.kind) { MusicKind.ALBUM -> "Download album"; MusicKind.ARTIST -> "Download top songs"; else -> "Download playlist" }
-                        DownloadAll(p.tracks.size, label) { onDownload(p.tracks, p.title) }
+                if (p.kind == MusicKind.ARTIST && (p.albums.isNotEmpty() || p.singles.isNotEmpty())) {
+                    item(key = "albums-all") {
+                        if (artistWork != null) {
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().themedGlass(RoundedCornerShape(18.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(20.dp), color = Prism.colors.accent, strokeWidth = 2.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(artistWork, style = PrismType.subhead, color = Prism.colors.label)
+                            }
+                        } else {
+                            PillButton(
+                                "Download all albums", onClick = { askAlbums = true }, icon = AceIcons.Download, large = true, filled = false,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(),
+                            )
+                        }
                     }
-                    if (p.kind == MusicKind.ARTIST) item(key = "top") { Section("Top songs") }
-                    items(p.tracks, key = { "t" + it.id }) { m ->
+                }
+                val songs = if (p.kind == MusicKind.ARTIST && !allSongs.isNullOrEmpty()) allSongs!! else p.tracks
+                val shown = if (p.kind == MusicKind.ARTIST) songs.drop(songBatch * MusicSearch.BATCH).take(MusicSearch.BATCH) else songs
+                if (shown.isNotEmpty()) {
+                    item(key = "all") {
+                        val label = when (p.kind) { MusicKind.ALBUM -> "Download album"; MusicKind.ARTIST -> "Download these songs"; else -> "Download playlist" }
+                        DownloadAll(shown.size, label) { onDownload(shown, p.title.takeIf { p.kind != MusicKind.ARTIST }) }
+                    }
+                    if (p.kind == MusicKind.ARTIST) item(key = "top") {
+                        val from = songBatch * MusicSearch.BATCH + 1
+                        Section(if (songBatch == 0) "Top songs" else "Songs $from–${from + shown.size - 1}")
+                    }
+                    items(shown, key = { "t" + it.id }) { m ->
                         SongRow(m, byUrl[m.url], number = m.trackNo.takeIf { p.kind == MusicKind.ALBUM }, onDownload = { onDownload(listOf(m), p.title.takeIf { p.kind != MusicKind.ARTIST }) })
+                    }
+                    if (p.kind == MusicKind.ARTIST && songs.size > (songBatch + 1) * MusicSearch.BATCH) {
+                        item(key = "more") { MoreButton { songBatch++ } }
+                    } else if (p.kind == MusicKind.ARTIST && songBatch > 0) {
+                        item(key = "again") { MoreButton("♻️  Back to the top songs") { songBatch = 0 } }
                     }
                 }
                 for ((name, list) in listOf("Albums" to p.albums, "Singles & EPs" to p.singles)) {
@@ -322,6 +408,12 @@ private fun DownloadAll(count: Int, label: String = "Download all", onClick: () 
         "$label ($count)", onClick = onClick, icon = AceIcons.Download, large = true,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(),
     )
+}
+
+/** ♻️: the next 30, none the same as before. */
+@Composable
+private fun MoreButton(label: String = "♻️  Next 30", onClick: () -> Unit) {
+    PillButton(label, onClick = onClick, filled = false, large = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth())
 }
 
 @Composable

@@ -1,16 +1,16 @@
 {
- "version": "2.1.1",
- "notes": "🎵 ACE 2.1.1 IS HERE, YOSEF 👑\nNow you can download whole playlists + album covers in one tap.\nTook Amitay and one very patient AI to build this for you.\nYou're welcome, legend. Now go press agree 3 times. 🎧😈\n\nNew: Music › Get music, and a Liquid Glass music player 🧊",
+ "version": "2.2.0",
+ "notes": "♻️ ACE 2.2.0: YOSEF EDITION 👑\nYou asked, we built it. Overnight. While you slept. 😴\n• Recent searches ⏱️\n• Top 30 results + ♻️ for 30 more\n• Download ALL albums of an artist in one tap 💿\n• Close the mini-player with ✕ (it also hides while you type)\n• Faster loading ⚡\n\nNow press agree 3 times, boss. 😈🎧",
  "apks": {
   "arm64": {
    "path": "updates/Ace-arm64.apk",
-   "size": 60561779,
-   "sha256": "8a3a011281d43d3e34a6304bdce249ef8f747fcc9fb360ac7fdd977c06723e01"
+   "size": 60586047,
+   "sha256": "f5751d2572e1705fadafa45966713c46c0681e6d2d437d3b356b90ea4ba846fb"
   },
   "32bit": {
    "path": "updates/Ace-32bit.apk",
-   "size": 53908649,
-   "sha256": "93ce46ee5be553b8257df9c48f0f332c5e652ddc8406c4b19822a9835e44a860"
+   "size": 53932917,
+   "sha256": "85d8d56c2dca288dfab10165ceca042f63a8c81a891708856e626407381e9fa5"
   }
  }
 }

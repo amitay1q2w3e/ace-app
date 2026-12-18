@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -116,7 +117,7 @@ fun DownloadsScreen(
                 if (canPause || canResume || canClear) HeaderMenu(canPause, canResume, canClear, vm)
             }
         }
-        item(key = "link") { LinkBar(onSubmit = vm::analyze, onPaste = onPaste) }
+        item(key = "link") { LinkBar(onSubmit = vm::analyze, onPaste = onPaste, searches = prefs.search) }
         item(key = "clip") {
             AnimatedVisibility(clip != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 clip?.let { ClipCard(it, onAnalyze = { vm.analyze(it) }, onDismiss = vm::dismissClip) }
@@ -173,15 +174,19 @@ private fun HeaderMenu(canPause: Boolean, canResume: Boolean, canClear: Boolean,
 }
 
 @Composable
-private fun LinkBar(onSubmit: (String) -> Unit, onPaste: () -> String?) {
+private fun LinkBar(onSubmit: (String) -> Unit, onPaste: () -> String?, searches: Boolean) {
     var text by rememberSaveable { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val recent by remember { dev.prism.android.data.RecentSearches.flow(context, dev.prism.android.data.RecentSearches.LINK) }.collectAsStateWithLifecycle()
     fun submit() {
         if (text.isBlank()) return
         focus.clearFocus()
         onSubmit(text)
         text = ""
     }
+    Column {
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Prism.colors.card)
             .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -197,7 +202,7 @@ private fun LinkBar(onSubmit: (String) -> Unit, onPaste: () -> String?) {
             cursorBrush = SolidColor(Prism.colors.accent),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Go, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onGo = { submit() }),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) Text("Paste a link or search", style = PrismType.body, color = Prism.colors.tertiaryLabel, maxLines = 1)
@@ -211,6 +216,15 @@ private fun LinkBar(onSubmit: (String) -> Unit, onPaste: () -> String?) {
         } else {
             CircleIconButton(AceIcons.ArrowUpward, "Analyze", onClick = ::submit, tint = androidx.compose.ui.graphics.Color.White, background = Prism.colors.accent, size = 32.dp)
         }
+    }
+    // Recent searches while typing in the bar.
+    if (searches && focused && text.isEmpty()) {
+        dev.prism.android.ui.components.RecentChips(
+            recent,
+            onPick = { focus.clearFocus(); onSubmit(it) },
+            onRemove = { dev.prism.android.data.RecentSearches.remove(context, dev.prism.android.data.RecentSearches.LINK, it) },
+        )
+    }
     }
 }
 

@@ -192,6 +192,12 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                     })
                 }
             }
+            RowDivider(inset = 59.dp)
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            GroupRow("Clear recent searches", icon = AceIcons.History, iconColor = Brand.gray, onClick = {
+                dev.prism.android.data.RecentSearches.clear(ctx)
+                vm.show("Recent searches cleared")
+            })
         }
         SectionFooter("Type words instead of a link to find videos or songs. Tap a result to pick its quality.")
 

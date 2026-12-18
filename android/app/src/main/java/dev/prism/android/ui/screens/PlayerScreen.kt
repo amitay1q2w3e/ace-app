@@ -77,7 +77,7 @@ fun VideoPlayerScreen(now: NowPlaying, playback: Playback, pip: Boolean, onClose
 
 /** The bar above the tabs while something plays. Tap it for the full player. */
 @Composable
-fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val progress = if (now.durationMs > 0) (now.positionMs.toFloat() / now.durationMs).coerceIn(0f, 1f) else 0f
     Column(
         modifier.padding(horizontal = 8.dp).fillMaxWidth().shadow(10.dp, RoundedCornerShape(18.dp))
@@ -103,6 +103,11 @@ fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, modifier
                     modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { playback.next() }.padding(9.dp),
                 )
             }
+            // Hides the bar; a paused song is also stopped. The music keeps its notification controls.
+            Icon(
+                AceIcons.Close, "Close mini-player", tint = Prism.colors.secondaryLabel,
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClose).padding(10.dp),
+            )
         }
         Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(Prism.colors.separator)) {
             Box(Modifier.fillMaxWidth(progress).height(2.dp).background(Prism.colors.accent))

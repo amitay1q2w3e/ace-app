@@ -237,6 +237,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun search(query: String, site: String) {
         val q = query.trim().take(200)
         if (q.isEmpty()) return
+        dev.prism.android.data.RecentSearches.add(getApplication(), dev.prism.android.data.RecentSearches.LINK, q)
         lastLinks = emptyList()
         analyzeJob?.cancel()
         lastSearch = null
@@ -281,6 +282,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else -> "Downloading $n songs"
             }
         )
+    }
+
+    private val _artistWork = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    /** What "download all albums" is doing right now, or null. */
+    val artistWork: kotlinx.coroutines.flow.StateFlow<String?> = _artistWork
+
+    /** Downloads every album of an artist (and their singles and EPs if [singles]), each with its own tags. */
+    fun downloadArtist(page: dev.prism.android.music.MusicPage, singles: Boolean) {
+        if (_artistWork.value != null) return show("Still adding the last albums")
+        viewModelScope.launch {
+            _artistWork.value = "Finding ${page.title}'s albums…"
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val yt = dev.prism.android.music.YtMusic
+                    val list = (yt.allOf(page.allAlbums, page.albums, page.title) +
+                        if (singles) yt.allOf(page.allSingles, page.singles, page.title) else emptyList()).distinctBy { it.id }
+                    if (list.isEmpty()) throw java.io.IOException("No albums found")
+                    yt.albums(list) { done -> _artistWork.value = "Reading albums · $done of ${list.size}" }
+                }
+            }
+            _artistWork.value = null
+            result.onSuccess { albums ->
+                var n = 0
+                for (a in albums) n += downloads.addMusic(a.tracks, prefs.value, a.title)
+                show(if (n == 0) "Already in Downloads" else "Downloading ${albums.size} albums · $n songs")
+            }.onFailure { show("Couldn't read the albums. ${it.message?.take(80) ?: ""}") }
+        }
     }
 
     /** Copies the picked WhatsApp statuses to storage and lists them in Library. */

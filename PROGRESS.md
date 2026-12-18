@@ -71,3 +71,12 @@ table and the phase's notes, update `HANDOFF.md`, commit and push.
 - 69 unit tests pass, lint 0 errors. Not checked on a screen (no emulator, owner's call).
 - Spotify import still not built (see 2.1.0); the socialsave-android reference (GPL-3.0) was not used.
 
+
+### 2026-12-18: Ace 2.2.0 (versionCode 11), released (required update)
+Tester feedback, built overnight:
+- Recent searches: link bar (shown while typing, when search is on) and Get music; tap to search again, × to forget; Settings › Search › Clear recent searches. Kept on the phone only (`data/RecentSearches.kt`).
+- Get music shows the top 30, then ♻️ "Next 30" with none repeated (`MusicSearch`: YouTube Music next pages, de-duplicated, next batch read ahead). First 20 show as soon as they arrive.
+- Artist page: "Download all albums" (albums, or albums + singles and EPs) reads the artist's full album list (`MPAD…` page) and the albums 4 at a time; each song keeps its album tags. Top songs come from the artist's full songs list, 30 at a time with ♻️.
+- Mini-player: × closes it until the next song (a paused song is stopped); it also hides while the keyboard is open. The Settings switch still turns it off for good.
+- Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
+- Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
