@@ -280,6 +280,14 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
             RowDivider(inset = 59.dp)
             GroupRow("Check for updates", icon = AceIcons.SystemUpdate, iconColor = Prism.colors.accent,
                 titleColor = Prism.colors.accent, onClick = { vm.checkForUpdate() })
+            RowDivider(inset = 59.dp)
+            GroupRow("Playful update button", icon = AceIcons.Star, iconColor = Brand.amber) {
+                PrismSwitch(prefs.funnyUpdate) { on -> vm.updatePrefs { it.copy(funnyUpdate = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Start screen", icon = AceIcons.PhotoLibrary, iconColor = Brand.sky) {
+                PrismSwitch(prefs.startScreen) { on -> vm.updatePrefs { it.copy(startScreen = on) } }
+            }
         }
         SectionFooter("Ace checks for a new version each time you open it. Updates are required. Updating keeps your downloads and settings.")
 
@@ -330,6 +338,7 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 Column {
                     Text("Ace", style = PrismType.title3, color = Prism.colors.label)
                     Text("Download at lightning speed", style = PrismType.subhead, color = Prism.colors.secondaryLabel)
+                    Text("Made with Claude Code", style = PrismType.footnote, color = Prism.colors.tertiaryLabel)
                 }
             }
             RowDivider()

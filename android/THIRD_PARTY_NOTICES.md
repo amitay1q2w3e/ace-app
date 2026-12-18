@@ -19,7 +19,7 @@ written in Rust). Ace for Android is a separate Kotlin implementation and shares
 | androidx.activity-compose | 1.10.1 | Apache-2.0 | Activity integration |
 | androidx.core-ktx | 1.16.0 | Apache-2.0 | Android helpers |
 | androidx.lifecycle (runtime-compose, viewmodel-compose, process) | 2.9.1 | Apache-2.0 | Lifecycle, view model |
-| androidx.media3 (exoplayer, ui) | 1.7.1 | Apache-2.0 | Built-in player |
+| androidx.media3 (exoplayer, ui, session) | 1.7.1 | Apache-2.0 | Built-in player, music in the background |
 | androidx.webkit | 1.18.0 | Apache-2.0 | Browse tab (scripts in every frame) |
 | Coil 3 (coil-compose, coil-network-okhttp) | 3.2.0 | Apache-2.0 | Thumbnails |
 | OkHttp / Okio | 4.12.0 / 3.11.0 | Apache-2.0 | Coil's network layer |

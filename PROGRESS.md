@@ -8,8 +8,8 @@ table and the phase's notes, update `HANDOFF.md`, commit and push.
 | 1 | Audit the existing project, write the technical report | Not started |
 | 2 | Critical bugs: Instagram (A), YouTube (B), 68-byte files (C), download states (D) | Not started |
 | 3 | Modular downloader architecture | Not started (plan needs the owner's OK) |
-| 4 | Snaptube-inspired features (browser, batch, share, management) | Not started (plan needs the owner's OK) |
-| 5 | Music player (library, playback service, playlists, queue, Now Playing) | Not started (plan needs the owner's OK) |
+| 4 | Snaptube-inspired features (browser, batch, share, management) | Done in 2.0.0 (owner approved the plan) |
+| 5 | Music player (library, playback service, playlists, queue, Now Playing) | Done in 2.0.0 (owner approved the plan) |
 | 6 | UI polish and navigation | Not started (plan needs the owner's OK) |
 | 7 | QA: the full acceptance tests | Not started |
 | 8 | Final APK | Not started |
@@ -41,3 +41,17 @@ table and the phase's notes, update `HANDOFF.md`, commit and push.
 - 1.3.1: in-app updates read `updates/latest.json` in this repo (owner's choice), not GitHub Releases. APK size and SHA-256 are checked before install. Release steps: `updates/README.md`.
 - 1.3.2: required updates (Ace checks each time it is opened; the update dialog cannot be closed until installed). All in-app icons are Material Symbols Rounded outline, weight 400 (`ui/icons/AceIcons.kt`); material-icons-extended removed. versionCode 6. Not released yet: the 1.3.1 signing key is not on the cloud machine. Release key cert SHA-256 `242cfee1…3917`. Next session: owner sets ACE_KEYSTORE_B64 / ACE_STORE_PASSWORD / ACE_KEY_ALIAS / ACE_KEY_PASSWORD env vars, run `android/tools/keystore-from-env.sh`, then `android/tools/build-release.sh arm64-v8a armeabi-v7a`, check the cert matches, update `updates/` and push to main.
   1.3.2 `notes` for latest.json (owner's exact text): "What's new in Ace 1.3.2\n- Fresh, modern icons\n- Subtitles for your downloads\n- Dark mode follows your phone\n- Playlists and YouTube fixes\n- Updates now arrive right inside the app". After pushing to main, send the raw APK link with `tools/telegram/tg.py`.
+
+### 2026-12-18: Ace 2.0.0 (versionCode 7), released to everyone (required update)
+- Page reader first for Instagram, TikTok, Facebook, X: a hidden WebView reads the video the page shows (`engine/PageScript.kt`, `engine/PageExtractor.kt`), then Ace downloads it in parts; on failure it re-reads the page once, then falls back to yt-dlp. Anonymous, no login. Settings: page-first, yt-dlp fallback, wait time.
+- Music tab (`music/`, `ui/screens/MusicScreen.kt`): songs from Ace and (with permission) the phone, albums, artists, playlists, Liked songs, recently played. Media3 `PlaybackService` (background audio, lock-screen controls), mini-player, full Now Playing with queue, shuffle, repeat, speed; resume where stopped.
+- Video: floating window (PiP) on leaving Ace; background audio switch.
+- Search from the link bar (yt-dlp `ytsearchN:` / `scsearchN:`), results with multi-select.
+- Browser: bookmarks, start-page tiles, tabs (up to 12, saved; a tab keeps its page, not its history).
+- Library: multi-select (play, queue, share, delete); WhatsApp Status saver (SAF on the .Statuses folder; copies picked items).
+- Save location: any folder via the system picker.
+- New launcher icon: the owner's monkey artwork. Start screen with "Made with Claude Code" (switchable). Playful update button (switchable; works from the next update on).
+- Apple icon pipeline: `.claude/skills/apple-app-icon/SKILL.md`, `scripts/generate_app_icon.py`, starter `assets/icon.svg` (code-themed, not used by the Android app).
+- Tests: 59 unit tests pass, lint 0 errors. No emulator run (owner: skip). Instagram/TikTok can't be reached from the cloud machine, so the page reader was tested with saved page shapes only.
+- APKs: arm64 60,429,445 bytes sha256 6a0177a9…e788; 32-bit 53,776,315 bytes sha256 8c7331e5…f473. Cert 242cfee1…3917.
+

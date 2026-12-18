@@ -17,6 +17,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableIntStateOf
+import dev.prism.android.ui.theme.PrismType
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -264,8 +270,28 @@ fun PrismRoot(
                         (updateProgress?.let { "Downloading… ${(it * 100).toInt()}%" } ?: "Install this update to keep using Ace. Your downloads and settings stay."),
                 )
             },
-            confirmButton = { TextButton(enabled = updateProgress == null, onClick = vm::installUpdate) { Text("Update") } },
+            confirmButton = {
+                if (!prefs.funnyUpdate) {
+                    TextButton(enabled = updateProgress == null, onClick = vm::installUpdate) { Text("Update") }
+                } else {
+                    // A joke: the button moves away twice before it gives in.
+                    var stage by rememberSaveable(r.version) { mutableIntStateOf(0) }
+                    val labels = listOf("✅ I AGREE", "✅ I REALLY AGREE", "✅ FINE, I AGREE 👑")
+                    val place = listOf(Alignment.CenterEnd, Alignment.CenterStart, Alignment.Center)[stage]
+                    Box(Modifier.fillMaxWidth(), contentAlignment = place) {
+                        TextButton(enabled = updateProgress == null, onClick = {
+                            if (stage < labels.lastIndex) stage++ else vm.installUpdate()
+                        }) { Text(labels[stage]) }
+                    }
+                }
+            },
         )
+    }
+    // The start screen: the Ace picture and the credit, for a moment when the app opens.
+    var started by rememberSaveable { mutableStateOf(!prefs.startScreen) }
+    if (!started) {
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(1400); started = true }
+        StartScreen(onTap = { started = true })
     }
     whatsNew?.let { (title, body) ->
         AlertDialog(
@@ -327,4 +353,22 @@ private fun share(context: Context, t: DownloadTask) {
     val uri = t.contentUri ?: return
     val send = Intent(Intent.ACTION_SEND).setType(t.mimeType ?: "*/*").putExtra(Intent.EXTRA_STREAM, uri.toUri()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching { context.startActivity(Intent.createChooser(send, null)) }
+}
+
+@Composable
+private fun StartScreen(onTap: () -> Unit) {
+    androidx.compose.foundation.layout.Column(
+        Modifier.fillMaxSize()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF3BA6EC), androidx.compose.ui.graphics.Color(0xFF7FD8E6))))
+            .clickable(onClick = onTap),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        dev.prism.android.ui.components.AceLogo(Modifier.size(180.dp))
+        androidx.compose.foundation.layout.Spacer(Modifier.height(22.dp))
+        Text("Ace", style = PrismType.largeTitle, color = androidx.compose.ui.graphics.Color.White)
+        Text("Fast file downloader", style = PrismType.subhead, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f))
+        androidx.compose.foundation.layout.Spacer(Modifier.height(48.dp))
+        Text("Made with Claude Code", style = PrismType.footnote, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
+    }
 }

@@ -33,6 +33,8 @@ data class Prefs(
     val searchResults: Int = 20,         // 10..50
     val statusSaver: Boolean = true,     // show the WhatsApp Status saver in Library
     val statusTreeUri: String = "",      // the .Statuses folder the person opened
+    val funnyUpdate: Boolean = true,     // the update button runs away twice
+    val startScreen: Boolean = true,     // the Ace picture for a moment when the app opens
 )
 
 class Settings(context: Context) {
@@ -68,6 +70,8 @@ class Settings(context: Context) {
         searchResults = sp.getInt("searchResults", 20),
         statusSaver = sp.getBoolean("statusSaver", true),
         statusTreeUri = sp.getString("statusTreeUri", "") ?: "",
+        funnyUpdate = sp.getBoolean("funnyUpdate", true),
+        startScreen = sp.getBoolean("startScreen", true),
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -100,6 +104,8 @@ class Settings(context: Context) {
             putInt("searchResults", p.searchResults.coerceIn(10, 50))
             putBoolean("statusSaver", p.statusSaver)
             putString("statusTreeUri", p.statusTreeUri.takeIf { it.startsWith("content://") }.orEmpty())
+            putBoolean("funnyUpdate", p.funnyUpdate)
+            putBoolean("startScreen", p.startScreen)
         }
         _prefs.value = read()
     }

@@ -71,11 +71,8 @@ one, download. Everything runs on the phone (no account, no server, no analytics
 
 ### The build the owner has
 
-- `Ace-release.apk`, 59,560,857 bytes, SHA-256
-  `ee4d8b30423ee7be09c9b4b402ca83a05acb2b45b5844b66b6487a297704e9f6`.
-- Download link given to the owner: https://gofile.io/d/YExsDLsR (a free guest upload, so it can
-  expire). The APK is over Telegram's 50 MB bot limit, so it went out as a link.
-- Signed with the release key described under "Signing key" below.
+- Ace 2.0.0 (versionCode 7), published in `updates/` (in-app required update). Notes and checks in `PROGRESS.md`.
+- Signed with the release key described under "Signing key" below (cert SHA-256 `242cfee1…3917`).
 
 ### What was verified (emulator, Android 11 x86_64, this exact build)
 
