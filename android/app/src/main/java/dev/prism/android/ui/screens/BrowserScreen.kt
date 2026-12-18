@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.ui.icons.AceIcons
 import android.content.pm.ActivityInfo
 import android.view.View
 import android.view.ViewGroup
@@ -37,14 +38,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
-import androidx.compose.material.icons.rounded.Cancel
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -137,7 +130,7 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleIconButton(
-                    Icons.Rounded.ArrowBackIosNew, if (state.canGoBack) "Back" else "Start page",
+                    AceIcons.ArrowBackIosNew, if (state.canGoBack) "Back" else "Start page",
                     onClick = { if (state.canGoBack) browser.goBack() else browser.home() },
                     background = Color.Transparent, size = 40.dp,
                 )
@@ -148,7 +141,7 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
                 )
                 Spacer(Modifier.width(8.dp))
                 CircleIconButton(
-                    Icons.Rounded.Download, "Download from this page",
+                    AceIcons.Download, "Download from this page",
                     onClick = { vm.analyzeAny(browser.candidates(found)) },
                     tint = Color.White, background = Prism.colors.accent, size = 38.dp,
                 )
@@ -193,7 +186,7 @@ private fun AddressBar(url: String, loading: Boolean, onSubmit: (String) -> Unit
             val requester = remember { FocusRequester() }
             var field by remember { mutableStateOf(TextFieldValue(url, TextRange(0, url.length))) }
             var hadFocus by remember { mutableStateOf(false) }
-            Icon(Icons.Rounded.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(18.dp))
+            Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             BasicTextField(
                 value = field,
@@ -218,7 +211,7 @@ private fun AddressBar(url: String, loading: Boolean, onSubmit: (String) -> Unit
                 },
             )
             if (field.text.isNotEmpty()) {
-                CircleIconButton(Icons.Rounded.Cancel, "Clear", onClick = { field = TextFieldValue("") }, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 32.dp)
+                CircleIconButton(AceIcons.Cancel, "Clear", onClick = { field = TextFieldValue("") }, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 32.dp)
             }
             LaunchedEffect(Unit) { requester.requestFocus() }
         } else {
@@ -227,12 +220,12 @@ private fun AddressBar(url: String, loading: Boolean, onSubmit: (String) -> Unit
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (url.isEmpty()) {
-                    Icon(Icons.Rounded.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(18.dp))
+                    Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(PLACEHOLDER, style = PrismType.body, color = Prism.colors.tertiaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
                     if (url.startsWith("https://", ignoreCase = true)) {
-                        Icon(Icons.Rounded.Lock, "Secure", tint = Prism.colors.secondaryLabel, modifier = Modifier.size(14.dp))
+                        Icon(AceIcons.Lock, "Secure", tint = Prism.colors.secondaryLabel, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(MediaSniffer.displayHost(url), style = PrismType.body, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -240,7 +233,7 @@ private fun AddressBar(url: String, loading: Boolean, onSubmit: (String) -> Unit
             }
             if (url.isNotEmpty()) {
                 CircleIconButton(
-                    if (loading) Icons.Rounded.Close else Icons.Rounded.Refresh, if (loading) "Stop loading" else "Reload",
+                    if (loading) AceIcons.Close else AceIcons.Refresh, if (loading) "Stop loading" else "Reload",
                     onClick = if (loading) onStop else onReload, tint = Prism.colors.label, background = Color.Transparent, size = 34.dp,
                 )
             }
@@ -294,11 +287,11 @@ private fun FoundCard(found: FoundMedia, fallbackTitle: String, onDownload: () -
                 val title = found.title.ifBlank { fallbackTitle }.ifBlank { MediaSniffer.displayHost(found.pageUrl) }
                 Text(title, style = PrismType.subhead.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            CircleIconButton(Icons.Rounded.Close, "Not now", onClick = onDismiss, tint = Prism.colors.secondaryLabel, background = Color.Transparent, size = 34.dp)
+            CircleIconButton(AceIcons.Close, "Not now", onClick = onDismiss, tint = Prism.colors.secondaryLabel, background = Color.Transparent, size = 34.dp)
         }
         Spacer(Modifier.height(12.dp))
         PillButton(
-            "Download · choose quality", onClick = onDownload, icon = Icons.Rounded.Download, large = true,
+            "Download · choose quality", onClick = onDownload, icon = AceIcons.Download, large = true,
             modifier = Modifier.padding(end = 8.dp).fillMaxWidth(),
         )
     }

@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.ui.icons.AceIcons
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -12,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -80,7 +79,7 @@ fun PlayerScreen(task: DownloadTask, onClose: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
         )
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleIconButton(Icons.Rounded.Close, "Close", onClick = onClose, tint = Color.White, background = Color.White.copy(alpha = 0.18f))
+            CircleIconButton(AceIcons.Close, "Close", onClick = onClose, tint = Color.White, background = Color.White.copy(alpha = 0.18f))
             Spacer(Modifier.width(12.dp))
             Text(
                 (task.savedName ?: task.title).substringBeforeLast('.'), style = PrismType.headline, color = Color.White, maxLines = 1,

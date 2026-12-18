@@ -15,7 +15,7 @@ written in Rust). Ace for Android is a separate Kotlin implementation and shares
 | Kotlin standard library | 2.1.21 | Apache-2.0 | Language runtime |
 | kotlinx-coroutines-android | 1.10.2 | Apache-2.0 | Background work |
 | kotlinx-serialization-json | 1.8.1 | Apache-2.0 | Saving the download list |
-| Jetpack Compose (BOM 2025.06.01: ui 1.8.3, material3 1.3.2, material-icons-extended 1.7.8, animation 1.8.3) | see left | Apache-2.0 | User interface |
+| Jetpack Compose (BOM 2025.06.01: ui 1.8.3, material3 1.3.2, animation 1.8.3) | see left | Apache-2.0 | User interface |
 | androidx.activity-compose | 1.10.1 | Apache-2.0 | Activity integration |
 | androidx.core-ktx | 1.16.0 | Apache-2.0 | Android helpers |
 | androidx.lifecycle (runtime-compose, viewmodel-compose, process) | 2.9.1 | Apache-2.0 | Lifecycle, view model |
@@ -51,3 +51,7 @@ The app uses Android's system font. The Ace logo and launcher icon
 (`res/mipmap-xxxhdpi/ic_launcher_foreground.webp`, `res/drawable-nodpi/ace_logo.webp`) are made
 from artwork supplied by the app's owner for this app. The status-bar lightning bolt
 (`res/drawable/ic_stat_ace.xml`) is drawn for this project.
+
+In-app icons (`ui/icons/AceIcons.kt`, since 1.3.2) use path data from Google's Material Symbols
+(Rounded, weight 400, npm `@material-symbols/svg-400`), Apache License 2.0,
+https://github.com/google/material-design-icons.

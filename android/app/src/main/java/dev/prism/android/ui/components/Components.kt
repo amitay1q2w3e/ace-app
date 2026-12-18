@@ -1,5 +1,6 @@
 package dev.prism.android.ui.components
 
+import dev.prism.android.ui.icons.AceIcons
 import android.util.Size
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -34,15 +35,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -165,7 +157,7 @@ fun GroupRow(
         }
         if (value != null) Text(value, style = PrismType.body, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         trailing()
-        if (chevron) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.padding(start = 4.dp).size(22.dp))
+        if (chevron) Icon(AceIcons.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.padding(start = 4.dp).size(22.dp))
     }
 }
 
@@ -339,9 +331,9 @@ fun SpectrumProgress(
 @Composable
 fun KindTile(kind: Kind, modifier: Modifier = Modifier) {
     val (icon, colors) = when (kind) {
-        Kind.VIDEO -> Icons.Rounded.Movie to listOf(Spectrum[5], Spectrum[4])
-        Kind.AUDIO -> Icons.Rounded.MusicNote to listOf(Spectrum[0], Spectrum[1])
-        Kind.FILE -> Icons.Rounded.Description to listOf(Brand.gray, Color(0xFF615C73))
+        Kind.VIDEO -> AceIcons.Movie to listOf(Spectrum[5], Spectrum[4])
+        Kind.AUDIO -> AceIcons.MusicNote to listOf(Spectrum[0], Spectrum[1])
+        Kind.FILE -> AceIcons.Description to listOf(Brand.gray, Color(0xFF615C73))
     }
     Box(modifier.background(Brush.linearGradient(colors)), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.fillMaxSize(0.42f))
@@ -390,10 +382,10 @@ fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
 // ---- Navigation -------------------------------------------------------------------------
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    DOWNLOADS("Downloads", Icons.Rounded.Download),
-    BROWSE("Browse", Icons.Rounded.Explore),
-    LIBRARY("Library", Icons.Rounded.VideoLibrary),
-    SETTINGS("Settings", Icons.Rounded.Settings),
+    DOWNLOADS("Downloads", AceIcons.Download),
+    BROWSE("Browse", AceIcons.Explore),
+    LIBRARY("Library", AceIcons.VideoLibrary),
+    SETTINGS("Settings", AceIcons.Settings),
 }
 
 val TabBarHeight = 56.dp

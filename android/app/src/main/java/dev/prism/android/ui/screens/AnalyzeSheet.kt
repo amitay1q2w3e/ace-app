@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.ui.icons.AceIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,13 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -119,7 +113,7 @@ private fun NotEncrypted() {
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Prism.colors.orange.copy(alpha = 0.14f)).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.LockOpen, null, tint = Prism.colors.orange, modifier = Modifier.size(18.dp))
+        Icon(AceIcons.LockOpen, null, tint = Prism.colors.orange, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text("Not encrypted (http). Others on this network could see or change what you download.", style = PrismType.footnote, color = Prism.colors.label)
     }
@@ -170,7 +164,7 @@ private fun MediaChoice(info: MediaInfo, prefs: Prefs, onDownload: (MediaInfo, Q
         PillButton(
             text = "Download" + if (chosen.sizeBytes > 0) " · ${Format.bytes(chosen.sizeBytes)}" else "",
             onClick = { onDownload(info, chosen) },
-            icon = Icons.Rounded.Download,
+            icon = AceIcons.Download,
             large = true,
             modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
         )
@@ -190,7 +184,7 @@ private fun OptionRow(option: QualityOption, selected: Boolean, onClick: () -> U
                 .then(if (selected) Modifier.background(Prism.colors.accent) else Modifier.border(1.5.dp, Prism.colors.tertiaryLabel, CircleShape)),
             contentAlignment = Alignment.Center,
         ) {
-            if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+            if (selected) Icon(AceIcons.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -235,7 +229,7 @@ private fun FileChoice(a: Analysis.File, onDownloadFile: (Analysis.File) -> Unit
     Spacer(Modifier.height(16.dp))
     PillButton(
         text = "Download" + if (p.totalBytes > 0) " · ${Format.bytes(p.totalBytes)}" else "",
-        onClick = { onDownloadFile(a) }, icon = Icons.Rounded.Download, large = true,
+        onClick = { onDownloadFile(a) }, icon = AceIcons.Download, large = true,
         modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
     )
 }
@@ -243,7 +237,7 @@ private fun FileChoice(a: Analysis.File, onDownloadFile: (Analysis.File) -> Unit
 @Composable
 private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Rounded.ErrorOutline, null, tint = Prism.colors.red, modifier = Modifier.size(44.dp))
+        Icon(AceIcons.ErrorOutline, null, tint = Prism.colors.red, modifier = Modifier.size(44.dp))
         Spacer(Modifier.height(12.dp))
         Text("Couldn't open this link", style = PrismType.title3, color = Prism.colors.label)
         Spacer(Modifier.height(6.dp))
@@ -256,8 +250,8 @@ private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine
         Text(a.url, style = PrismType.caption, color = Prism.colors.tertiaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton("Try again", onClick = { onRetry(a.url) }, icon = Icons.Rounded.Refresh, filled = false)
-            if ("Update the video engine" in a.message) PillButton("Update engine", onClick = onUpdateEngine, icon = Icons.Rounded.SystemUpdate)
+            PillButton("Try again", onClick = { onRetry(a.url) }, icon = AceIcons.Refresh, filled = false)
+            if ("Update the video engine" in a.message) PillButton("Update engine", onClick = onUpdateEngine, icon = AceIcons.SystemUpdate)
         }
     }
 }
@@ -280,7 +274,7 @@ private fun PlaylistChoice(info: PlaylistInfo, prefs: Prefs, onDownload: (Playli
     Spacer(Modifier.height(16.dp))
     PillButton(
         text = "Download all ${info.entries.size}",
-        onClick = { onDownload(info, audio == 1) }, icon = Icons.Rounded.Download, large = true,
+        onClick = { onDownload(info, audio == 1) }, icon = AceIcons.Download, large = true,
         modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
     )
     Text(

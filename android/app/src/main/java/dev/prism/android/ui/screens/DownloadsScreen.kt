@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.ui.icons.AceIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -30,16 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -117,7 +108,7 @@ fun DownloadsScreen(
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Rounded.WifiOff, null, tint = Prism.colors.orange, modifier = Modifier.size(14.dp))
+                        Icon(AceIcons.WifiOff, null, tint = Prism.colors.orange, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("Offline", style = PrismType.caption.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.orange)
                     }
@@ -172,11 +163,11 @@ private fun Modifier.combinedClick(onClick: () -> Unit, onLongClick: (() -> Unit
 private fun HeaderMenu(canPause: Boolean, canResume: Boolean, canClear: Boolean, vm: MainViewModel) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.padding(bottom = 6.dp)) {
-        CircleIconButton(Icons.Rounded.MoreHoriz, "More", onClick = { open = true })
+        CircleIconButton(AceIcons.MoreHoriz, "More", onClick = { open = true })
         DropdownMenu(open, onDismissRequest = { open = false }) {
-            if (canPause) DropdownMenuItem(text = { Text("Pause all") }, leadingIcon = { Icon(Icons.Rounded.Pause, null) }, onClick = { open = false; vm.pauseAll() })
-            if (canResume) DropdownMenuItem(text = { Text("Resume all") }, leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) }, onClick = { open = false; vm.resumeAll() })
-            if (canClear) DropdownMenuItem(text = { Text("Clear failed and canceled") }, leadingIcon = { Icon(Icons.Rounded.Close, null) }, onClick = { open = false; vm.clearUnfinished() })
+            if (canPause) DropdownMenuItem(text = { Text("Pause all") }, leadingIcon = { Icon(AceIcons.Pause, null) }, onClick = { open = false; vm.pauseAll() })
+            if (canResume) DropdownMenuItem(text = { Text("Resume all") }, leadingIcon = { Icon(AceIcons.PlayArrow, null) }, onClick = { open = false; vm.resumeAll() })
+            if (canClear) DropdownMenuItem(text = { Text("Clear failed and canceled") }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { open = false; vm.clearUnfinished() })
         }
     }
 }
@@ -196,7 +187,7 @@ private fun LinkBar(onSubmit: (String) -> Unit, onPaste: () -> String?) {
             .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.Link, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(22.dp))
+        Icon(AceIcons.Link, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(10.dp))
         BasicTextField(
             value = text,
@@ -216,9 +207,9 @@ private fun LinkBar(onSubmit: (String) -> Unit, onPaste: () -> String?) {
         )
         Spacer(Modifier.width(8.dp))
         if (text.isEmpty()) {
-            PillButton("Paste", onClick = { onPaste()?.takeIf { it.isNotBlank() }?.let { onSubmit(it) } }, icon = Icons.Rounded.ContentPaste, filled = false)
+            PillButton("Paste", onClick = { onPaste()?.takeIf { it.isNotBlank() }?.let { onSubmit(it) } }, icon = AceIcons.ContentPaste, filled = false)
         } else {
-            CircleIconButton(Icons.Rounded.ArrowUpward, "Analyze", onClick = ::submit, tint = androidx.compose.ui.graphics.Color.White, background = Prism.colors.accent, size = 32.dp)
+            CircleIconButton(AceIcons.ArrowUpward, "Analyze", onClick = ::submit, tint = androidx.compose.ui.graphics.Color.White, background = Prism.colors.accent, size = 32.dp)
         }
     }
 }
@@ -231,7 +222,7 @@ private fun ClipCard(url: String, onAnalyze: () -> Unit, onDismiss: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Prism.colors.accent), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.ContentPaste, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(19.dp))
+            Icon(AceIcons.ContentPaste, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -240,7 +231,7 @@ private fun ClipCard(url: String, onAnalyze: () -> Unit, onDismiss: () -> Unit) 
         }
         Spacer(Modifier.width(8.dp))
         PillButton("Analyze", onClick = onAnalyze)
-        CircleIconButton(Icons.Rounded.Close, "Dismiss", onClick = onDismiss, tint = Prism.colors.secondaryLabel, background = androidx.compose.ui.graphics.Color.Transparent, size = 32.dp)
+        CircleIconButton(AceIcons.Close, "Dismiss", onClick = onDismiss, tint = Prism.colors.secondaryLabel, background = androidx.compose.ui.graphics.Color.Transparent, size = 32.dp)
     }
 }
 
@@ -305,17 +296,17 @@ private fun TaskCard(t: DownloadTask, prefs: Prefs, net: NetworkState, vm: MainV
             Spacer(Modifier.width(8.dp))
             Box {
                 when (t.status) {
-                    Status.RUNNING, Status.QUEUED, Status.WAITING_NETWORK -> CircleIconButton(Icons.Rounded.Pause, "Pause", onClick = { vm.pause(t.id) })
-                    Status.PAUSED -> CircleIconButton(Icons.Rounded.PlayArrow, "Resume", onClick = { vm.resume(t.id) })
-                    Status.FAILED, Status.CANCELED -> CircleIconButton(Icons.Rounded.Refresh, "Try again", onClick = { vm.resume(t.id) })
+                    Status.RUNNING, Status.QUEUED, Status.WAITING_NETWORK -> CircleIconButton(AceIcons.Pause, "Pause", onClick = { vm.pause(t.id) })
+                    Status.PAUSED -> CircleIconButton(AceIcons.PlayArrow, "Resume", onClick = { vm.resume(t.id) })
+                    Status.FAILED, Status.CANCELED -> CircleIconButton(AceIcons.Refresh, "Try again", onClick = { vm.resume(t.id) })
                     Status.PROCESSING -> CircularProgressIndicator(Modifier.size(26.dp), color = Prism.colors.accent, strokeWidth = 2.5.dp)
                     Status.COMPLETED -> {}
                 }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
                     if (t.status.isActive || t.status == Status.PAUSED) {
-                        DropdownMenuItem(text = { Text("Cancel download") }, leadingIcon = { Icon(Icons.Rounded.Close, null) }, onClick = { menu = false; vm.cancel(t.id) })
+                        DropdownMenuItem(text = { Text("Cancel download") }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { menu = false; vm.cancel(t.id) })
                     }
-                    DropdownMenuItem(text = { Text("Remove from list") }, leadingIcon = { Icon(Icons.Rounded.Close, null) }, onClick = { menu = false; vm.remove(t.id) })
+                    DropdownMenuItem(text = { Text("Remove from list") }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { menu = false; vm.remove(t.id) })
                 }
             }
         }

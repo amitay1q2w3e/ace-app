@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.ui.icons.AceIcons
 import androidx.compose.material3.OutlinedTextField
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
@@ -15,22 +16,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Label
-import androidx.compose.material.icons.rounded.Lan
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -88,7 +73,7 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
         GroupCard {
             Box {
                 GroupRow(
-                    "Preferred quality", icon = Icons.Rounded.HighQuality, iconColor = Brand.violet,
+                    "Preferred quality", icon = AceIcons.HighQuality, iconColor = Brand.violet,
                     value = QUALITIES.firstOrNull { it.first == prefs.videoQuality }?.second ?: "${prefs.videoQuality}p",
                     chevron = true, onClick = { qualityMenu = true },
                 )
@@ -99,11 +84,11 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Most compatible (H.264)", icon = Icons.Rounded.Movie, iconColor = Brand.orange) {
+            GroupRow("Most compatible (H.264)", icon = AceIcons.Movie, iconColor = Brand.orange) {
                 PrismSwitch(prefs.preferH264) { on -> vm.updatePrefs { it.copy(preferH264 = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Audio format", icon = Icons.Rounded.MusicNote, iconColor = Brand.pink) {
+            GroupRow("Audio format", icon = AceIcons.MusicNote, iconColor = Brand.pink) {
                 Box(Modifier.size(width = 132.dp, height = 34.dp)) {
                     SegmentedControl(listOf("MP3", "M4A"), if (prefs.audioFormat == "m4a") 1 else 0, onSelect = { i ->
                         vm.updatePrefs { it.copy(audioFormat = if (i == 1) "m4a" else "mp3") }
@@ -115,19 +100,19 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
 
         SectionHeader("Downloads")
         GroupCard {
-            GroupRow("At the same time", icon = Icons.Rounded.Download, iconColor = Prism.colors.accent, value = "${prefs.maxParallel}  ") {
+            GroupRow("At the same time", icon = AceIcons.Download, iconColor = Prism.colors.accent, value = "${prefs.maxParallel}  ") {
                 Stepper(prefs.maxParallel, 1..4) { n -> vm.updatePrefs { it.copy(maxParallel = n) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Connections per file", icon = Icons.Rounded.Lan, iconColor = Brand.purple, value = "${prefs.fileConnections}  ") {
+            GroupRow("Connections per file", icon = AceIcons.Lan, iconColor = Brand.purple, value = "${prefs.fileConnections}  ") {
                 Stepper(prefs.fileConnections, 1..16) { n -> vm.updatePrefs { it.copy(fileConnections = n) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Stream fragments", icon = Icons.Rounded.Bolt, iconColor = Brand.amber, value = "${prefs.streamFragments}  ") {
+            GroupRow("Stream fragments", icon = AceIcons.Bolt, iconColor = Brand.amber, value = "${prefs.streamFragments}  ") {
                 Stepper(prefs.streamFragments, 1..16) { n -> vm.updatePrefs { it.copy(streamFragments = n) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Wi-Fi only", icon = Icons.Rounded.Wifi, iconColor = Brand.sky) {
+            GroupRow("Wi-Fi only", icon = AceIcons.Wifi, iconColor = Brand.sky) {
                 PrismSwitch(prefs.wifiOnly) { on -> vm.updatePrefs { it.copy(wifiOnly = on) } }
             }
         }
@@ -135,16 +120,16 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
 
         SectionHeader("Files")
         GroupCard {
-            GroupRow("Add title and artist", icon = Icons.Rounded.Label, iconColor = Brand.gray) {
+            GroupRow("Add title and artist", icon = AceIcons.Label, iconColor = Brand.gray) {
                 PrismSwitch(prefs.embedMetadata) { on -> vm.updatePrefs { it.copy(embedMetadata = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Saved in", icon = Icons.Rounded.Folder, iconColor = Brand.amber, subtitle = listOf(Kind.VIDEO, Kind.AUDIO, Kind.FILE).joinToString(" · ") { folderOf(it) })
+            GroupRow("Saved in", icon = AceIcons.Folder, iconColor = Brand.amber, subtitle = listOf(Kind.VIDEO, Kind.AUDIO, Kind.FILE).joinToString(" · ") { folderOf(it) })
         }
 
         SectionHeader("Subtitles")
         GroupCard {
-            GroupRow("Add subtitles to videos", icon = Icons.Rounded.Label, iconColor = Brand.deepTeal) {
+            GroupRow("Add subtitles to videos", icon = AceIcons.Label, iconColor = Brand.deepTeal) {
                 PrismSwitch(prefs.subtitles) { on -> vm.updatePrefs { it.copy(subtitles = on) } }
             }
             if (prefs.subtitles) {
@@ -162,13 +147,13 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
 
         SectionHeader("Privacy & look")
         GroupCard {
-            GroupRow("Offer copied links", icon = Icons.Rounded.ContentPaste, iconColor = Brand.deepTeal) {
+            GroupRow("Offer copied links", icon = AceIcons.ContentPaste, iconColor = Brand.deepTeal) {
                 PrismSwitch(prefs.clipboardDetect) { on -> vm.updatePrefs { it.copy(clipboardDetect = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Clear browsing data", icon = Icons.Rounded.DeleteSweep, iconColor = Brand.pink, onClick = onClearBrowsing)
+            GroupRow("Clear browsing data", icon = AceIcons.DeleteSweep, iconColor = Brand.pink, onClick = onClearBrowsing)
             RowDivider(inset = 59.dp)
-            GroupRow("Appearance", icon = Icons.Rounded.DarkMode, iconColor = Brand.purple) {
+            GroupRow("Appearance", icon = AceIcons.DarkMode, iconColor = Brand.purple) {
                 Box(Modifier.size(width = 186.dp, height = 34.dp)) {
                     val idx = when (prefs.theme) { "light" -> 1; "dark" -> 2; else -> 0 }
                     SegmentedControl(listOf("Auto", "Light", "Dark"), idx, onSelect = { i ->
@@ -181,19 +166,19 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
 
         SectionHeader("App")
         GroupCard {
-            GroupRow("Ace", icon = Icons.Rounded.Info, iconColor = Brand.gray, value = dev.prism.android.update.Updater.current())
+            GroupRow("Ace", icon = AceIcons.Info, iconColor = Brand.gray, value = dev.prism.android.update.Updater.current())
             RowDivider(inset = 59.dp)
-            GroupRow("Check for updates", icon = Icons.Rounded.SystemUpdate, iconColor = Prism.colors.accent,
+            GroupRow("Check for updates", icon = AceIcons.SystemUpdate, iconColor = Prism.colors.accent,
                 titleColor = Prism.colors.accent, onClick = { vm.checkForUpdate() })
         }
         SectionFooter("Ace checks its official GitHub repository once a day. Updating keeps your downloads and settings.")
 
         SectionHeader("Video engine")
         GroupCard {
-            GroupRow("yt-dlp", icon = Icons.Rounded.Info, iconColor = Brand.gray, value = version ?: "…")
+            GroupRow("yt-dlp", icon = AceIcons.Info, iconColor = Brand.gray, value = version ?: "…")
             RowDivider(inset = 59.dp)
             GroupRow(
-                if (busy) "Updating…" else "Update video engine", icon = Icons.Rounded.SystemUpdate, iconColor = Prism.colors.accent,
+                if (busy) "Updating…" else "Update video engine", icon = AceIcons.SystemUpdate, iconColor = Prism.colors.accent,
                 titleColor = if (busy) Prism.colors.secondaryLabel else Prism.colors.accent,
                 onClick = if (busy) null else vm::updateEngine,
             ) {
@@ -221,7 +206,7 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
         SectionHeader("Background")
         GroupCard {
             GroupRow(
-                "Battery optimisation", icon = Icons.Rounded.BatteryChargingFull, iconColor = Brand.deepTeal, chevron = true,
+                "Battery optimisation", icon = AceIcons.BatteryChargingFull, iconColor = Brand.deepTeal, chevron = true,
                 onClick = { runCatching { context.startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } },
             )
         }

@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.ui.icons.AceIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -27,14 +28,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -150,7 +143,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
         Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))
+        Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
         BasicTextField(
             value = query, onValueChange = onChange, singleLine = true,
@@ -167,7 +160,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
         )
         if (query.isNotEmpty()) {
             Icon(
-                Icons.Rounded.Close, "Clear", tint = Prism.colors.secondaryLabel,
+                AceIcons.Close, "Clear", tint = Prism.colors.secondaryLabel,
                 modifier = Modifier.size(18.dp).clip(RoundedCornerShape(50)).combinedClickableCompat { onChange("") },
             )
         }
@@ -201,7 +194,7 @@ private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActio
                     Box(
                         Modifier.align(Alignment.BottomStart).padding(6.dp).size(22.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f)),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                    ) { Icon(AceIcons.MusicNote, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
                 }
             }
             Spacer(Modifier.height(7.dp))
@@ -216,15 +209,15 @@ private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActio
         }
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
             if (!missing) {
-                if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text("Play") }, leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) }, onClick = { menu = false; actions.open(t) })
-                DropdownMenuItem(text = { Text("Open with…") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) }, onClick = { menu = false; actions.openWith(t) })
-                DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { menu = false; actions.share(t) })
+                if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text("Play") }, leadingIcon = { Icon(AceIcons.PlayArrow, null) }, onClick = { menu = false; actions.open(t) })
+                DropdownMenuItem(text = { Text("Open with…") }, leadingIcon = { Icon(AceIcons.OpenInNew, null) }, onClick = { menu = false; actions.openWith(t) })
+                DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(AceIcons.Share, null) }, onClick = { menu = false; actions.share(t) })
                 DropdownMenuItem(
-                    text = { Text("Delete file", color = Prism.colors.red) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = Prism.colors.red) },
+                    text = { Text("Delete file", color = Prism.colors.red) }, leadingIcon = { Icon(AceIcons.Delete, null, tint = Prism.colors.red) },
                     onClick = { menu = false; actions.delete(t) },
                 )
             }
-            DropdownMenuItem(text = { Text("Remove from list") }, leadingIcon = { Icon(Icons.Rounded.Close, null) }, onClick = { menu = false; actions.forget(t) })
+            DropdownMenuItem(text = { Text("Remove from list") }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { menu = false; actions.forget(t) })
         }
     }
 }
