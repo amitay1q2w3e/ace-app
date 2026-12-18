@@ -15,19 +15,16 @@ class UpdaterTest {
         assertFalse(Updater.isNewer("1.1.9", "1.2"))
     }
 
-    @Test fun assetChoice() {
-        val names = listOf("Ace-1.3.0-arm64.apk", "Ace-1.3.0-32bit-older-phones.apk", "Ace-1.3.0-x86_64.apk", "notes.txt")
-        assertEquals("Ace-1.3.0-arm64.apk", Updater.pickAsset(names, true))
-        assertEquals("Ace-1.3.0-32bit-older-phones.apk", Updater.pickAsset(names, false))
-    }
-
-    @Test fun parseRelease() {
-        val json = """{"tag_name":"v1.3.0","body":"Fixes","assets":[
-            {"name":"Ace-1.3.0-arm64.apk","size":100,"browser_download_url":"https://github.com/${Updater.REPO}/releases/download/v1.3.0/Ace-1.3.0-arm64.apk"}]}"""
+    @Test fun parseManifest() {
+        val json = """{"version":"1.3.1","notes":"Fixes","apks":{
+            "arm64":{"path":"updates/Ace-arm64.apk","size":100,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+            "32bit":{"path":"updates/Ace-32bit.apk","size":90,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}"""
         val r = Updater.parse(json, true)!!
-        assertEquals("1.3.0", r.version); assertEquals(100L, r.apkSize); assertEquals("Fixes", r.notes)
-        val evil = json.replace("https://github.com/${Updater.REPO}", "https://evil.example")
-        assertNull(Updater.parse(evil, true))
+        assertEquals("1.3.1", r.version); assertEquals(100L, r.apkSize); assertEquals("Fixes", r.notes)
+        assertTrue(r.apkUrl.endsWith("/main/updates/Ace-arm64.apk"))
+        assertEquals(90L, Updater.parse(json, false)!!.apkSize)
+        assertNull(Updater.parse(json.replace("updates/Ace-arm64.apk", "../evil.apk"), true))
+        assertNull(Updater.parse(json.replace("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "xyz"), true))
     }
 
     @Test fun subtitleLangs() {

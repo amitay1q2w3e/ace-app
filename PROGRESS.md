@@ -38,3 +38,4 @@ table and the phase's notes, update `HANDOFF.md`, commit and push.
 - "What's new" shown once after each update: the release notes (owner writes them on the GitHub release), else `android/app/src/main/assets/whatsnew.txt`.
 - Login cookies dropped for good (owner: no credentials, open source). No lock folder.
 - Release steps: bump versionCode/versionName, build with tools/build-release.sh, create a GitHub release tagged vX.Y.Z with assets named Ace-X.Y.Z-arm64.apk and Ace-X.Y.Z-32bit-older-phones.apk.
+- 1.3.1: in-app updates read `updates/latest.json` in this repo (owner's choice), not GitHub Releases. APK size and SHA-256 are checked before install. Release steps: `updates/README.md`.

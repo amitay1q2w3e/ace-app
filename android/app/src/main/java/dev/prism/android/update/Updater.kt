@@ -20,16 +20,18 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class Release(val version: String, val notes: String, val apkUrl: String, val apkSize: Long)
+data class Release(val version: String, val notes: String, val apkUrl: String, val apkSize: Long, val sha256: String = "")
 
 /**
- * Updates from the project's GitHub releases. An update is the same app (same package, same
+ * Updates from the update file in the project's GitHub repository. An update is the same app (same package, same
  * signing key) installed over itself, so downloads, library and settings all stay. Android
  * refuses an APK signed with any other key, so a tampered file cannot install.
  */
 object Updater {
     const val REPO = "amitay1q2w3e/ace-app"
-    private const val API = "https://api.github.com/repos/$REPO/releases/latest"
+    /** The update file in the repository: version, notes and the APKs' paths, sizes and SHA-256. */
+    private const val RAW = "https://raw.githubusercontent.com/$REPO/main/"
+    private const val API = RAW + "updates/latest.json"
     private const val DAY_MS = 24L * 60 * 60 * 1000
 
     fun current(): String = BuildConfig.VERSION_NAME
@@ -53,25 +55,32 @@ object Updater {
         return if (is64) (apks - small.toSet() - emulator.toSet()).firstOrNull() else small.firstOrNull()
     }
 
+    /**
+     * updates/latest.json: {"version": "1.3.1", "notes": "...",
+     *   "apks": {"arm64": {"path": "updates/Ace-arm64.apk", "size": 1, "sha256": "..."}, "32bit": {...}}}
+     */
     internal fun parse(json: String, is64: Boolean): Release? {
         val root = Json.parseToJsonElement(json).jsonObject
         fun JsonObject.s(k: String) = this[k]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
-        val assets = runCatching { root["assets"]!!.jsonArray.map { it.jsonObject } }.getOrDefault(emptyList())
-        val name = pickAsset(assets.map { it.s("name") }, is64) ?: return null
-        val a = assets.first { it.s("name") == name }
-        val url = a.s("browser_download_url")
-        if (!url.startsWith("https://github.com/$REPO/releases/download/")) return null
+        val apks = runCatching { root["apks"]!!.jsonObject }.getOrNull() ?: return null
+        val a = runCatching { apks[if (is64) "arm64" else "32bit"]!!.jsonObject }.getOrNull() ?: return null
+        val path = a.s("path")
+        // Only files inside this repository's updates/ folder.
+        if (!Regex("""^updates/[A-Za-z0-9._-]+\.apk$""").matches(path)) return null
+        val sha = a.s("sha256").lowercase()
+        if (!Regex("^[0-9a-f]{64}$").matches(sha)) return null
         return Release(
-            version = root.s("tag_name").trimStart('v', 'V'),
-            notes = root.s("body").trim().take(4000),
-            apkUrl = url,
+            version = root.s("version").trimStart('v', 'V'),
+            notes = root.s("notes").trim().take(4000),
+            apkUrl = RAW + path,
             apkSize = a["size"]?.jsonPrimitive?.longOrNull ?: -1,
+            sha256 = sha,
         )
     }
 
     /** The newest release if it is newer than this app, else null. Blocks: call off the main thread. */
     fun check(context: Context): Release? {
-        val c = open(API).apply { setRequestProperty("Accept", "application/vnd.github+json") }
+        val c = open(API).apply { setRequestProperty("Cache-Control", "no-cache") }
         try {
             if (c.responseCode != 200) throw IOException("GitHub answered ${c.responseCode}")
             val r = parse(c.inputStream.bufferedReader().readText(), Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
@@ -115,6 +124,7 @@ object Updater {
                 }
             }
             if (r.apkSize > 0 && done != r.apkSize) throw IOException("Download incomplete")
+            if (r.sha256.isNotEmpty() && sha256(out) != r.sha256) { out.delete(); throw IOException("The download is damaged. Try again.") }
         } finally {
             c.disconnect()
         }
@@ -157,6 +167,12 @@ object Updater {
             ?: runCatching { context.assets.open("whatsnew.txt").bufferedReader().readText().trim() }.getOrNull()
             ?: return null
         return "What's new in Ace ${current()}" to text
+    }
+
+    private fun sha256(f: File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { i -> val b = ByteArray(64 * 1024); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
