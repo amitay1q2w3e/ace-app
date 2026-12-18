@@ -59,3 +59,10 @@ table and the phase's notes, update `HANDOFF.md`, commit and push.
 - Switchable launcher icons via activity-alias (`appicon/AppIcons.kt`): usual icon Monkey (default, owner's choice) or Code; Festive icon for 1/3/7 days, restored on app open or by an alarm. Settings > App icon.
 - 59 unit tests pass, lint 0 errors. Same release key.
 
+### 2026-12-18: Ace 2.1.0 (versionCode 9), released (required update)
+- Get music (Music tab › Get music), spotDL's approach built natively: `music/YtMusic.kt` reads YouTube Music's web API (no account, no key) for search (songs, albums, artists, playlists), album pages, artist pages (top songs, albums, singles) and playlists (paged, up to 500). Audio comes from yt-dlp.
+- Every song gets title, artist, album artist, album, year and track number (yt-dlp `meta_` fields via `--parse-metadata`) and a square cover (`--embed-thumbnail`, crop in `MediaEngine.COVER_CROP`). Verified with yt-dlp 2026.12.12 + ffmpeg on a local test file: tags and a 360×360 cover in MP3 and M4A, without mutagen.
+- One-tap download of a song, album, playlist or an artist's top songs; per-song state (arrow, ring, tick) and a batch progress card. Files named "Artist - Title" (switch). Settings › Get music: cover on/off, file names, a separate folder for songs.
+- Spotify links: not supported (needs a Spotify developer app and a secret that can't ship in an open-source APK; Spotify's terms also bar using its data for downloads). Ace asks to search by name instead.
+- Tests: 69 unit tests pass (parsers checked against trimmed real YouTube Music answers in `src/test/resources/ytmusic`), lint 0 errors. Not run on a phone.
+

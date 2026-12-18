@@ -35,3 +35,28 @@ class SearchTest {
         assertEquals("Someone", info.entries[1].uploader)
     }
 }
+
+class SongTagsTest {
+    @Test fun metaArgEscapesPercentAndColon() {
+        assertEquals("before_dl:ace RAM\\: 10%%:ace (?P<meta_album>.+)", MediaEngine.metaArg("meta_album", "RAM: 10%"))
+        assertEquals("before_dl:ace Discovery:ace (?P<meta_album>.+)", MediaEngine.metaArg("meta_album", "Discovery"))
+        assertEquals("before_dl:ace a b:ace (?P<meta_title>.+)", MediaEngine.metaArg("meta_title", " a\nb "))
+    }
+
+    @Test fun tagsOnlyWhenKnown() {
+        val t = dev.prism.android.data.DownloadTask(id = "1", url = "u", kind = dev.prism.android.data.Kind.AUDIO, title = "x",
+            tagTitle = "One More Time", tagArtist = "Daft Punk", tagAlbum = "Discovery", tagTrack = 1)
+        val tags = MediaEngine.songTags(t).toMap()
+        assertEquals("One More Time", tags["meta_title"])
+        assertEquals("Daft Punk", tags["meta_album_artist"])
+        assertEquals("1", tags["meta_track"])
+        assertEquals(null, tags["meta_date"])
+        assertTrue(MediaEngine.songTags(t.copy(tagTitle = "", tagArtist = "", tagAlbum = "", tagTrack = 0)).isEmpty())
+    }
+
+    @Test fun songFileNameIsSafe() {
+        val t = dev.prism.android.data.DownloadTask(id = "1", url = "u", kind = dev.prism.android.data.Kind.AUDIO, title = "x",
+            tagTitle = "What? / Why: <yes>", tagArtist = "AC/DC")
+        assertEquals("AC_DC - What_ _ Why_ _yes_.mp3", dev.prism.android.DownloadManager.songFileName(t, "mp3"))
+    }
+}

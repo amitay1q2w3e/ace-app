@@ -301,6 +301,13 @@ object MediaEngine {
                 addOption("-x")
                 addOption("--audio-format", task.audioFormat ?: "mp3")
                 if ((task.audioFormat ?: "mp3") == "mp3") addOption("--audio-quality", "0")
+                if (prefs.embedCover) {
+                    // The cover inside the file, cut to a square (YouTube's pictures are 16:9).
+                    addOption("--embed-thumbnail")
+                    addOption("--convert-thumbnails", "jpg")
+                    addOption("--ppa", COVER_CROP)
+                }
+                for ((field, value) in songTags(task)) addOption("--parse-metadata", metaArg(field, value))
             } else {
                 addOption("-S", if (prefs.preferH264) "res,fps,vcodec:h264,acodec:m4a" else "res,fps")
                 addOption("--merge-output-format", "mp4")
@@ -314,7 +321,7 @@ object MediaEngine {
                     addOption("--embed-subs")
                 }
             }
-            if (prefs.embedMetadata) addOption("--embed-metadata")
+            if (prefs.embedMetadata || songTags(task).isNotEmpty()) addOption("--embed-metadata")
         }
 
         val pid = "${task.id}#${counter.incrementAndGet()}"
@@ -330,6 +337,29 @@ object MediaEngine {
         } finally {
             runs.remove(task.id, pid)
         }
+    }
+
+    internal const val COVER_CROP =
+        "ThumbnailsConvertor+FFmpeg_o:-c:v mjpeg -qmin 1 -qscale:v 1 -vf crop=\"'if(gt(ih,iw),iw,ih)':'if(gt(iw,ih),ih,iw)'\""
+
+    /** The tags Ace knows better than the site (from YouTube Music), as yt-dlp "meta_" fields. */
+    internal fun songTags(t: DownloadTask): List<Pair<String, String>> = listOfNotNull(
+        t.tagTitle.takeIf { it.isNotBlank() }?.let { "meta_title" to it },
+        t.tagArtist.takeIf { it.isNotBlank() }?.let { "meta_artist" to it },
+        t.tagArtist.takeIf { it.isNotBlank() && t.tagAlbum.isNotBlank() }?.let { "meta_album_artist" to it },
+        t.tagAlbum.takeIf { it.isNotBlank() }?.let { "meta_album" to it },
+        t.tagYear.takeIf { it.isNotBlank() }?.let { "meta_date" to it },
+        t.tagTrack.takeIf { it > 0 }?.let { "meta_track" to it.toString() },
+    )
+
+    /**
+     * A --parse-metadata value that sets [field] to the fixed text [value]: the text is the "from"
+     * template (after a marker, so a single word isn't read as a field name), with % and : escaped.
+     */
+    internal fun metaArg(field: String, value: String): String {
+        val clean = value.replace('\n', ' ').replace('\r', ' ').trim().take(200)
+        val from = "ace " + clean.replace("%", "%%").replace(":", "\\:")
+        return "before_dl:$from:ace (?P<$field>.+)"
     }
 
     private fun finalFile(dir: File, result: File): File {

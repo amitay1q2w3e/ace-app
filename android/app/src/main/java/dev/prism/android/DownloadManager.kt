@@ -210,6 +210,41 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
     private fun existing(url: String, same: (DownloadTask) -> Boolean) =
         _tasks.value.firstOrNull { (it.url == url || it.pageUrl == url) && (it.status.isActive || it.status == Status.PAUSED) && same(it) }
 
+    /**
+     * Songs from YouTube Music: each saved as audio with its tags (title, artist, album, track number)
+     * and cover written into the file. [collection] names the album or playlist they came from.
+     */
+    fun addMusic(items: List<dev.prism.android.music.MusicItem>, prefs: Prefs, collection: String? = null): Int {
+        var added = 0
+        for (m in items) {
+            if (m.kind != dev.prism.android.music.MusicKind.SONG) continue
+            if (existing(m.url) { !it.direct && it.kind == Kind.AUDIO } != null) continue
+            add(
+                DownloadTask(
+                    id = UUID.randomUUID().toString(),
+                    url = m.url,
+                    kind = Kind.AUDIO,
+                    title = if (m.artist.isNotBlank()) "${m.artist} - ${m.title}" else m.title,
+                    formatSelector = "ba/b",
+                    audioFormat = prefs.audioFormat,
+                    qualityLabel = prefs.audioFormat.uppercase(),
+                    streams = 1,
+                    thumbnail = m.cover.ifBlank { null },
+                    uploader = m.artist.ifBlank { null },
+                    site = collection?.let { "YouTube Music · $it" } ?: "YouTube Music",
+                    durationSec = m.durationSec,
+                    tagTitle = m.title,
+                    tagArtist = m.artist,
+                    tagAlbum = m.album,
+                    tagYear = m.year,
+                    tagTrack = m.trackNo,
+                )
+            )
+            added++
+        }
+        return added
+    }
+
     /** A file saved some other way (a WhatsApp status): listed in Library as finished. */
     fun addFinished(task: DownloadTask) {
         _tasks.update { listOf(task) + it }
@@ -376,8 +411,13 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
                 set(id, persist = true) { it.copy(status = Status.PROCESSING, phase = "Saving", progress = 1f, speedBps = 0, etaSec = -1) }
             }
             val last = find(id) ?: task
-            val name = if (last.direct) last.fileName ?: file.name else displayName(file.name)
-            saved = Publisher.publish(app, file, last.kind, name, if (last.direct) last.mimeType else null, prefs.saveTreeUri)
+            val name = when {
+                last.direct -> last.fileName ?: file.name
+                prefs.musicNames && last.tagTitle.isNotBlank() -> songFileName(last, file.extension)
+                else -> displayName(file.name)
+            }
+            val folder = if (last.kind == Kind.AUDIO && prefs.musicTreeUri.isNotEmpty()) prefs.musicTreeUri else prefs.saveTreeUri
+            saved = Publisher.publish(app, file, last.kind, name, if (last.direct) last.mimeType else null, folder)
         } catch (t: Throwable) {
             error = t
         } finally {
@@ -619,6 +659,13 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
 
     companion object {
         /** "Big Buck Bunny [BigBuckBunny_124].mp4" -> "Big Buck Bunny.mp4" (the id only kept names unique while downloading). */
+        /** "Artist - Title.mp3", with characters that file systems refuse taken out. */
+        internal fun songFileName(t: DownloadTask, ext: String): String {
+            val base = listOf(t.tagArtist, t.tagTitle).filter { it.isNotBlank() }.joinToString(" - ")
+            val safe = base.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), "_").trim().trimEnd('.').take(150).ifBlank { "Song" }
+            return "$safe.${ext.ifBlank { "mp3" }}"
+        }
+
         fun displayName(name: String) = name.replace(Regex(""" \[[^\[\]]+](\.[A-Za-z0-9]+)$"""), "$1")
     }
 }

@@ -1,0 +1,372 @@
+package dev.prism.android.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.prism.android.data.DownloadTask
+import dev.prism.android.data.Kind
+import dev.prism.android.data.Status
+import dev.prism.android.music.MusicItem
+import dev.prism.android.music.MusicKind
+import dev.prism.android.music.MusicPage
+import dev.prism.android.music.YtMusic
+import dev.prism.android.ui.Format
+import dev.prism.android.ui.MainViewModel
+import dev.prism.android.ui.components.PillButton
+import dev.prism.android.ui.components.SegmentedControl
+import dev.prism.android.ui.components.Thumb
+import dev.prism.android.ui.icons.AceIcons
+import dev.prism.android.ui.theme.Prism
+import dev.prism.android.ui.theme.PrismType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Where the person is in Get music: the search, or an album, playlist or artist they opened. */
+private data class Opened(val kind: MusicKind, val id: String, val title: String)
+
+/**
+ * Get music: search YouTube Music for songs, albums, artists and playlists, open one, and download a
+ * song or a whole album or playlist in one tap. Every file gets its title, artist, album, track number
+ * and cover inside it, so the Music tab and other players show them.
+ */
+@Composable
+fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () -> Unit) {
+    val tasks by vm.tasks.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    var submitted by rememberSaveable { mutableStateOf("") }
+    var kindIdx by rememberSaveable { mutableIntStateOf(0) }
+    var stack by remember { mutableStateOf(emptyList<Opened>()) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val kind = MusicKind.entries[kindIdx]
+    BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
+    val byUrl = remember(tasks) { tasks.filter { it.kind == Kind.AUDIO }.associateBy { it.url } }
+    fun download(items: List<MusicItem>, collection: String? = null) = vm.downloadMusic(items, collection)
+
+    val opened = stack.lastOrNull()
+    if (opened != null) {
+        val page by produceState<Result<MusicPage>?>(null, opened, attempt) {
+            value = null
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    when (opened.kind) {
+                        MusicKind.ALBUM -> YtMusic.album(opened.id)
+                        MusicKind.ARTIST -> YtMusic.artist(opened.id)
+                        else -> YtMusic.playlist(opened.id)
+                    }
+                }
+            }
+        }
+        PageView(
+            opened, page, byUrl, bottomPadding,
+            onBack = { stack = stack.dropLast(1) },
+            onRetry = { attempt++ },
+            onOpen = { stack = stack + it },
+            onDownload = ::download,
+        )
+        return
+    }
+
+    val spotify = "spotify.com" in submitted || submitted.startsWith("spotify:")
+    val pasted = remember(submitted) { YtMusic.pageIdOf(submitted) }
+    androidx.compose.runtime.LaunchedEffect(pasted) {
+        // A YouTube Music album, playlist or artist link: open it straight away.
+        if (pasted != null) {
+            stack = listOf(Opened(pasted.first, pasted.second, ""))
+            submitted = ""
+            query = ""
+        }
+    }
+    val results by produceState<Result<List<MusicItem>>?>(null, submitted, kind, attempt) {
+        value = null
+        if (submitted.isBlank() || spotify || pasted != null) return@produceState
+        value = withContext(Dispatchers.IO) { runCatching { YtMusic.search(submitted, kind) } }
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+        contentPadding = PaddingValues(bottom = bottomPadding + 28.dp),
+    ) {
+        item(key = "head") { header() }
+        item(key = "search") {
+            MusicQuery(query, onChange = { query = it }, onSubmit = { submitted = query.trim() })
+        }
+        item(key = "kinds") {
+            SegmentedControl(MusicKind.entries.map { it.label }, kindIdx, onSelect = { kindIdx = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        }
+        item(key = "batch") { BatchProgress(tasks) }
+        when {
+            spotify -> item(key = "spotify") {
+                Note("Spotify links can't be opened here. Search the song, album or playlist name instead: Ace finds it on YouTube Music with the same tags and cover.")
+            }
+            submitted.isBlank() -> item(key = "hint") {
+                Note("Search an artist, a song, an album or a playlist. Download one song, or a whole album or playlist in one tap. Covers and tags are saved inside every file.")
+            }
+            results == null -> item(key = "loading") { Loading() }
+            results!!.isFailure -> item(key = "error") {
+                Failure(results!!.exceptionOrNull()) { attempt++ }
+            }
+            results!!.getOrNull().isNullOrEmpty() -> item(key = "none") { Note("Nothing found. Try other words.") }
+            else -> {
+                val list = results!!.getOrThrow()
+                if (kind == MusicKind.SONG) {
+                    item(key = "all") {
+                        DownloadAll(list.size) { download(list) }
+                    }
+                }
+                items(list, key = { it.kind.name + it.id }) { m ->
+                    if (m.kind == MusicKind.SONG) SongRow(m, byUrl[m.url], onDownload = { download(listOf(m)) })
+                    else CollectionRow(m) { stack = stack + Opened(m.kind, m.id, m.title) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageView(
+    opened: Opened, page: Result<MusicPage>?, byUrl: Map<String, DownloadTask>, bottomPadding: Dp,
+    onBack: () -> Unit, onRetry: () -> Unit, onOpen: (Opened) -> Unit, onDownload: (List<MusicItem>, String?) -> Unit,
+) {
+    LazyColumn(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+        contentPadding = PaddingValues(bottom = bottomPadding + 28.dp),
+    ) {
+        item(key = "back") {
+            Row(Modifier.clickable(onClick = onBack).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(AceIcons.ArrowBackIosNew, null, tint = Prism.colors.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Back", style = PrismType.body, color = Prism.colors.accent)
+            }
+        }
+        val p = page?.getOrNull()
+        when {
+            page == null -> item(key = "loading") { Loading() }
+            p == null -> item(key = "error") { Failure(page.exceptionOrNull(), onRetry) }
+            else -> {
+                item(key = "header") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Thumb(p.cover.ifBlank { null }, null, Kind.AUDIO, Modifier.size(200.dp).let { if (p.kind == MusicKind.ARTIST) it.clip(CircleShape) else it }, corner = 12.dp)
+                        Spacer(Modifier.height(14.dp))
+                        Text(p.title.ifBlank { opened.title }, style = PrismType.title2, color = Prism.colors.label, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        val sub = listOf(
+                            if (p.kind == MusicKind.ARTIST) "Artist" else p.artist,
+                            p.year, if (p.tracks.isNotEmpty() && p.kind != MusicKind.ARTIST) "${p.tracks.size} songs" else "",
+                        ).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (sub.isNotBlank()) Text(sub, style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(14.dp))
+                    }
+                }
+                if (p.tracks.isNotEmpty()) {
+                    item(key = "all") {
+                        val label = when (p.kind) { MusicKind.ALBUM -> "Download album"; MusicKind.ARTIST -> "Download top songs"; else -> "Download playlist" }
+                        DownloadAll(p.tracks.size, label) { onDownload(p.tracks, p.title) }
+                    }
+                    if (p.kind == MusicKind.ARTIST) item(key = "top") { Section("Top songs") }
+                    items(p.tracks, key = { "t" + it.id }) { m ->
+                        SongRow(m, byUrl[m.url], number = m.trackNo.takeIf { p.kind == MusicKind.ALBUM }, onDownload = { onDownload(listOf(m), p.title.takeIf { p.kind != MusicKind.ARTIST }) })
+                    }
+                }
+                for ((name, list) in listOf("Albums" to p.albums, "Singles & EPs" to p.singles)) {
+                    if (list.isEmpty()) continue
+                    item(key = "h$name") { Section(name) }
+                    item(key = "r$name") {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(list, key = { it.id }) { a ->
+                                Column(Modifier.width(132.dp).clip(RoundedCornerShape(10.dp)).clickable { onOpen(Opened(a.kind, a.id, a.title)) }) {
+                                    Thumb(a.cover.ifBlank { null }, null, Kind.AUDIO, Modifier.fillMaxWidth().aspectRatio(1f), corner = 10.dp)
+                                    Text(a.title, style = PrismType.subhead.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                                    if (a.year.isNotBlank()) Text(a.year, style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongRow(m: MusicItem, task: DownloadTask?, number: Int? = null, onDownload: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = task == null || task.status == Status.FAILED || task.status == Status.CANCELED, onClick = onDownload)
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (number != null && number > 0) {
+            Text("$number", style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
+        } else {
+            Thumb(m.cover.ifBlank { null }, null, Kind.AUDIO, Modifier.size(48.dp), corner = 6.dp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(m.title, style = PrismType.body, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOf(m.artist, m.album, m.durationSec.takeIf { it > 0 }?.let { Format.clock(it.toLong()) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "),
+                style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        SongState(task)
+    }
+}
+
+/** A download arrow, a progress ring while it downloads, or a tick once it is saved. */
+@Composable
+private fun SongState(task: DownloadTask?) {
+    Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+        when {
+            task == null || task.status == Status.FAILED || task.status == Status.CANCELED ->
+                Icon(if (task?.status == Status.FAILED) AceIcons.Refresh else AceIcons.Download, "Download", tint = Prism.colors.accent, modifier = Modifier.size(24.dp))
+            task.status == Status.COMPLETED -> Icon(AceIcons.Check, "Saved", tint = Prism.colors.green, modifier = Modifier.size(24.dp))
+            task.progress > 0f -> CircularProgressIndicator(progress = { task.progress }, modifier = Modifier.size(24.dp), color = Prism.colors.accent, strokeWidth = 2.5.dp)
+            else -> CircularProgressIndicator(Modifier.size(24.dp), color = Prism.colors.accent, strokeWidth = 2.5.dp)
+        }
+    }
+}
+
+@Composable
+private fun CollectionRow(m: MusicItem, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Thumb(m.cover.ifBlank { null }, null, Kind.AUDIO, Modifier.size(56.dp).let { if (m.kind == MusicKind.ARTIST) it.clip(CircleShape) else it }, corner = 8.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(m.title, style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val sub = when (m.kind) {
+                MusicKind.ALBUM -> listOf("Album", m.artist, m.year)
+                MusicKind.ARTIST -> listOf("Artist")
+                else -> listOf("Playlist", m.artist)
+            }.filter { it.isNotBlank() }.joinToString(" · ")
+            Text(sub, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(AceIcons.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** Songs from YouTube Music still downloading: how many, and how far along together. */
+@Composable
+private fun BatchProgress(tasks: List<DownloadTask>) {
+    val music = tasks.filter { it.site?.startsWith("YouTube Music") == true }
+    val active = music.filter { it.status.isActive || it.status == Status.PAUSED }
+    if (active.isEmpty()) return
+    val done = music.count { it.status == Status.COMPLETED && it.finishedAt > (active.minOfOrNull { a -> a.createdAt } ?: 0) }
+    val total = active.size + done
+    val progress = (done + active.sumOf { it.progress.toDouble() }.toFloat()) / total
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Prism.colors.card).padding(12.dp)) {
+        Text("Downloading ${active.size} song${if (active.size == 1) "" else "s"} · $done of $total saved", style = PrismType.subhead, color = Prism.colors.label)
+        Spacer(Modifier.height(8.dp))
+        LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = Prism.colors.accent, trackColor = Prism.colors.fill)
+    }
+}
+
+@Composable
+private fun DownloadAll(count: Int, label: String = "Download all", onClick: () -> Unit) {
+    PillButton(
+        "$label ($count)", onClick = onClick, icon = AceIcons.Download, large = true,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(title, style = PrismType.title3, color = Prism.colors.label, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 8.dp))
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 24.dp))
+}
+
+@Composable
+private fun Loading() {
+    Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Prism.colors.accent) }
+}
+
+@Composable
+private fun Failure(t: Throwable?, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Couldn't reach YouTube Music.", style = PrismType.headline, color = Prism.colors.label)
+        Text(t?.message?.take(120) ?: "Check your connection.", style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(12.dp))
+        PillButton("Try again", onClick = onRetry, icon = AceIcons.Refresh, filled = false)
+    }
+}
+
+@Composable
+private fun MusicQuery(query: String, onChange: (String) -> Unit, onSubmit: () -> Unit) {
+    val focus = LocalFocusManager.current
+    Row(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        BasicTextField(
+            value = query, onValueChange = onChange, singleLine = true,
+            textStyle = PrismType.body.copy(color = Prism.colors.label), cursorBrush = SolidColor(Prism.colors.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); onSubmit() }),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text("Artist, song, album or playlist", style = PrismType.body, color = Prism.colors.secondaryLabel)
+                    inner()
+                }
+            },
+        )
+        if (query.isNotEmpty()) {
+            Box(Modifier.size(30.dp).clip(CircleShape).background(Prism.colors.accent).clickable { focus.clearFocus(); onSubmit() }, contentAlignment = Alignment.Center) {
+                Icon(AceIcons.Search, "Search", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}

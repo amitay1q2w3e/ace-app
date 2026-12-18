@@ -83,6 +83,12 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
     val context = LocalContext.current
     var qualityMenu by remember { mutableStateOf(false) }
     var licenses by remember { mutableStateOf(false) }
+    val pickMusicFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, FLAGS) }
+            vm.updatePrefs { it.copy(musicTreeUri = uri.toString()) }
+        }
+    }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, FLAGS) }
@@ -225,6 +231,35 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
             }
         }
         SectionFooter("Pick any folder, also on an SD card. The usual folders show up in your gallery and music apps by themselves.")
+
+        SectionHeader("Get music")
+        GroupCard {
+            GroupRow("Cover inside each song", icon = AceIcons.PhotoLibrary, iconColor = Brand.pink) {
+                PrismSwitch(prefs.embedCover) { on -> vm.updatePrefs { it.copy(embedCover = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Name files “Artist - Title”", icon = AceIcons.Label, iconColor = Brand.gray) {
+                PrismSwitch(prefs.musicNames) { on -> vm.updatePrefs { it.copy(musicNames = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow(
+                "Songs save to", icon = AceIcons.Folder, iconColor = Brand.amber, chevron = true,
+                subtitle = when {
+                    prefs.musicTreeUri.isNotEmpty() -> Publisher.folderLabel(prefs.musicTreeUri)
+                    prefs.saveTreeUri.isNotEmpty() -> Publisher.folderLabel(prefs.saveTreeUri)
+                    else -> folderOf(Kind.AUDIO)
+                },
+                onClick = { runCatching { pickMusicFolder.launch(null) } },
+            )
+            if (prefs.musicTreeUri.isNotEmpty()) {
+                RowDivider(inset = 59.dp)
+                GroupRow("Save songs with other files", icon = AceIcons.Refresh, iconColor = Brand.gray, titleColor = Prism.colors.accent, onClick = {
+                    runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(prefs.musicTreeUri), FLAGS) }
+                    vm.updatePrefs { it.copy(musicTreeUri = "") }
+                })
+            }
+        }
+        SectionFooter("Music tab › Get music finds songs, albums, artists and playlists on YouTube Music. Title, artist, album, track number and cover are written into every file.")
 
         SectionHeader("Playback")
         GroupCard {

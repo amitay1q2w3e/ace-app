@@ -271,6 +271,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
     }
 
+    /** Songs from Get music: queued as audio with their tags and cover. */
+    fun downloadMusic(items: List<dev.prism.android.music.MusicItem>, collection: String? = null) {
+        val n = downloads.addMusic(items, prefs.value, collection)
+        show(
+            when {
+                n == 0 -> "Already in Downloads"
+                n == 1 -> "Downloading “${items.first().title}”"
+                else -> "Downloading $n songs"
+            }
+        )
+    }
+
     /** Copies the picked WhatsApp statuses to storage and lists them in Library. */
     fun saveStatuses(items: List<dev.prism.android.status.StatusItem>) {
         viewModelScope.launch {

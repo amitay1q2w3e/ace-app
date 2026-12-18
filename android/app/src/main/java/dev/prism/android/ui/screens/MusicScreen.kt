@@ -80,6 +80,21 @@ private sealed interface Open {
  */
 @Composable
 fun MusicScreen(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Unit) {
+    // "My music" (what is on the phone) or "Get music" (find and download from YouTube Music).
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    val modes: @Composable () -> Unit = {
+        Column {
+            LargeTitleHeader("Music")
+            SegmentedControl(listOf("My music", "Get music"), mode, onSelect = { mode = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+    if (mode == 1) return GetMusicScreen(vm, bottomPadding, header = modes)
+    MyMusic(vm, bottomPadding, onOpenPlayer, modes)
+}
+
+@Composable
+private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Unit, modes: @Composable () -> Unit) {
     val music = vm.music
     val songs by music.songs.collectAsStateWithLifecycle()
     val playlists by music.playlists.collectAsStateWithLifecycle()
@@ -131,8 +146,9 @@ fun MusicScreen(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Unit) 
                         modifier = Modifier.padding(start = 8.dp).size(40.dp).clip(RoundedCornerShape(20.dp)).clickable { open = null }.padding(9.dp),
                     )
                 }
-                LargeTitleHeader(title, Modifier.weight(1f))
+                if (open != null) LargeTitleHeader(title, Modifier.weight(1f))
             }
+            if (open == null) modes()
         }
         if (open == null) {
             item(key = "search") { MusicSearch(query) { query = it } }

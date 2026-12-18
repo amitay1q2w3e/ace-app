@@ -45,6 +45,12 @@ data class DownloadTask(
     val pageHeight: Int = 0,
     /** Keep only the sound of the downloaded video (saved as M4A, without re-encoding). */
     val audioOnly: Boolean = false,
+    // Song tags from YouTube Music (written into the file; blank = what the site says)
+    val tagTitle: String = "",
+    val tagArtist: String = "",
+    val tagAlbum: String = "",
+    val tagYear: String = "",
+    val tagTrack: Int = 0,
     // Progress
     val totalBytes: Long = -1,
     val downloadedBytes: Long = 0,

@@ -35,6 +35,9 @@ data class Prefs(
     val statusTreeUri: String = "",      // the .Statuses folder the person opened
     val funnyUpdate: Boolean = true,     // the update button runs away twice
     val startScreen: Boolean = true,     // the Ace picture for a moment when the app opens
+    val embedCover: Boolean = true,      // put the cover picture inside every song file
+    val musicTreeUri: String = "",       // a folder for songs; "" = the same place as other files
+    val musicNames: Boolean = true,      // name song files "Artist - Title"
 )
 
 class Settings(context: Context) {
@@ -72,6 +75,9 @@ class Settings(context: Context) {
         statusTreeUri = sp.getString("statusTreeUri", "") ?: "",
         funnyUpdate = sp.getBoolean("funnyUpdate", true),
         startScreen = sp.getBoolean("startScreen", true),
+        embedCover = sp.getBoolean("embedCover", true),
+        musicTreeUri = sp.getString("musicTreeUri", "") ?: "",
+        musicNames = sp.getBoolean("musicNames", true),
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -106,6 +112,9 @@ class Settings(context: Context) {
             putString("statusTreeUri", p.statusTreeUri.takeIf { it.startsWith("content://") }.orEmpty())
             putBoolean("funnyUpdate", p.funnyUpdate)
             putBoolean("startScreen", p.startScreen)
+            putBoolean("embedCover", p.embedCover)
+            putString("musicTreeUri", p.musicTreeUri.takeIf { it.startsWith("content://") }.orEmpty())
+            putBoolean("musicNames", p.musicNames)
         }
         _prefs.value = read()
     }
