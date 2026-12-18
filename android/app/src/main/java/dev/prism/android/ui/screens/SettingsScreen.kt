@@ -3,6 +3,19 @@ package dev.prism.android.ui.screens
 import dev.prism.android.ui.icons.AceIcons
 import androidx.compose.material3.OutlinedTextField
 import android.content.Intent
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.core.graphics.drawable.toBitmap
+import dev.prism.android.appicon.AppIcon
+import dev.prism.android.appicon.AppIcons
+import dev.prism.android.ui.components.PillButton
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -274,6 +287,10 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
         }
         SectionFooter("Ace looks at the clipboard only while it is open, and only offers the link: nothing downloads until you tap. Clearing browsing data signs you out of sites in the Browse tab.")
 
+        SectionHeader("App icon")
+        GroupCard { AppIconPicker(onMessage = vm::show) }
+        SectionFooter("A special icon shows for the days you pick, then your usual icon comes back. Some home screens take a moment to change, or remove the Ace shortcut you placed: add it again from the app list.")
+
         SectionHeader("App")
         GroupCard {
             GroupRow("Ace", icon = AceIcons.Info, iconColor = Brand.gray, value = dev.prism.android.update.Updater.current())
@@ -371,5 +388,67 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 )
             },
         )
+    }
+}
+
+@Composable
+private fun AppIconPicker(onMessage: (String) -> Unit) {
+    val context = LocalContext.current
+    var tick by remember { mutableStateOf(0) }
+    val chosen = remember(tick) { AppIcons.chosen(context) }
+    val special = remember(tick) { AppIcons.special(context)?.takeIf { System.currentTimeMillis() < AppIcons.specialUntil(context) } }
+    val until = remember(tick) { AppIcons.specialUntil(context) }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text("Usual icon", style = PrismType.subhead, color = Prism.colors.secondaryLabel)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            for (icon in listOf(AppIcon.MONKEY, AppIcon.CODE)) {
+                IconTile(icon, selected = icon == chosen) { AppIcons.choose(context, icon); tick++; onMessage("Icon changed") }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Special icon", style = PrismType.subhead, color = Prism.colors.secondaryLabel)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(AppIcon.FESTIVE, selected = special == AppIcon.FESTIVE) {}
+            Spacer(Modifier.width(14.dp))
+            if (special != null) {
+                Column(Modifier.weight(1f)) {
+                    Text("Until ${java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(until))}", style = PrismType.body, color = Prism.colors.label)
+                    Text("End now", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent,
+                        modifier = Modifier.clickable { AppIcons.endSpecial(context); tick++; onMessage("Usual icon is back") }.padding(vertical = 6.dp))
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (days in listOf(1, 3, 7)) {
+                        PillButton("$days day${if (days == 1) "" else "s"}", onClick = {
+                            AppIcons.startSpecial(context, AppIcon.FESTIVE, days); tick++; onMessage("Festive icon for $days day${if (days == 1) "" else "s"}")
+                        }, filled = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IconTile(icon: AppIcon, selected: Boolean, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val bitmap = remember(icon) {
+        runCatching {
+            // An adaptive icon draws its full 108 dp layers; the launcher shows the middle 72.
+            val full = androidx.core.content.ContextCompat.getDrawable(context, icon.res)!!.toBitmap(216, 216)
+            android.graphics.Bitmap.createBitmap(full, 36, 36, 144, 144).asImageBitmap()
+        }.getOrNull()
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(62.dp).clip(RoundedCornerShape(16.dp))
+                .border(if (selected) 3.dp else 0.dp, if (selected) Prism.colors.accent else Color.Transparent, RoundedCornerShape(16.dp))
+                .clickable(onClick = onClick),
+        ) {
+            bitmap?.let { androidx.compose.foundation.Image(it, icon.label, modifier = Modifier.fillMaxSize().padding(if (selected) 3.dp else 0.dp).clip(RoundedCornerShape(13.dp))) }
+        }
+        Text(icon.label, style = PrismType.caption, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(top = 4.dp))
     }
 }

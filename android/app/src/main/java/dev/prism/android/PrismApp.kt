@@ -34,6 +34,7 @@ class PrismApp : Application() {
         super.onCreate()
         settings = Settings(this)
         Notifications.ensureChannels(this)
+        runCatching { dev.prism.android.appicon.AppIcons.apply(this) } // ends a special icon whose days are over
         downloads = DownloadManager(this, settings)
         playback = Playback(this) { settings.prefs.value }
         music = MusicLibrary(this)

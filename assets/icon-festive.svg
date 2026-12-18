@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="obsidian" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1B1F2A"/>
+      <stop offset="0.55" stop-color="#0D1016"/>
+      <stop offset="1" stop-color="#050608"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.22" r="0.75">
+      <stop offset="0" stop-color="#F2B84B" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#F2B84B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="glyph" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFE38A"/>
+      <stop offset="1" stop-color="#F2A93B"/>
+    </linearGradient>
+  </defs>
+
+  <g id="bg">
+    <rect width="1024" height="1024" fill="url(#obsidian)"/>
+    <rect width="1024" height="1024" fill="url(#glow)"/>
+  </g>
+
+  <g id="midground">
+    <rect x="232" y="262" width="560" height="500" rx="96" fill="url(#glass)"/>
+    <rect x="234" y="264" width="556" height="496" rx="94" fill="none" stroke="url(#rim)" stroke-width="4"/>
+    <circle cx="300" cy="318" r="12" fill="#FFFFFF" fill-opacity="0.28"/>
+    <circle cx="340" cy="318" r="12" fill="#FFFFFF" fill-opacity="0.18"/>
+    <circle cx="380" cy="318" r="12" fill="#FFFFFF" fill-opacity="0.12"/>
+    <path d="M700 196 l10 26 26 10 -26 10 -10 26 -10 -26 -26 -10 26 -10 z" fill="#FFE38A" fill-opacity="0.9"/>
+    <path d="M806 330 l6 15 15 6 -15 6 -6 15 -6 -15 -15 -6 15 -6 z" fill="#FFFFFF" fill-opacity="0.7"/>
+    <path d="M196 700 l7 18 18 7 -18 7 -7 18 -7 -18 -18 -7 18 -7 z" fill="#FFE38A" fill-opacity="0.6"/>
+  </g>
+
+  <g id="foreground">
+    <path d="M330 432 L452 532 L330 632" fill="none" stroke="url(#glyph)" stroke-width="58"
+          stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="500" y="600" width="196" height="58" rx="29" fill="url(#glyph)"/>
+  </g>
+</svg>
