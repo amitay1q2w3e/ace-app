@@ -63,20 +63,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         _whatsNew.value = runCatching { Updater.takeWhatsNew(app) }.getOrNull()
-        if (Updater.dueForCheck(app)) checkForUpdate(quiet = true)
+    }
+
+    /**
+     * Updates are required: Ace checks every time it comes to the front, and while a newer version
+     * exists the update dialog blocks the app until it is installed.
+     */
+    fun checkOnResume() {
+        if (_updateProgress.value == null) checkForUpdate(quiet = true)
     }
 
     fun checkForUpdate(quiet: Boolean = false) {
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Updater.check(getApplication()) } }
             r.onSuccess { found ->
-                _update.value = found
+                if (_updateProgress.value == null) _update.value = found
                 if (found == null && !quiet) show("Ace ${Updater.current()} is the newest version")
             }.onFailure { if (!quiet) show("Couldn't check for updates. Check your connection.") }
         }
     }
 
-    fun dismissUpdate() { _update.value = null }
     fun dismissWhatsNew() { _whatsNew.value = null }
 
     fun installUpdate() {
@@ -91,8 +97,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             _updateProgress.value = null
-            result.onSuccess { _update.value = null }
-                .onFailure { show("Update failed: ${it.message?.take(100) ?: "no connection"}") }
+            // On success the dialog stays: Android installs and restarts Ace, and if the person cancels
+            // the installer they are asked again.
+            result.onFailure { show("Update failed: ${it.message?.take(100) ?: "no connection"}") }
         }
     }
 

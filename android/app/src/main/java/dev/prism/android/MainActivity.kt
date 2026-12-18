@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         browser.onResume()
+        vm.checkOnResume()
     }
 
     override fun onPause() {

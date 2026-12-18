@@ -171,7 +171,7 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
             GroupRow("Check for updates", icon = AceIcons.SystemUpdate, iconColor = Prism.colors.accent,
                 titleColor = Prism.colors.accent, onClick = { vm.checkForUpdate() })
         }
-        SectionFooter("Ace checks its official GitHub repository once a day. Updating keeps your downloads and settings.")
+        SectionFooter("Ace checks for a new version each time you open it. Updates are required. Updating keeps your downloads and settings.")
 
         SectionHeader("Video engine")
         GroupCard {

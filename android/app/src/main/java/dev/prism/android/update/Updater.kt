@@ -32,7 +32,6 @@ object Updater {
     /** The update file in the repository: version, notes and the APKs' paths, sizes and SHA-256. */
     private const val RAW = "https://raw.githubusercontent.com/$REPO/main/"
     private const val API = RAW + "updates/latest.json"
-    private const val DAY_MS = 24L * 60 * 60 * 1000
 
     fun current(): String = BuildConfig.VERSION_NAME
 
@@ -91,8 +90,6 @@ object Updater {
         }
     }
 
-    /** At most once a day, quietly. */
-    fun dueForCheck(context: Context) = System.currentTimeMillis() - state(context).getLong(LAST_CHECK, 0) !in 0 until DAY_MS
 
     /** Downloads the APK into the app's cache. [onProgress] gets 0..1. */
     fun download(context: Context, r: Release, onProgress: (Float) -> Unit): File {
