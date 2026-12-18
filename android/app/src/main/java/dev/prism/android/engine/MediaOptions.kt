@@ -41,6 +41,10 @@ data class LineInfo(
 )
 
 object MediaOptions {
+    /** Video for a playlist item: the best up to [height] (0 = no limit), one file. */
+    fun playlistVideoSelector(height: Int): String =
+        if (height <= 0) "bv*+ba/b" else "bv*[height<=$height]+ba/b[height<=$height]/b"
+
     private const val NONE = "none"
 
     /** Audio only when the site offers it; else a small file with audio rather than the 4K one. */

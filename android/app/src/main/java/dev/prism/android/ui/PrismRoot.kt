@@ -173,6 +173,7 @@ fun PrismRoot(vm: MainViewModel, browser: BrowserController, tabRequests: StateF
             onDownload = vm::download,
             onDownloadFile = vm::downloadFile,
             onRetry = vm::retry,
+            onDownloadPlaylist = vm::downloadPlaylist,
             onUpdateEngine = {
                 vm.closeAnalysis()
                 tab = Tab.SETTINGS

@@ -16,6 +16,7 @@ data class Prefs(
     val embedMetadata: Boolean = true,
     val clipboardDetect: Boolean = true,
     val theme: String = "system",        // system, light, dark
+    val youtubePoToken: String = "",     // optional YouTube PO token, for the bot check
 )
 
 class Settings(context: Context) {
@@ -34,6 +35,7 @@ class Settings(context: Context) {
         embedMetadata = sp.getBoolean("embedMetadata", true),
         clipboardDetect = sp.getBoolean("clipboardDetect", true),
         theme = sp.getString("theme", "system") ?: "system",
+        youtubePoToken = sp.getString("youtubePoToken", "") ?: "",
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -49,6 +51,7 @@ class Settings(context: Context) {
             putBoolean("embedMetadata", p.embedMetadata)
             putBoolean("clipboardDetect", p.clipboardDetect)
             putString("theme", p.theme)
+            putString("youtubePoToken", p.youtubePoToken.trim().take(500))
         }
         _prefs.value = read()
     }

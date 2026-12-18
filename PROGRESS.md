@@ -24,3 +24,10 @@ table and the phase's notes, update `HANDOFF.md`, commit and push.
 ## Phase notes
 
 (For each phase: what changed, what works, what was tested and how, known limits, next step.)
+
+### 2026-12-18: Ace 1.2.0 (versionCode 3)
+- Fixes: auto-update yt-dlp on a blocked download, then retry; retry as other YouTube clients (tv/web_safari, then android_vr/ios/mweb); optional YouTube PO token (Settings); real yt-dlp error shown as "Details"; tiny/text "videos" rejected (bug C); 32-bit APK for older phones.
+- Features: playlists, channel video lists and Instagram profile reels queue all items (video up to the preferred height, or audio). Copied-link offer already existed.
+- Held: login cookies (owner's OK needed). Instagram stories need login, so they wait for that.
+- Tests: 48 unit tests pass, lint clean. Signed with the 1.1 key (installs as an update).
+- Not testable here: YouTube and Instagram (blocked from the cloud machine).

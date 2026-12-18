@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import androidx.compose.material3.OutlinedTextField
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.layout.Box
@@ -172,7 +173,23 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Prism.colors.accent)
             }
         }
-        SectionFooter("Sites change often. If a link stops working, update the engine. It downloads the newest yt-dlp from its official GitHub releases.")
+        SectionFooter("Sites change often. If a link stops working, update the engine. It downloads the newest yt-dlp from its official GitHub releases. Ace also updates it by itself when a download is blocked, and retries as other YouTube apps.")
+
+        SectionHeader("YouTube token (advanced)")
+        GroupCard {
+            var token by remember(prefs.youtubePoToken) { mutableStateOf(prefs.youtubePoToken) }
+            OutlinedTextField(
+                value = token,
+                onValueChange = { token = it.trim().take(500) },
+                placeholder = { Text("PO token (optional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                trailingIcon = {
+                    if (token != prefs.youtubePoToken) TextButton(onClick = { vm.updatePrefs { it.copy(youtubePoToken = token) } }) { Text("Save") }
+                },
+            )
+        }
+        SectionFooter("Only if YouTube keeps asking to confirm you're not a bot. Paste a PO token (\"web.gvs+TOKEN\" or just the token). It stays on this phone.")
 
         SectionHeader("Background")
         GroupCard {

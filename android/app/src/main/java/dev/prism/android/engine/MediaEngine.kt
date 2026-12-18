@@ -150,22 +150,92 @@ object MediaEngine {
     private const val LAST_CHECK = "lastUpdateCheck"
 
     /** Options every call gets: our settings only, nothing from config files, one video at a time. */
-    private fun base(url: String): YoutubeDLRequest {
+    private fun base(url: String, attempt: Int = 0, poToken: String = ""): YoutubeDLRequest {
         require(isWebLink(url)) { "Not a web link" }
         return YoutubeDLRequest(url).apply {
             addOption("--ignore-config")
             addOption("--no-playlist")
             addOption("--playlist-items", "1")
             addOption("--socket-timeout", 20)
+            youtubeArgs(attempt, poToken)?.let { addOption("--extractor-args", it) }
         }
     }
+
+    /**
+     * YouTube client to pose as on each attempt. Attempt 0 is yt-dlp's own choice; when YouTube
+     * blocks it (403, bot check), later attempts ask as other YouTube apps, as other downloaders do.
+     */
+    private val CLIENTS = listOf(null, "tv,web_safari", "android_vr,ios,mweb")
+    const val ATTEMPTS = 3
+
+    /** "youtube:player_client=...;po_token=..." or null when there is nothing to add. */
+    internal fun youtubeArgs(attempt: Int, poToken: String): String? {
+        val parts = mutableListOf<String>()
+        CLIENTS.getOrNull(attempt)?.let { parts += "player_client=$it" }
+        val token = poToken.trim()
+        if (token.isNotEmpty() && PO_TOKEN.matches(token)) {
+            parts += "po_token=" + if ('+' in token) token else "web.gvs+$token"
+        }
+        return if (parts.isEmpty()) null else "youtube:" + parts.joinToString(";")
+    }
+    private val PO_TOKEN = Regex("""^([a-z_]+\.[a-z]+\+)?[A-Za-z0-9_=-]{20,400}$""")
+
+    /** True when another client, or a newer yt-dlp, may get past the error. */
+    fun isRetryable(t: Throwable): Boolean {
+        val low = (t.message ?: "").lowercase()
+        return listOf("http error 403", "confirm you", "not a bot", "unable to extract", "failed to extract",
+            "requested format is not available", "po token", "sign in to confirm", "player response",
+            "nsig", "signature").any { it in low }
+    }
+
+    /** The original yt-dlp error line, for "Details" under the friendly message. */
+    fun rawError(t: Throwable): String? {
+        val lines = (t.message ?: return null).lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val line = lines.firstOrNull { it.contains("ERROR:") }?.substringAfter("ERROR:")?.trim() ?: lines.lastOrNull() ?: return null
+        return line.take(240)
+    }
+
+    /**
+     * Runs [block] with a different YouTube client on each attempt. After the first retryable
+     * failure, also updates yt-dlp once (at most every 6 hours, any network): sites change and an
+     * old engine is the most common cause.
+     */
+    fun <T> withRetries(context: Context, block: (attempt: Int) -> T): T {
+        var last: Throwable? = null
+        for (attempt in 0 until ATTEMPTS) {
+            try {
+                return block(attempt)
+            } catch (t: Throwable) {
+                if (isCanceled(t) || !isRetryable(t)) throw t
+                last = t
+                if (attempt == 0) updateAfterFailure(context)
+            }
+        }
+        throw last!!
+    }
+
+    private fun updateAfterFailure(context: Context) {
+        val state = engineState(context)
+        val now = System.currentTimeMillis()
+        if (now - state.getLong(LAST_FAIL_UPDATE, 0L) in 0 until 6 * 60 * 60 * 1000L) return
+        val write = engineLock.writeLock()
+        if (!write.tryLock()) return
+        try {
+            YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+            state.edit { putLong(LAST_FAIL_UPDATE, now); putLong(LAST_CHECK, now) }
+        } catch (_: Exception) {
+        } finally {
+            write.unlock()
+        }
+    }
+    private const val LAST_FAIL_UPDATE = "lastFailUpdate"
 
     /** http(s) only, no spaces, a sane length: it can never be read as an option. */
     fun isWebLink(url: String) = url.length in 10..4096 && Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(url)
 
-    fun analyze(context: Context, url: String, preferH264: Boolean): MediaInfo {
+    fun analyze(context: Context, url: String, preferH264: Boolean, poToken: String = ""): MediaInfo {
         ensureReady(context)
-        val info = usingEngine { YoutubeDL.getInstance().getInfo(base(url)) }
+        val info = withRetries(context) { attempt -> usingEngine { YoutubeDL.getInstance().getInfo(base(url, attempt, poToken)) } }
         val duration = info.duration
         val formats = info.formats.orEmpty().map {
             Fmt(
@@ -203,7 +273,16 @@ object MediaEngine {
         }
         val result = File(dir, RESULT)
         result.delete()
-        val req = base(task.url).apply {
+        val tracker = Tracker(task.streams.coerceAtLeast(1), task.totalBytes)
+        withRetries(context) { attempt -> runOnce(context, task, prefs, dir, result, tracker, attempt, onProgress) }
+        return finalFile(dir, result)
+    }
+
+    private fun runOnce(
+        context: Context, task: DownloadTask, prefs: Prefs, dir: File, result: File, tracker: Tracker, attempt: Int,
+        onProgress: (MediaProgress) -> Unit,
+    ) {
+        val req = base(task.url, attempt, prefs.youtubePoToken).apply {
             addOption("-o", File(dir, "%(title).120B [%(id)s].%(ext)s").absolutePath)
             addCommands(listOf("--print-to-file", "after_move:filepath", result.absolutePath))
             addOption("--newline")
@@ -224,7 +303,6 @@ object MediaEngine {
             if (prefs.embedMetadata) addOption("--embed-metadata")
         }
 
-        val tracker = Tracker(task.streams.coerceAtLeast(1), task.totalBytes)
         val pid = "${task.id}#${counter.incrementAndGet()}"
         runs[task.id] = pid
         try {
@@ -238,7 +316,9 @@ object MediaEngine {
         } finally {
             runs.remove(task.id, pid)
         }
+    }
 
+    private fun finalFile(dir: File, result: File): File {
         val printed = runCatching { result.readLines().lastOrNull { it.isNotBlank() }?.trim() }.getOrNull()?.let(::File)
         result.delete()
         if (printed != null && printed.isFile && printed.canonicalPath.startsWith(dir.canonicalPath + File.separator)) return printed

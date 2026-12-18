@@ -13,6 +13,7 @@ import dev.prism.android.engine.Analyzer
 import dev.prism.android.engine.MediaEngine
 import dev.prism.android.engine.MediaInfo
 import dev.prism.android.engine.MediaOptions
+import dev.prism.android.engine.PlaylistInfo
 import dev.prism.android.engine.QualityOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,7 +59,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         analyzeJob?.cancel()
         _analysis.value = Analysis.Loading(url)
         analyzeJob = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value.preferH264) }
+            val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value.preferH264, prefs.value.youtubePoToken) }
             settle(url, result)
         }
     }
@@ -77,7 +78,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         analyzeJob = viewModelScope.launch {
             var failure: Analysis.Failed? = null
             for (url in urls) {
-                val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value.preferH264) }
+                val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value.preferH264, prefs.value.youtubePoToken) }
                 if (result !is Analysis.Failed) return@launch settle(first, result)
                 if (failure == null) failure = result.copy(url = first)
                 if (_analysis.value != Analysis.Loading(first)) return@launch
@@ -104,6 +105,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         downloads.addMedia(info, option)
         closeAnalysis()
         show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+    }
+
+    fun downloadPlaylist(info: PlaylistInfo, audio: Boolean) {
+        val n = downloads.addPlaylist(info, audio, prefs.value)
+        closeAnalysis()
+        show(if (n > 0) "Added $n to Downloads" else "Already in Downloads")
     }
 
     fun downloadFile(a: Analysis.File) {

@@ -16,7 +16,11 @@ import dev.prism.android.data.TaskStore
 import dev.prism.android.engine.DownloadCanceledException
 import dev.prism.android.engine.FileChangedException
 import dev.prism.android.engine.FileProgress
+import dev.prism.android.engine.MediaCheck
 import dev.prism.android.engine.MediaEngine
+import dev.prism.android.engine.MediaOptions
+import dev.prism.android.engine.NotMediaException
+import dev.prism.android.engine.PlaylistInfo
 import dev.prism.android.engine.MediaInfo
 import dev.prism.android.engine.MediaProgress
 import dev.prism.android.engine.NoSpaceException
@@ -143,6 +147,34 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
                 site = runCatching { URL(probe.finalUrl).host.removePrefix("www.") }.getOrNull(),
             )
         )
+    }
+
+    /**
+     * Queues every item of a playlist with one choice: video up to the preferred height, or audio
+     * in the preferred format. Each item is analyzed by yt-dlp when its turn comes.
+     */
+    fun addPlaylist(info: PlaylistInfo, audio: Boolean, prefs: Prefs): Int {
+        var added = 0
+        for (e in info.entries) {
+            val selector = if (audio) "ba/b" else MediaOptions.playlistVideoSelector(prefs.videoQuality)
+            if (existing(e.url) { !it.direct && it.formatSelector == selector } != null) continue
+            add(
+                DownloadTask(
+                    id = UUID.randomUUID().toString(),
+                    url = e.url,
+                    kind = if (audio) Kind.AUDIO else Kind.VIDEO,
+                    title = e.title,
+                    formatSelector = selector,
+                    audioFormat = if (audio) prefs.audioFormat else null,
+                    qualityLabel = if (audio) prefs.audioFormat.uppercase() else if (prefs.videoQuality > 0) "Up to ${prefs.videoQuality}p" else "Best",
+                    streams = if (audio) 1 else 2,
+                    site = info.site,
+                    durationSec = e.durationSec,
+                )
+            )
+            added++
+        }
+        return added
     }
 
     /** The same download, if it is already in the queue: tapping Download twice starts it once. */
@@ -294,6 +326,7 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
             val prefs = settings.prefs.value
             val dir = workDir(id).apply { mkdirs() }
             val file = if (task.direct) runFile(task, prefs, dir) else runMedia(task, prefs, dir)
+            if (task.kind != Kind.FILE) MediaCheck.requireMedia(file)
             synchronized(lock) {
                 if (after[id] == Status.CANCELED) throw DownloadCanceledException()
                 set(id, persist = true) { it.copy(status = Status.PROCESSING, phase = "Saving", progress = 1f, speedBps = 0, etaSec = -1) }
@@ -438,7 +471,11 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
         t is UnknownHostException -> "Couldn't find the server. Check the link and your connection."
         t is SocketTimeoutException -> "The server stopped responding. Tap Retry to continue."
         t is SSLException -> "Couldn't make a secure connection to the server."
-        t is YoutubeDLException || !task.direct -> MediaEngine.friendlyError(t)
+        t is NotMediaException -> t.message!!
+        t is YoutubeDLException || !task.direct -> MediaEngine.friendlyError(t).let { friendly ->
+            val raw = MediaEngine.rawError(t)
+            if (raw == null || raw == friendly) friendly else "$friendly\nDetails: $raw"
+        }
         else -> t.message?.takeIf { it.isNotBlank() } ?: "The download stopped. Tap Retry to continue."
     }
 

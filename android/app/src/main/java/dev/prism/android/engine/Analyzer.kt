@@ -10,7 +10,8 @@ sealed interface Analysis {
     data class Loading(override val url: String) : Analysis
     data class Media(override val url: String, val info: MediaInfo) : Analysis
     data class File(override val url: String, val probe: ProbeResult, val kind: Kind) : Analysis
-    data class Failed(override val url: String, val message: String) : Analysis
+    data class Playlist(override val url: String, val info: PlaylistInfo) : Analysis
+    data class Failed(override val url: String, val message: String, val details: String? = null) : Analysis
 }
 
 object Analyzer {
@@ -19,15 +20,36 @@ object Analyzer {
      * several connections. Everything else goes to yt-dlp, which knows how to find the video on a page.
      * Blocks: call it from a background thread.
      */
-    fun analyze(context: Context, url: String, preferH264: Boolean): Analysis {
+    fun analyze(context: Context, url: String, preferH264: Boolean, poToken: String = ""): Analysis {
         if (!MediaEngine.isWebLink(url)) return Analysis.Failed(url, "That isn't a web link. Links start with http:// or https://.")
-        val probe = runCatching { SegmentedDownloader.probe(url) }.getOrNull()
-        if (probe != null && !probe.isWebPage && !probe.isStreamManifest) return Analysis.File(url, probe, kindOf(probe.mimeType, probe.fileName))
-        return try {
-            Analysis.Media(url, MediaEngine.analyze(context, url, preferH264))
-        } catch (t: Throwable) {
-            Analysis.Failed(url, MediaEngine.friendlyError(t))
+        if (Playlists.isPlaylistLink(url)) {
+            runCatching { Playlists.analyze(context, url) }.getOrNull()?.let { if (it.entries.size > 1) return Analysis.Playlist(url, it) }
         }
+        val probe = runCatching { SegmentedDownloader.probe(url) }.getOrNull()
+        if (probe != null && !probe.isWebPage && !probe.isStreamManifest && isRealFile(probe)) {
+            return Analysis.File(url, probe, kindOf(probe.mimeType, probe.fileName))
+        }
+        return try {
+            Analysis.Media(url, MediaEngine.analyze(context, url, preferH264, poToken))
+        } catch (t: Throwable) {
+            if (probe != null && !probe.isWebPage && !probe.isStreamManifest) {
+                Analysis.Failed(url, "This link doesn't lead to a video: the server answers with ${probe.mimeType.ifBlank { "unknown data" }}" +
+                    (if (probe.totalBytes >= 0) " (${probe.totalBytes} bytes)." else "."))
+            } else {
+                Analysis.Failed(url, MediaEngine.friendlyError(t), MediaEngine.rawError(t))
+            }
+        }
+    }
+
+    /**
+     * A direct file worth downloading: not a text or JSON reply, and not a few bytes of a video
+     * (players fetch media in pieces, so a captured link can cover only a tiny range).
+     */
+    internal fun isRealFile(probe: ProbeResult): Boolean {
+        val mime = probe.mimeType.lowercase()
+        if (mime.startsWith("text/") || "json" in mime || mime.endsWith("/xml")) return false
+        val media = mime.startsWith("video/") || mime.startsWith("audio/")
+        return !(media && probe.totalBytes in 0 until MediaCheck.MIN_MEDIA_BYTES)
     }
 
     fun kindOf(mime: String, name: String): Kind {

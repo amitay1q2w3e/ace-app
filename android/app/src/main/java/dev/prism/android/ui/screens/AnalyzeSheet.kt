@@ -53,6 +53,7 @@ import dev.prism.android.data.Prefs
 import dev.prism.android.engine.Analysis
 import dev.prism.android.engine.MediaInfo
 import dev.prism.android.engine.MediaOptions
+import dev.prism.android.engine.PlaylistInfo
 import dev.prism.android.engine.QualityOption
 import dev.prism.android.ui.Format
 import dev.prism.android.ui.components.GroupCard
@@ -75,6 +76,7 @@ fun AnalyzeSheet(
     onDownloadFile: (Analysis.File) -> Unit,
     onRetry: (String) -> Unit,
     onUpdateEngine: () -> Unit,
+    onDownloadPlaylist: (PlaylistInfo, Boolean) -> Unit = { _, _ -> },
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -88,6 +90,7 @@ fun AnalyzeSheet(
                 is Analysis.Loading -> Loading(analysis.url)
                 is Analysis.Media -> MediaChoice(analysis.info, prefs, onDownload)
                 is Analysis.File -> FileChoice(analysis, onDownloadFile)
+                is Analysis.Playlist -> PlaylistChoice(analysis.info, prefs, onDownloadPlaylist)
                 is Analysis.Failed -> Failed(analysis, onRetry, onUpdateEngine)
             }
         }
@@ -246,6 +249,10 @@ private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine
         Spacer(Modifier.height(6.dp))
         Text(a.message, style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
+        if (a.details != null) {
+            Text("Details: ${a.details}", style = PrismType.footnote, color = Prism.colors.tertiaryLabel, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+        }
         Text(a.url, style = PrismType.caption, color = Prism.colors.tertiaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -253,4 +260,32 @@ private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine
             if ("Update the video engine" in a.message) PillButton("Update engine", onClick = onUpdateEngine, icon = Icons.Rounded.SystemUpdate)
         }
     }
+}
+
+@Composable
+private fun PlaylistChoice(info: PlaylistInfo, prefs: Prefs, onDownload: (PlaylistInfo, Boolean) -> Unit) {
+    var audio by rememberSaveable(info.title) { mutableIntStateOf(0) }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(info.title, style = PrismType.headline, color = Prism.colors.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(listOfNotNull(info.site, "${info.entries.size} items").joinToString(" · "), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+    }
+    SegmentedControl(listOf("Video", "Audio only"), audio, onSelect = { audio = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+    GroupCard {
+        info.entries.take(8).forEachIndexed { i, e ->
+            GroupRow("${i + 1}. ${e.title}", value = e.durationSec.takeIf { it > 0 }?.let { Format.clock(it.toLong()) } ?: "")
+            if (i < minOf(info.entries.size, 8) - 1) RowDivider()
+        }
+        if (info.entries.size > 8) { RowDivider(); GroupRow("+ ${info.entries.size - 8} more") }
+    }
+    Spacer(Modifier.height(16.dp))
+    PillButton(
+        text = "Download all ${info.entries.size}",
+        onClick = { onDownload(info, audio == 1) }, icon = Icons.Rounded.Download, large = true,
+        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+    )
+    Text(
+        if (audio == 1) "Each item as ${prefs.audioFormat.uppercase()}." else "Each item in the best quality up to ${if (prefs.videoQuality > 0) "${prefs.videoQuality}p" else "the highest"}.",
+        style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+    )
 }
