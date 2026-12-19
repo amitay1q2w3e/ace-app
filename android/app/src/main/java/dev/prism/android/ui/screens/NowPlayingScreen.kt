@@ -66,6 +66,7 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
     var dragging by remember { mutableStateOf(false) }
     var dragPos by remember { mutableFloatStateOf(0f) }
     var queueOpen by remember { mutableStateOf(false) }
+    var lyricsOpen by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(1f) }
     val duration = now.durationMs.coerceAtLeast(1)
     val shown = if (dragging) dragPos else now.positionMs.toFloat() / duration
@@ -121,7 +122,12 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+                if (!now.track.isVideo) Text(
+                    "Lyrics", style = PrismType.subhead, color = Color.White,
+                    modifier = Modifier.glass(RoundedCornerShape(14.dp), onDark = true, strength = 0.8f).clickable { lyricsOpen = true }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
                 Text(
                     "Speed ${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}×",
                     style = PrismType.subhead, color = Color.White,
@@ -135,6 +141,8 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
             Spacer(Modifier.weight(0.4f))
         }
     }
+
+    if (lyricsOpen) LyricsSheet(now, playback, onDismiss = { lyricsOpen = false })
 
     if (queueOpen) {
         ModalBottomSheet(onDismissRequest = { queueOpen = false }, containerColor = Color(0xF0141419)) {
@@ -157,6 +165,51 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** The song's words; with times, the line playing is lit and followed. Tap a line to jump there. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun LyricsSheet(now: NowPlaying, playback: Playback, onDismiss: () -> Unit) {
+    val t = now.track
+    val result by androidx.compose.runtime.produceState<Result<dev.prism.android.music.Lyrics?>?>(null, t.id) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { dev.prism.android.music.LyricsSource.find(t.title, t.artist, t.album, (now.durationMs / 1000).toInt()) }
+        }
+    }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xF0141419)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
+            Text(t.title, style = PrismType.title3, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(10.dp))
+            val r = result
+            val lyrics = r?.getOrNull()
+            when {
+                r == null -> Text("Looking for the lyrics…", style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
+                r.isFailure -> Text("Couldn't reach the lyrics service. Check your connection.", style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
+                lyrics == null -> Text("No lyrics found for this song.", style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
+                lyrics.instrumental && !lyrics.synced && lyrics.plain.isBlank() -> Text("Instrumental", style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
+                lyrics.synced -> {
+                    val at = lyrics.lineAt(now.positionMs)
+                    androidx.compose.runtime.LaunchedEffect(at) { if (at >= 0) list.animateScrollToItem((at - 2).coerceAtLeast(0)) }
+                    LazyColumn(Modifier.fillMaxWidth().height(420.dp), state = list) {
+                        itemsIndexed(lyrics.lines) { i, line ->
+                            Text(
+                                line.text.ifBlank { "♪" },
+                                style = PrismType.title3.copy(fontWeight = if (i == at) FontWeight.Bold else FontWeight.Normal),
+                                color = if (i == at) Color.White else Color.White.copy(alpha = 0.45f),
+                                modifier = Modifier.fillMaxWidth().clickable { playback.seekTo(line.timeMs) }.padding(vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+                else -> LazyColumn(Modifier.fillMaxWidth().height(420.dp)) {
+                    item { Text(lyrics.plain, style = PrismType.body, color = Color.White) }
+                }
+            }
+            Text("Lyrics from LRCLIB. Only the song's name, artist and length are sent.", style = PrismType.caption, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 12.dp))
         }
     }
 }

@@ -81,6 +81,12 @@ Tester feedback, built overnight:
 - Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
 - Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
 
+### 2026-12-19: Ace master spec, Phase 4 (local music), not released
+- Already there (audit): library with automatic indexing, Now Playing, mini-player, background playback, playlists, queue, speed, skip silence.
+- **Lyrics:** a Lyrics button on Now Playing. From LRCLIB (lrclib.net, free, no account or key); only title, artist, album and length are sent, and only when Lyrics is opened. Timed lyrics light the current line, follow the song, and a tap jumps there; plain lyrics otherwise; clear messages for none / offline / instrumental. Downloaded titles are cleaned ("Artist - Title (Official Video)").
+- **Audio settings:** Equalizer (the phone's own presets, hidden when the phone has none) and Bass boost (Off / Some / More), on Ace's own audio session so other apps are not changed. Skip silence now applies at once.
+- **Tests:** 97 pass (3 new in `LyricsTest`), lint 0 errors. LRCLIB checked live.
+
 ### 2026-12-19: Ace master spec, Phase 3 (download engine), not released (published after Phase 9, owner's words)
 - **Site adapters:** `engine/Sites.kt`, one entry per platform (Instagram, TikTok, Facebook, X: page reader first; YouTube, Reddit, Vimeo, SoundCloud: yt-dlp; YouTube alone gets client retries). The page reader and YouTube checks use it. Other sites and direct files work as before.
 - **Presets:** Settings → Downloads → Download preset: Ask, Music (MP3), Video (your resolution), Low data (smallest of at least 360p), Original (best there is). It preselects the choice when a link opens and is used for batches. Only qualities the site offers are picked.

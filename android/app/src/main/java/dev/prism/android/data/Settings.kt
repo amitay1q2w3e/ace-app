@@ -40,6 +40,8 @@ data class Prefs(
     val musicNames: Boolean = true,      // name song files "Artist - Title"
     val onlineSuggestions: Boolean = true, // ask the search service for suggestions while typing
     val preset: String = "ask",          // ask, music, video, lowdata, original (MediaOptions.PRESETS)
+    val eqPreset: Int = -1,              // the phone's equalizer preset; -1 = off
+    val bassBoost: Int = 0,              // 0 = off .. 1000
 )
 
 class Settings(context: Context) {
@@ -82,6 +84,8 @@ class Settings(context: Context) {
         musicNames = sp.getBoolean("musicNames", true),
         onlineSuggestions = sp.getBoolean("onlineSuggestions", true),
         preset = sp.getString("preset", "ask") ?: "ask",
+        eqPreset = sp.getInt("eqPreset", -1),
+        bassBoost = sp.getInt("bassBoost", 0),
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -121,6 +125,8 @@ class Settings(context: Context) {
             putBoolean("musicNames", p.musicNames)
             putBoolean("onlineSuggestions", p.onlineSuggestions)
             putString("preset", p.preset.takeIf { it in dev.prism.android.engine.MediaOptions.PRESETS } ?: "ask")
+            putInt("eqPreset", p.eqPreset.coerceIn(-1, 30))
+            putInt("bassBoost", p.bassBoost.coerceIn(0, 1000))
         }
         _prefs.value = read()
     }

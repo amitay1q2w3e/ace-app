@@ -324,8 +324,35 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
             GroupRow("Skip silence", icon = AceIcons.Label, iconColor = Brand.gray) {
                 PrismSwitch(prefs.skipSilence) { on -> vm.updatePrefs { it.copy(skipSilence = on) } }
             }
+            val ctxEq = androidx.compose.ui.platform.LocalContext.current
+            val eqNames = remember { dev.prism.android.playback.Sound.presets(ctxEq) }
+            if (eqNames.isNotEmpty()) {
+                RowDivider(inset = 59.dp)
+                Box {
+                    var eqMenu by remember { mutableStateOf(false) }
+                    GroupRow(
+                        "Equalizer", icon = AceIcons.MusicNote, iconColor = Brand.violet,
+                        value = eqNames.getOrNull(prefs.eqPreset) ?: "Off", chevron = true, onClick = { eqMenu = true },
+                    )
+                    DropdownMenu(eqMenu, onDismissRequest = { eqMenu = false }) {
+                        DropdownMenuItem(text = { Text("Off") }, onClick = { eqMenu = false; vm.updatePrefs { it.copy(eqPreset = -1) } })
+                        eqNames.forEachIndexed { i, name ->
+                            DropdownMenuItem(text = { Text(name) }, onClick = { eqMenu = false; vm.updatePrefs { it.copy(eqPreset = i) } })
+                        }
+                    }
+                }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Bass boost", icon = AceIcons.Bolt, iconColor = Brand.pink) {
+                Box(Modifier.size(width = 186.dp, height = 34.dp)) {
+                    val steps = listOf(0, 400, 800)
+                    SegmentedControl(listOf("Off", "Some", "More"), steps.indexOf(prefs.bassBoost).coerceAtLeast(0), onSelect = { i ->
+                        vm.updatePrefs { it.copy(bassBoost = steps[i]) }
+                    })
+                }
+            }
         }
-        SectionFooter("Music keeps playing with the screen off or in other apps; control it from the notification. A playing video shrinks into a small window when you leave Ace.")
+        SectionFooter("Music keeps playing with the screen off or in other apps; control it from the notification. A playing video shrinks into a small window when you leave Ace. The equalizer and bass boost use the phone's own sound effects and change only Ace's sound.")
 
         SectionHeader("Subtitles")
         GroupCard {

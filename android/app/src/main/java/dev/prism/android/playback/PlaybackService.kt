@@ -11,6 +11,8 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.prism.android.MainActivity
 import dev.prism.android.prism
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Plays songs and videos for the whole app, so music keeps going with the screen off or in other
@@ -18,6 +20,8 @@ import dev.prism.android.prism
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var sound: Sound? = null
+    private val scope = kotlinx.coroutines.MainScope()
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -29,6 +33,16 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         player.skipSilenceEnabled = prefs.skipSilence
+        // A session of Ace's own, so the equalizer and bass boost act on Ace's sound only.
+        val audioSession = (getSystemService(AUDIO_SERVICE) as android.media.AudioManager).generateAudioSessionId()
+        player.setAudioSessionId(audioSession)
+        val fx = Sound(audioSession).also { sound = it }
+        scope.launch {
+            prism.settings.prefs.collect { p ->
+                player.skipSilenceEnabled = p.skipSilence
+                fx.apply(p.eqPreset, p.bassBoost)
+            }
+        }
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).setAction(ACTION_SHOW_PLAYER).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -45,6 +59,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
+        sound?.release()
+        sound = null
         session?.run {
             player.release()
             release()
