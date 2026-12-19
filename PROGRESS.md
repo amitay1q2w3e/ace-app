@@ -80,3 +80,32 @@ Tester feedback, built overnight:
 - Mini-player: × closes it until the next song (a paused song is stopped); it also hides while the keyboard is open. The Settings switch still turns it off for good.
 - Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
 - Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
+
+### 2026-12-19: Ace master spec, Phase 0 (audit) and Phase 1 (critical fixes): Ace 2.3.0 (versionCode 12), built, NOT published yet
+The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPEC.md` (commit dba685f). The audit is in `docs/AUDIT.md`.
+- **BUG 001, Instagram:**
+  - The hidden page reader now sees a sign-in wall: a login or challenge address, or a password box with no video. It stops at once with the real reason, without the 25 s wait or the yt-dlp fallback.
+  - The message says that Ace saves public posts without an account. If the person can see the post when signed in, they can sign in on the site in Ace's Browse tab (same cookie jar, stays on the phone) and try again.
+  - A whole analysis is capped at the page time + 90 s, so "Looking at the link…" always ends.
+- **BUG 002/003, YouTube:**
+  - Client switching is now YouTube-only.
+  - After a failure, a newer yt-dlp (if one is installed) first retries with its own client choice, then the fallback clients.
+  - yt-dlp's cache is cleared after every update.
+  - An engine more than 10 days old updates on mobile data too (before: Wi-Fi only).
+  - The 403/extract message says what Ace already tried.
+  - Checked here: MP3 and merged MP4 with the newest yt-dlp + a JS runtime pass ffprobe. The phone has QuickJS 2025-04-26, which yt-dlp supports.
+- **BUG 004/005, validation:**
+  - Besides the byte check, Android's media reader must find a picture stream for a video and a sound stream for audio.
+  - A rejected file's work folder is deleted, so Retry starts clean.
+  - Video labels tell the truth: e.g. "360p (1080p not offered)".
+  - States were already reliable and persisted (audit §2).
+- **Mini-player:**
+  - The × only hides it. Playback, queue, position and notification stay.
+  - It comes back when the person plays something new or opens the player.
+  - A "Now playing" card on the Music tab is always there.
+- **Icons:** no timer. Monkey, Code and Festive are normal choices for everyone. An old timed icon's setting and alarm are cleared, and the icon showing now is kept.
+- **Tests:** 79 unit tests pass (6 new in `Phase1FixesTest`), lint 0 errors. Signed APKs built (arm64 sha256 65f68acf…adaa, 32-bit 68eadd94…4902, same release key).
+- **Not done:**
+  - Not published to `updates/`: waiting for the owner's OK.
+  - Not run on a phone (owner: no emulator).
+  - Instagram and YouTube from a phone network are untested here; the cloud machine gets bot checks/429 on YouTube and can't reach Instagram.

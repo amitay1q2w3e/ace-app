@@ -151,6 +151,27 @@ private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Un
             }
             if (open == null) modes()
         }
+        // What's playing, always here, also when the mini-player was hidden with its ×.
+        if (open == null) now?.let { n ->
+            item(key = "now") {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().themedGlass(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onOpenPlayer).padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    dev.prism.android.ui.components.Thumb(n.track.artwork, null, Kind.AUDIO, Modifier.size(44.dp), corner = 8.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (n.isPlaying) "Now playing" else "Paused", style = PrismType.caption, color = Prism.colors.accent)
+                        Text(n.track.title, style = PrismType.body, color = Prism.colors.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    Icon(
+                        if (n.isPlaying) AceIcons.Pause else AceIcons.PlayArrow, if (n.isPlaying) "Pause" else "Play", tint = Prism.colors.label,
+                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { vm.playback.toggle() }.padding(9.dp),
+                    )
+                }
+            }
+        }
         if (open == null) {
             item(key = "search") { MusicSearch(query) { query = it } }
             item(key = "tabs") {

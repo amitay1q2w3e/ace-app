@@ -1,5 +1,7 @@
 package dev.prism.android.engine
 
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import java.io.File
 import java.io.IOException
 
@@ -35,6 +37,68 @@ object MediaCheck {
         val printable = head.count { val c = it.toInt() and 0xFF; c == 9 || c == 10 || c == 13 || c in 32..126 || c >= 0xC2 }
         return printable >= head.size * 0.95
     }
+
+/** What Android's own media reader found in a file. */
+    data class Probe(val video: Boolean, val audio: Boolean, val durationUs: Long, val width: Int, val height: Int)
+
+    /**
+     * Opens [file] with Android's media reader. Null when the container is one it can't read
+     * (then the byte check alone decides); otherwise its streams, length and picture size.
+     */
+    fun probe(file: File): Probe? {
+        val ex = MediaExtractor()
+        return try {
+            ex.setDataSource(file.absolutePath)
+            var video = false; var audio = false; var dur = 0L; var w = 0; var h = 0
+            for (i in 0 until ex.trackCount) {
+                val f = ex.getTrackFormat(i)
+                val mime = f.getString(MediaFormat.KEY_MIME).orEmpty()
+                if (f.containsKey(MediaFormat.KEY_DURATION)) dur = maxOf(dur, f.getLong(MediaFormat.KEY_DURATION))
+                when {
+                    mime.startsWith("video/") -> {
+                        video = true
+                        if (f.containsKey(MediaFormat.KEY_WIDTH)) w = maxOf(w, f.getInteger(MediaFormat.KEY_WIDTH))
+                        if (f.containsKey(MediaFormat.KEY_HEIGHT)) h = maxOf(h, f.getInteger(MediaFormat.KEY_HEIGHT))
+                    }
+                    mime.startsWith("audio/") -> audio = true
+                }
+            }
+            Probe(video, audio, dur, w, h)
+        } catch (_: Exception) {
+            null
+        } finally {
+            ex.release()
+        }
+    }
+
+    /**
+     * Throws [NotMediaException] unless [file] is real media of the wanted kind: not a text reply, not
+     * a few bytes, and (when Android can read the container) with a video stream for a video, a sound
+     * stream for audio. Returns what was found, so the real resolution can be shown.
+     */
+    fun requireMedia(file: File, wantVideo: Boolean, wantAudio: Boolean): Probe? {
+        requireMedia(file)
+        val p = probe(file) ?: return null
+        val size = file.length()
+        if (!p.video && !p.audio) throw NotMediaException("The file has no picture or sound ($size bytes). Nothing was saved. Analyze the link again.")
+        if (wantVideo && !p.video) throw NotMediaException("The file has no picture, only sound. Nothing was saved. Try another quality.")
+        if (wantAudio && !p.audio) throw NotMediaException("The file has no sound. Nothing was saved. Try another quality.")
+        return p
+    }
+
+    /**
+     * The quality label after the download, telling the truth: it stays when the file is about what
+     * was asked (wide films are shorter than their label); when the site gave clearly less, e.g.
+     * "360p (1080p not offered)". [shortSide] is the file's smaller picture side in pixels.
+     */
+    fun actualLabel(label: String, shortSide: Int): String {
+        val m = Regex("""\b(\d{3,4})p\b""").find(label) ?: return label
+        val asked = m.groupValues[1].toInt()
+        if (shortSide <= 0 || shortSide >= asked * 0.7) return label
+        val real = STEPS.lastOrNull { it <= shortSide } ?: shortSide
+        return label.replace(m.value, "${real}p") + " (${asked}p not offered)"
+    }
+    private val STEPS = listOf(144, 240, 360, 480, 720, 1080, 1440, 2160, 4320)
 
     /** Throws [NotMediaException] when [file], expected to be video or audio, is clearly not. */
     fun requireMedia(file: File) {

@@ -141,4 +141,7 @@ internal object PageScript {
   return JSON.stringify({ found: window.__aceFound || [], meta: window.__aceMeta || {}, ready: document.readyState });
 })();
 """
+
+    /** True when the page asks for a password and shows no video: the site wants a sign-in. */
+    const val LOGIN_WALL = "(function(){try{return !!document.querySelector('input[type=password],input[name=password]') && !document.querySelector('video')}catch(e){return false}})()"
 }

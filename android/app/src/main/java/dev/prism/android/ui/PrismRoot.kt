@@ -106,7 +106,13 @@ fun PrismRoot(
         while (now?.isPlaying == true) { vm.playback.publish(); kotlinx.coroutines.delay(500) }
     }
     val playerOpen = showPlayer && now != null
-    var miniClosedFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // The mini-player's own visibility, apart from playback: its × hides it and the music plays on.
+    // It comes back when the person starts something new or opens the player.
+    var miniClosed by rememberSaveable { mutableStateOf(false) }
+    val plays by vm.playback.plays.collectAsStateWithLifecycle()
+    var seenPlays by rememberSaveable { mutableIntStateOf(plays) }
+    LaunchedEffect(plays) { if (plays != seenPlays) { seenPlays = plays; miniClosed = false } }
+    LaunchedEffect(showPlayer) { if (showPlayer) miniClosed = false }
     LaunchedEffect(playerOpen, now?.track?.isVideo) { vm.videoOnScreen.value = playerOpen && now?.track?.isVideo == true }
 
     // Registered first, so screens' own back handlers (the browser's history, its address bar,
@@ -203,9 +209,9 @@ fun PrismRoot(
 
     Box(Modifier.fillMaxSize().background(Prism.colors.background)) {
         val tabsHeight = TabBarHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        // Closed with its ×, the bar stays away until another song starts; it also steps aside while typing.
+        // Hidden with its × until the person plays something new or opens the player; also steps aside while typing.
         val keyboard = WindowInsets.isImeVisible
-        val mini = now != null && prefs.miniPlayer && !playerOpen && !keyboard && miniClosedFor != now?.track?.id
+        val mini = now != null && prefs.miniPlayer && !playerOpen && !keyboard && !miniClosed
         val bottom = tabsHeight + if (mini) MiniPlayerHeight else 0.dp
         when (tab) {
             Tab.DOWNLOADS -> DownloadsScreen(
@@ -222,10 +228,7 @@ fun PrismRoot(
             })
         }
         TabBar(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter), badge = active)
-        if (mini) MiniPlayer(now!!, vm.playback, onOpen = { showPlayer = true }, onClose = {
-            miniClosedFor = now?.track?.id
-            if (now?.isPlaying != true) vm.playback.stop()
-        }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = tabsHeight + 6.dp))
+        if (mini) MiniPlayer(now!!, vm.playback, onOpen = { showPlayer = true }, onClose = { miniClosed = true }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = tabsHeight + 6.dp))
         AnimatedVisibility(
             banner != null,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp),

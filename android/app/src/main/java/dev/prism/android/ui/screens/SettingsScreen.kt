@@ -330,7 +330,7 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
 
         SectionHeader("App icon")
         GroupCard { AppIconPicker(onMessage = vm::show) }
-        SectionFooter("A special icon shows for the days you pick, then your usual icon comes back. Some home screens take a moment to change, or remove the Ace shortcut you placed: add it again from the app list.")
+        SectionFooter("Pick any icon; it stays until you pick another. Some home screens take a moment to change, or remove the Ace shortcut you placed: add it again from the app list.")
 
         SectionHeader("App")
         GroupCard {
@@ -437,36 +437,10 @@ private fun AppIconPicker(onMessage: (String) -> Unit) {
     val context = LocalContext.current
     var tick by remember { mutableStateOf(0) }
     val chosen = remember(tick) { AppIcons.chosen(context) }
-    val special = remember(tick) { AppIcons.special(context)?.takeIf { System.currentTimeMillis() < AppIcons.specialUntil(context) } }
-    val until = remember(tick) { AppIcons.specialUntil(context) }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text("Usual icon", style = PrismType.subhead, color = Prism.colors.secondaryLabel)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            for (icon in listOf(AppIcon.MONKEY, AppIcon.CODE)) {
-                IconTile(icon, selected = icon == chosen) { AppIcons.choose(context, icon); tick++; onMessage("Icon changed") }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Text("Special icon", style = PrismType.subhead, color = Prism.colors.secondaryLabel)
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(AppIcon.FESTIVE, selected = special == AppIcon.FESTIVE) {}
-            Spacer(Modifier.width(14.dp))
-            if (special != null) {
-                Column(Modifier.weight(1f)) {
-                    Text("Until ${java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(until))}", style = PrismType.body, color = Prism.colors.label)
-                    Text("End now", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent,
-                        modifier = Modifier.clickable { AppIcons.endSpecial(context); tick++; onMessage("Usual icon is back") }.padding(vertical = 6.dp))
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (days in listOf(1, 3, 7)) {
-                        PillButton("$days day${if (days == 1) "" else "s"}", onClick = {
-                            AppIcons.startSpecial(context, AppIcon.FESTIVE, days); tick++; onMessage("Festive icon for $days day${if (days == 1) "" else "s"}")
-                        }, filled = false)
-                    }
-                }
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        for (icon in AppIcon.entries) {
+            IconTile(icon, selected = icon == chosen) {
+                if (icon != chosen) { AppIcons.choose(context, icon); tick++; onMessage("Icon changed") }
             }
         }
     }

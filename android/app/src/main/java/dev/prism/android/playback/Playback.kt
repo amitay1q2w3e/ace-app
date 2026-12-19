@@ -92,8 +92,13 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
         }
     }
 
+    private val _plays = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** Counts each time the person starts something new (not a skip to the next song). */
+    val plays: kotlinx.coroutines.flow.StateFlow<Int> = _plays
+
     fun play(queue: List<Track>, start: Int = 0) {
         if (queue.isEmpty()) return
+        _plays.value++
         queue.forEach { tracks[it.id] = it }
         withController { c ->
             savePosition()

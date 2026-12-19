@@ -405,7 +405,14 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
                 set(id) { it.copy(status = Status.PROCESSING, phase = "Keeping the sound") }
                 file = AudioExtractor.toM4a(file, File(dir, "audio.m4a"))
             }
-            if (task.kind != Kind.FILE) MediaCheck.requireMedia(file)
+            if (task.kind != Kind.FILE) {
+                // A finished request is not a finished download: the file must really be media.
+                val probe = MediaCheck.requireMedia(file, wantVideo = task.kind == Kind.VIDEO && !now.audioOnly, wantAudio = task.kind == Kind.AUDIO || now.audioOnly)
+                val short = probe?.let { minOf(it.width, it.height) } ?: 0
+                if (task.kind == Kind.VIDEO && !now.audioOnly && short > 0) {
+                    set(id, persist = true) { it.copy(qualityLabel = MediaCheck.actualLabel(it.qualityLabel, short)) }
+                }
+            }
             synchronized(lock) {
                 if (after[id] == Status.CANCELED) throw DownloadCanceledException()
                 set(id, persist = true) { it.copy(status = Status.PROCESSING, phase = "Saving", progress = 1f, speedBps = 0, etaSec = -1) }
@@ -600,6 +607,8 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
                 }
             }
         }
+        // A file that failed the media check must not be picked up again by Retry.
+        if (error is dev.prism.android.engine.NotMediaException) cleanup = true
         if (cleanup) deleteWork(id)
         saves.trySend(Unit)
         done?.let { Notifications.completed(app, it) }

@@ -31,7 +31,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -152,7 +154,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         analyzeJob?.cancel()
         _analysis.value = Analysis.Loading(url)
         analyzeJob = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value) }
+            // Never "Looking at the link…" for ever: after the limit, say so (the work is left to end on its own).
+            val p = prefs.value
+            val work = viewModelScope.async(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, p) }
+            val result = withTimeoutOrNull(analyzeLimitMs(p)) { work.await() } ?: run {
+                work.cancel()
+                Analysis.Failed(url, "The site took too long to answer. Check your connection and try again.", "Timed out after ${analyzeLimitMs(p) / 1000} s")
+            }
             settle(url, result)
         }
     }
@@ -232,6 +240,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         closeAnalysis()
         show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
     }
+
+    /** The longest a link may take to analyze: the page reader's time plus yt-dlp's attempts. */
+    private fun analyzeLimitMs(p: dev.prism.android.data.Prefs): Long = (p.pageTimeoutSec + 90) * 1000L
 
     /** Words typed in the link bar: lists matching videos (YouTube) or tracks (SoundCloud). */
     fun search(query: String, site: String) {

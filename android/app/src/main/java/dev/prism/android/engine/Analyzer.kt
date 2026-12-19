@@ -32,6 +32,9 @@ object Analyzer {
         if (prefs.pageFirst && PageExtractor.supports(url)) {
             try {
                 return Analysis.Page(url, PageExtractor.extract(context, url, prefs.pageTimeoutSec * 1000L))
+            } catch (t: LoginRequiredException) {
+                // yt-dlp has no sign-in either: it would only wait longer and say the same.
+                return Analysis.Failed(url, t.message ?: "This post needs a sign-in.", "Page: sign-in page shown")
             } catch (t: Throwable) {
                 pageError = t
                 if (!prefs.ytdlpFallback) return Analysis.Failed(url, t.message ?: "Couldn't read the page.", t.toString())
@@ -55,8 +58,10 @@ object Analyzer {
                 Analysis.Failed(url, "This link doesn't lead to a video: the server answers with ${probe.mimeType.ifBlank { "unknown data" }}" +
                     (if (probe.totalBytes >= 0) " (${probe.totalBytes} bytes)." else "."))
             } else {
+                val friendly = MediaEngine.friendlyError(t)
+                val site = PageExtractor.siteOf(url)
                 Analysis.Failed(
-                    url, MediaEngine.friendlyError(t),
+                    url, if (site != null && friendly == MediaEngine.NEEDS_ACCOUNT) LoginRequiredException(site).message!! else friendly,
                     listOfNotNull(pageError?.let { "Page: ${it.message}" }, MediaEngine.rawError(t)).joinToString("\n").ifBlank { null },
                 )
             }

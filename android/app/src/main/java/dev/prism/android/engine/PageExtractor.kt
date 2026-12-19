@@ -19,6 +19,13 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
+/** The site showed a sign-in page instead of the post: waiting longer won't help. */
+class LoginRequiredException(val site: String) : IOException(
+    "$site shows this post only to signed-in people (a private account, an age limit, or $site asked to log in). " +
+        "Ace saves public posts without an account. If you can see it when signed in, open ${site.lowercase()}.com in Ace's Browse tab, " +
+        "sign in there, and try again: the sign-in stays on this phone.",
+)
+
 /** One video file found on a page. [height] 0 = unknown. */
 @Serializable
 data class PageVideo(val url: String, val width: Int = 0, val height: Int = 0, val bitrate: Long = 0, val source: String = "")
@@ -104,10 +111,15 @@ object PageExtractor {
         val done = CountDownLatch(1)
         val result = AtomicReference<Snapshot?>()
         val view = AtomicReference<WebView?>()
-        main.post { view.set(start(context.applicationContext, url, main, timeoutMs, result, done)) }
-        val finished = done.await(timeoutMs + 5_000, TimeUnit.MILLISECONDS)
-        main.post { view.getAndSet(null)?.let(::destroy) }
+        val login = java.util.concurrent.atomic.AtomicBoolean(false)
+        main.post { view.set(start(context.applicationContext, url, main, timeoutMs, result, done, login)) }
+        val finished = try {
+            done.await(timeoutMs + 5_000, TimeUnit.MILLISECONDS)
+        } finally {
+            main.post { view.getAndSet(null)?.let(::destroy) }
+        }
         val snap = result.get()
+        if (snap?.videos.isNullOrEmpty() && login.get()) throw LoginRequiredException(site)
         if (!finished || snap == null || snap.videos.isEmpty()) {
             throw IOException("Couldn't find the video on this $site page. The post may be private, removed, or need a sign-in.")
         }
@@ -117,7 +129,7 @@ object PageExtractor {
     @SuppressLint("SetJavaScriptEnabled")
     private fun start(
         context: Context, url: String, main: Handler, timeoutMs: Long,
-        result: AtomicReference<Snapshot?>, done: CountDownLatch,
+        result: AtomicReference<Snapshot?>, done: CountDownLatch, login: java.util.concurrent.atomic.AtomicBoolean,
     ): WebView {
         val web = WebView(context)
         val startedAt = System.currentTimeMillis()
@@ -167,6 +179,8 @@ object PageExtractor {
             override fun run() {
                 if (done.count == 0L) return
                 if (System.currentTimeMillis() - startedAt > timeoutMs + 2_000) return done.countDown()
+                // A sign-in page instead of the post: stop now, with the real reason.
+                if (isLoginPage(web.url)) { login.set(true); return done.countDown() }
                 web.evaluateJavascript(PageScript.COLLECT) { raw ->
                     if (done.count == 0L) return@evaluateJavascript
                     val now = System.currentTimeMillis()
@@ -179,13 +193,30 @@ object PageExtractor {
                     result.set(snap)
                     val settled = count > 0 && now - stableSince > 1_500 && (snap?.ready == true || now - startedAt > 8_000)
                     val nothing = count == 0 && pageDoneAt > 0 && now - pageDoneAt > 10_000
-                    if (settled || nothing || now - startedAt > timeoutMs) done.countDown() else main.postDelayed(this, 700)
+                    if (settled || nothing || now - startedAt > timeoutMs) return@evaluateJavascript done.countDown()
+                    if (count == 0 && pageDoneAt > 0 && now - pageDoneAt > 2_500) {
+                        // The page loaded but shows a password box and no video: a login wall.
+                        web.evaluateJavascript(PageScript.LOGIN_WALL) { wall ->
+                            if (done.count == 0L) return@evaluateJavascript
+                            if (wall == "true" && (result.get()?.videos.isNullOrEmpty())) { login.set(true); done.countDown() }
+                            else main.postDelayed(this, 700)
+                        }
+                    } else {
+                        main.postDelayed(this, 700)
+                    }
                 }
             }
         }
         web.loadUrl(url)
         main.postDelayed(poll, 1_500)
         return web
+    }
+
+    /** Sign-in pages of the supported sites. */
+    internal fun isLoginPage(url: String?): Boolean {
+        val u = url?.lowercase() ?: return false
+        return "instagram.com/accounts/login" in u || "instagram.com/challenge" in u || "facebook.com/login" in u ||
+            "/i/flow/login" in u || "tiktok.com/login" in u || "facebook.com/checkpoint" in u
     }
 
     private fun destroy(web: WebView) {

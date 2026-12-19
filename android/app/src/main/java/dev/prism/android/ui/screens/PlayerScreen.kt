@@ -103,7 +103,7 @@ fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, onClose:
                     modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { playback.next() }.padding(9.dp),
                 )
             }
-            // Hides the bar; a paused song is also stopped. The music keeps its notification controls.
+            // Only hides the bar: the music, the queue and the notification controls stay.
             Icon(
                 AceIcons.Close, "Close mini-player", tint = Prism.colors.secondaryLabel,
                 modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClose).padding(10.dp),

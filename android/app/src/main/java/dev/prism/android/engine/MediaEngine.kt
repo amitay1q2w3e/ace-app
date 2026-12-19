@@ -108,6 +108,7 @@ object MediaEngine {
         try {
             val status = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
             engineState(context).edit { putLong(LAST_CHECK, System.currentTimeMillis()) }
+            if (status == YoutubeDL.UpdateStatus.DONE) { askedVersion = null; clearCache(context) }
             return when (status) {
                 YoutubeDL.UpdateStatus.DONE -> "Updated to ${version(context) ?: "the latest version"}"
                 YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "Already up to date"
@@ -129,20 +130,29 @@ object MediaEngine {
         if (now - state.getLong(LAST_CHECK, 0L) in 0 until DAY_MS) return
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return
-        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-        ) return
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return
+        // On mobile data only when the engine is old enough to fail on YouTube (it is about 3 MB).
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) && !isStale(version(context), now)) return
         val write = engineLock.writeLock()
         if (!write.tryLock()) return
         try {
             ensureReady(context)
-            YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+            val status = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+            if (status == YoutubeDL.UpdateStatus.DONE) { askedVersion = null; clearCache(context) }
             state.edit { putLong(LAST_CHECK, now) }
         } catch (_: Exception) {
             // Offline or GitHub unreachable: keep the current version.
         } finally {
             write.unlock()
         }
+    }
+
+    /** True when yt-dlp [version] (yyyy.mm.dd) is over 10 days old, or unknown. */
+    internal fun isStale(version: String?, now: Long): Boolean {
+        val m = Regex("""^(\d{4})\.(\d{1,2})\.(\d{1,2})""").find(version.orEmpty()) ?: return true
+        val (y, mo, d) = m.destructured
+        val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { clear(); set(y.toInt(), mo.toInt() - 1, d.toInt()) }
+        return now - cal.timeInMillis > 10 * DAY_MS
     }
 
     private fun engineState(context: Context) =
@@ -205,32 +215,63 @@ object MediaEngine {
      * failure, also updates yt-dlp once (at most every 6 hours, any network): sites change and an
      * old engine is the most common cause.
      */
-    fun <T> withRetries(context: Context, block: (attempt: Int) -> T): T {
+    fun <T> withRetries(context: Context, url: String? = null, block: (attempt: Int) -> T): T {
+        val attempts = attemptPlan(url).toMutableList()
         var last: Throwable? = null
-        for (attempt in 0 until ATTEMPTS) {
+        var updated = false
+        var i = 0
+        while (i < attempts.size) {
             try {
-                return block(attempt)
+                return block(attempts[i])
             } catch (t: Throwable) {
                 if (isCanceled(t) || !isRetryable(t)) throw t
                 last = t
-                if (attempt == 0) updateAfterFailure(context)
+                if (!updated) {
+                    updated = true
+                    // A new engine gets its own client choice first, before the fallback clients.
+                    if (updateAfterFailure(context)) attempts.add(i + 1, 0)
+                }
             }
+            i++
         }
         throw last!!
     }
 
-    private fun updateAfterFailure(context: Context) {
+    /** YouTube gets the other-client attempts; other sites only yt-dlp's own way (other clients mean nothing there). */
+    internal fun attemptPlan(url: String?): List<Int> = if (url == null || isYouTube(url)) (0 until ATTEMPTS).toList() else listOf(0)
+
+    fun isYouTube(url: String): Boolean {
+        val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return false
+        return host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" || host == "youtube-nocookie.com"
+    }
+
+    /** Updates yt-dlp after a failure (at most every 6 hours, any network). True when a newer version was installed. */
+    private fun updateAfterFailure(context: Context): Boolean {
         val state = engineState(context)
         val now = System.currentTimeMillis()
-        if (now - state.getLong(LAST_FAIL_UPDATE, 0L) in 0 until 6 * 60 * 60 * 1000L) return
+        if (now - state.getLong(LAST_FAIL_UPDATE, 0L) in 0 until 6 * 60 * 60 * 1000L) return false
         val write = engineLock.writeLock()
-        if (!write.tryLock()) return
+        if (!write.tryLock()) return false
         try {
-            YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
+            val status = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext, YoutubeDL.UpdateChannel.STABLE)
             state.edit { putLong(LAST_FAIL_UPDATE, now); putLong(LAST_CHECK, now) }
+            if (status == YoutubeDL.UpdateStatus.DONE) {
+                askedVersion = null
+                clearCache(context)
+                return true
+            }
         } catch (_: Exception) {
         } finally {
             write.unlock()
+        }
+        return false
+    }
+
+    /** Drops yt-dlp's saved site data (YouTube's player code), which an old engine may have left stale. */
+    private fun clearCache(context: Context) {
+        runCatching {
+            val req = YoutubeDLRequest(emptyList<String>()).apply { addOption("--ignore-config"); addOption("--rm-cache-dir") }
+            YoutubeDL.getInstance().execute(req)
         }
     }
     private const val LAST_FAIL_UPDATE = "lastFailUpdate"
@@ -240,7 +281,7 @@ object MediaEngine {
 
     fun analyze(context: Context, url: String, preferH264: Boolean, poToken: String = ""): MediaInfo {
         ensureReady(context)
-        val info = withRetries(context) { attempt -> usingEngine { YoutubeDL.getInstance().getInfo(base(url, attempt, poToken)) } }
+        val info = withRetries(context, url) { attempt -> usingEngine { YoutubeDL.getInstance().getInfo(base(url, attempt, poToken)) } }
         val duration = info.duration
         val formats = info.formats.orEmpty().map {
             Fmt(
@@ -279,7 +320,7 @@ object MediaEngine {
         val result = File(dir, RESULT)
         result.delete()
         val tracker = Tracker(task.streams.coerceAtLeast(1), task.totalBytes)
-        withRetries(context) { attempt -> runOnce(context, task, prefs, dir, result, tracker, attempt, onProgress) }
+        withRetries(context, task.url) { attempt -> runOnce(context, task, prefs, dir, result, tracker, attempt, onProgress) }
         return finalFile(dir, result)
     }
 
@@ -418,17 +459,20 @@ object MediaEngine {
         return when {
             "unsupported url" in low -> "This site isn't supported."
             "confirm you" in low && "bot" in low -> "The site asked to confirm you're not a bot. Try again later or on another network."
-            "private video" in low || "login" in low || "sign in" in low || "cookies" in low -> "This video needs an account to watch."
+            "private video" in low || "login" in low || "sign in" in low || "cookies" in low -> NEEDS_ACCOUNT
             "http error 404" in low -> "Nothing was found at this link (HTTP 404)."
             "requested format is not available" in low -> "That quality isn't available any more. Analyze the link again."
             "no video formats found" in low -> "No video was found on this page."
             "unable to download" in low && ("errno" in low || "timed out" in low || "resolve" in low || "network" in low) ->
                 "Couldn't reach the site. Check your connection."
-            "http error 403" in low || "unable to extract" in low || "failed to extract" in low ->
-                "The site changed or blocked the request. Update the video engine in Settings and try again."
+            "http error 403" in low || "unable to extract" in low || "failed to extract" in low ||
+                "signature" in low || "nsig" in low || "player response" in low ->
+                "The site changed or blocked the request. Ace already tried a newer video engine and other ways in. Tap Retry in a few minutes, or pick another quality."
             else -> line.replace(Regex("^\\[[^]]+]\\s*[\\w-]+:\\s*"), "").take(200).ifBlank { "Something went wrong." }
         }
     }
+
+    const val NEEDS_ACCOUNT = "This video needs an account to watch."
 
     private const val RESULT = ".prism-result"
     private val FINAL = Regex(""".*\[[^\]]+]\.[A-Za-z0-9]+""")

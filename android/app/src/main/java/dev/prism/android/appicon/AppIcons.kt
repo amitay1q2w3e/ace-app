@@ -23,9 +23,9 @@ enum class AppIcon(val alias: String, val label: String, val res: Int) {
 }
 
 /**
- * Swaps the launcher icon by enabling one alias and disabling the others. A "special" icon can be set
- * for a few days; when its time is up Ace puts the usual one back (on the next app open, and by an
- * alarm if Ace isn't opened). Some launchers take a moment to redraw, or drop a home-screen shortcut.
+ * Swaps the launcher icon by enabling one alias and disabling the others. Every icon is a normal
+ * choice for everyone, kept until the person picks another: nothing changes by time.
+ * Some launchers take a moment to redraw, or drop a home-screen shortcut.
  */
 object AppIcons {
     private const val PREFS = "ace_icon"
@@ -33,14 +33,6 @@ object AppIcons {
     private fun sp(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun chosen(c: Context): AppIcon = AppIcon.of(sp(c).getString("chosen", null)) ?: AppIcon.DEFAULT
-    fun special(c: Context): AppIcon? = AppIcon.of(sp(c).getString("special", null))
-    fun specialUntil(c: Context): Long = sp(c).getLong("until", 0)
-
-    /** The icon that should show now. */
-    fun wanted(c: Context, now: Long = System.currentTimeMillis()): AppIcon {
-        val s = special(c)
-        return if (s != null && now < specialUntil(c)) s else chosen(c)
-    }
 
     fun current(c: Context): AppIcon {
         val pm = c.packageManager
@@ -58,22 +50,25 @@ object AppIcons {
         apply(c)
     }
 
-    /** Shows [icon] for [days] days, then the chosen icon again. */
-    fun startSpecial(c: Context, icon: AppIcon, days: Int) {
-        val until = System.currentTimeMillis() + days.coerceIn(1, 30) * 86_400_000L
-        sp(c).edit().putString("special", icon.name).putLong("until", until).apply()
-        apply(c)
-    }
-
-    fun endSpecial(c: Context) {
-        sp(c).edit().remove("special").remove("until").apply()
-        apply(c)
-    }
-
-    /** Makes the launcher show [wanted]; cheap when nothing changes. Also re-arms the end-of-special alarm. */
+    /**
+     * Makes the launcher show the chosen icon; cheap when nothing changes. Older versions had a
+     * timed icon: its leftover setting and alarm are removed here, and whatever icon shows now is kept.
+     */
     fun apply(c: Context) {
-        val want = wanted(c)
-        if (special(c) != null && System.currentTimeMillis() >= specialUntil(c)) sp(c).edit().remove("special").remove("until").apply()
+        val p = sp(c)
+        if (p.contains("special") || p.contains("until")) {
+            // The timed icon is gone: keep the icon the person sees now as their choice.
+            if (!p.contains("chosen") || p.getString("special", null) != null && System.currentTimeMillis() < p.getLong("until", 0)) {
+                p.edit().putString("chosen", current(c).name).apply()
+            }
+            p.edit().remove("special").remove("until").apply()
+            runCatching {
+                val am = c.getSystemService(AlarmManager::class.java)
+                val pi = PendingIntent.getBroadcast(c, 0, Intent(c, IconReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE)
+                if (pi != null) { am?.cancel(pi); pi.cancel() }
+            }
+        }
+        val want = chosen(c)
         if (current(c) != want) {
             val pm = c.packageManager
             // The new one first, so there is never a moment with no launcher entry.
@@ -82,15 +77,12 @@ object AppIcons {
                 pm.setComponentEnabledSetting(component(c, icon), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
             }
         }
-        val am = c.getSystemService(AlarmManager::class.java) ?: return
-        val pi = PendingIntent.getBroadcast(c, 0, Intent(c, IconReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        if (special(c) != null) am.set(AlarmManager.RTC, specialUntil(c) + 1000, pi) else am.cancel(pi)
     }
 
     private fun component(c: Context, icon: AppIcon) = ComponentName(c.packageName, "dev.prism.android.${icon.alias}")
 }
 
-/** Puts the usual icon back when a special icon's days are over. */
+/** Kept so an alarm set by an older version lands somewhere harmless; it only re-applies the chosen icon. */
 class IconReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         runCatching { AppIcons.apply(context) }
