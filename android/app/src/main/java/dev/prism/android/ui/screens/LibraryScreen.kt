@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -94,6 +95,8 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
     // Select mode: tap cards to pick several, then play, share or delete them together.
     var selecting by rememberSaveable { mutableStateOf(false) }
     var picked by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var sort by rememberSaveable { mutableStateOf(0) }
+    var assistant by remember { mutableStateOf(false) }
     BackHandler(enabled = selecting) { selecting = false; picked = emptyList() }
     val all = tasks.filter { it.status == Status.COMPLETED && it.contentUri != null }.sortedByDescending { it.finishedAt }
     val shown = all.filter {
@@ -104,6 +107,14 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
             else -> true
         }
     }.filter { query.isBlank() || (it.savedName ?: it.title).contains(query.trim(), ignoreCase = true) || (it.site ?: "").contains(query.trim(), ignoreCase = true) }
+        .let { list ->
+            when (sort) {
+                1 -> list.sortedBy { it.finishedAt }
+                2 -> list.sortedByDescending { it.savedSize }
+                3 -> list.sortedBy { (it.savedName ?: it.title).lowercase() }
+                else -> list
+            }
+        }
 
     // Files deleted in another app: shown dimmed, with "Remove from list".
     val context = LocalContext.current
@@ -114,6 +125,16 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     var statuses by rememberSaveable { mutableStateOf(false) }
     if (statuses && prefs.statusSaver) return StatusScreen(vm, bottomPadding, onClose = { statuses = false })
+
+    if (assistant) {
+        StorageAssistant(
+            dev.prism.android.data.StorageCheck.check(tasks, missing, System.currentTimeMillis()),
+            onSelect = { ids -> assistant = false; selecting = true; picked = ids; filter = 0; query = "" },
+            onForgetMissing = { ids -> ids.forEach(vm::remove); assistant = false },
+            onClearIncomplete = { vm.clearUnfinished(); assistant = false },
+            onDismiss = { assistant = false },
+        )
+    }
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(158.dp),
@@ -136,10 +157,28 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                     }
                 }
                 if (all.isNotEmpty()) {
-                    Text(
-                        "${all.size} item${if (all.size == 1) "" else "s"} · ${Format.bytes(total)}",
-                        style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
-                    )
+                    Row(Modifier.padding(start = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${all.size} item${if (all.size == 1) "" else "s"} · ${Format.bytes(total)}",
+                            style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.weight(1f),
+                        )
+                        Box {
+                            var sortMenu by remember { mutableStateOf(false) }
+                            Text(
+                                SORTS[sort], style = PrismType.footnote, color = Prism.colors.accent,
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { sortMenu = true }.padding(6.dp),
+                            )
+                            androidx.compose.material3.DropdownMenu(sortMenu, onDismissRequest = { sortMenu = false }) {
+                                SORTS.forEachIndexed { i, name ->
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text(name) }, onClick = { sortMenu = false; sort = i })
+                                }
+                            }
+                        }
+                        Text(
+                            "Check storage", style = PrismType.footnote, color = Prism.colors.accent,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { assistant = true }.padding(6.dp),
+                        )
+                    }
                 }
             }
         }
@@ -334,4 +373,47 @@ private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActio
             DropdownMenuItem(text = { Text("Remove from list") }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { menu = false; actions.forget(t) })
         }
     }
+}
+
+private val SORTS = listOf("Newest", "Oldest", "Largest", "Name")
+
+/** Points at large, duplicate, missing, unfinished and old downloads. Nothing is deleted from here without the person choosing it. */
+@Composable
+private fun StorageAssistant(
+    r: dev.prism.android.data.StorageCheck.Report,
+    onSelect: (List<String>) -> Unit,
+    onForgetMissing: (List<String>) -> Unit,
+    onClearIncomplete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Storage check") },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                if (r.empty) Text("Nothing to tidy up.", style = PrismType.body, color = Prism.colors.label)
+                @Composable
+                fun line(title: String, detail: String, action: String, onAction: () -> Unit) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
+                            Text(detail, style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                        }
+                        androidx.compose.material3.TextButton(onClick = onAction) { Text(action) }
+                    }
+                }
+                if (r.large.isNotEmpty()) line("${r.large.size} large file${if (r.large.size == 1) "" else "s"}", "200 MB or more · ${Format.bytes(r.large.sumOf { it.savedSize })}", "Select") { onSelect(r.large.map { it.id }) }
+                if (r.duplicates.isNotEmpty()) {
+                    val extra = r.duplicates.flatMap { it.drop(1) }
+                    line("${extra.size} duplicate${if (extra.size == 1) "" else "s"}", "Saved more than once · ${Format.bytes(extra.sumOf { it.savedSize })}. The newest copy is kept out of the selection.", "Select") { onSelect(extra.map { it.id }) }
+                }
+                if (r.old.isNotEmpty()) line("${r.old.size} old download${if (r.old.size == 1) "" else "s"}", "Finished more than 90 days ago · ${Format.bytes(r.old.sumOf { it.savedSize })}", "Select") { onSelect(r.old.map { it.id }) }
+                if (r.missing.isNotEmpty()) line("${r.missing.size} missing file${if (r.missing.size == 1) "" else "s"}", "Deleted in another app; only the list entry is left", "Remove") { onForgetMissing(r.missing.map { it.id }) }
+                if (r.incomplete.isNotEmpty()) line("${r.incomplete.size} unfinished download${if (r.incomplete.size == 1) "" else "s"}", "Failed, canceled or paused (see Downloads)", "Clear") { onClearIncomplete() }
+                Spacer(Modifier.height(8.dp))
+                Text("Select puts the files in a selection so you can look before deleting. Clear removes failed and canceled entries only.", style = PrismType.caption, color = Prism.colors.secondaryLabel)
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Done") } },
+    )
 }

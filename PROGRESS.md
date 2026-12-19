@@ -81,6 +81,13 @@ Tester feedback, built overnight:
 - Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
 - Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
 
+### 2026-12-19: Ace master spec, Phase 7 (media management), not released
+- Already there (audit): video player (full screen, picture-in-picture), Library with thumbnails, filter, search, multi-select, share, delete, missing-file detection, total size.
+- **Sorting:** Newest, Oldest, Largest, Name.
+- **Smart storage assistant:** Library → Check storage lists large files (200 MB+), duplicates (same name and size; the newest copy is left out), downloads older than 90 days, missing files and unfinished downloads. "Select" only puts them in a selection to review; deleting still needs the usual confirmation. Nothing is deleted automatically.
+- **Not done:** private folder with device authentication (needs the biometric library and a separate hidden store; planned), rename and move.
+- **Tests:** 101 pass (1 new `StorageCheckTest`), lint 0 errors.
+
 ### 2026-12-19: Ace master spec, Phase 6 (discovery), not released
 - **Listening statistics:** every song that starts (downloaded or streamed; not videos) is counted per year, per song and per artist, on the phone only (`data/ListeningStats.kt`).
 - **Ace Wrapped:** a card on My Music ("Ace Wrapped 2026 · N plays · most: artist") opens this year's top 5 songs and artists, totals, and Reset.
