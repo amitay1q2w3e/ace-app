@@ -1,16 +1,16 @@
 {
- "version": "2.2.0",
- "notes": "♻️ ACE 2.2.0: YOSEF EDITION 👑\nYou asked, we built it. Overnight. While you slept. 😴\n• Recent searches ⏱️\n• Top 30 results + ♻️ for 30 more\n• Download ALL albums of an artist in one tap 💿\n• Close the mini-player with ✕ (it also hides while you type)\n• Faster loading ⚡\n\nNow press agree 3 times, boss. 😈🎧",
+ "version": "2.3.0",
+ "notes": "🛠️ ACE 2.3.0: THE FIX-IT UPDATE 👑\n• YouTube: smarter engine updates and retries for MP3 and 1080p\n• Instagram: no endless loading. If a post needs a sign-in, Ace says so (and how)\n• Every download is checked: broken or empty files are never marked done\n• Mini-player ✕ only hides it. The music keeps playing 🎧\n• All app icons, any time, no timer\n\nAgree 3 times, legend. 😈",
  "apks": {
   "arm64": {
    "path": "updates/Ace-arm64.apk",
-   "size": 60586047,
-   "sha256": "f5751d2572e1705fadafa45966713c46c0681e6d2d437d3b356b90ea4ba846fb"
+   "size": 60587503,
+   "sha256": "65f68acf5ef700c96dcc0ee37d9f001b9811eda9c815ef13e861ebeb8783adaa"
   },
   "32bit": {
    "path": "updates/Ace-32bit.apk",
-   "size": 53932917,
-   "sha256": "85d8d56c2dca288dfab10165ceca042f63a8c81a891708856e626407381e9fa5"
+   "size": 53934369,
+   "sha256": "68eadd94f81e2414927adc8c0478dbdf1b1a115a5292a1b90eabbda3bdeb4902"
   }
  }
 }

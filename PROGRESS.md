@@ -81,7 +81,7 @@ Tester feedback, built overnight:
 - Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
 - Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
 
-### 2026-12-19: Ace master spec, Phase 0 (audit) and Phase 1 (critical fixes): Ace 2.3.0 (versionCode 12), built, NOT published yet
+### 2026-12-19: Ace master spec, Phase 0 (audit) and Phase 1 (critical fixes): Ace 2.3.0 (versionCode 12), released (required update, owner OK)
 The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPEC.md` (commit dba685f). The audit is in `docs/AUDIT.md`.
 - **BUG 001, Instagram:**
   - The hidden page reader now sees a sign-in wall: a login or challenge address, or a password box with no video. It stops at once with the real reason, without the 25 s wait or the yt-dlp fallback.
@@ -106,6 +106,6 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - **Icons:** no timer. Monkey, Code and Festive are normal choices for everyone. An old timed icon's setting and alarm are cleared, and the icon showing now is kept.
 - **Tests:** 79 unit tests pass (6 new in `Phase1FixesTest`), lint 0 errors. Signed APKs built (arm64 sha256 65f68acf…adaa, 32-bit 68eadd94…4902, same release key).
 - **Not done:**
-  - Not published to `updates/`: waiting for the owner's OK.
+  - Published to `updates/` after the owner OK.
   - Not run on a phone (owner: no emulator).
   - Instagram and YouTube from a phone network are untested here; the cloud machine gets bot checks/429 on YouTube and can't reach Instagram.
