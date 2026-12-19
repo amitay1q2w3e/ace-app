@@ -1,16 +1,16 @@
 {
-  "version": "3.0.1",
-  "notes": "⚡ ACE 3.0.1: FASTER MUSIC\n• Songs start much faster: Ace looks up the top results and the next songs ahead of time\n• Links it already found are reused\n• Playback starts after 1 second of sound\n• Tap a song and the songs after it play on, one after another",
+  "version": "3.0.5",
+  "notes": "Free films online: watch or save thousands of free, legal films from the Internet Archive (Library > Free films online).\nAd and pop-up blocker in Browse, on by default. Allow ads per site from the browser menu; switch it off in Settings.\nEdit your saved sites right under the search bar: add, rename, change the address, move or remove.",
   "apks": {
     "arm64": {
       "path": "updates/Ace-arm64.apk",
-      "size": 60740015,
-      "sha256": "b5bf071a52d24fd2e5bddd4cd9c93e148c6f2bb68d8cac22dcc4588041d1d46b"
+      "size": 60776267,
+      "sha256": "31d2a0d6150271401a087e3260ce2ede4555ac55484dab67afca67bdbb20f5d0"
     },
     "32bit": {
       "path": "updates/Ace-32bit.apk",
-      "size": 54086881,
-      "sha256": "2bace885bf76d9a1738e9d7fc8966b27921971965b39d3a5bf94ae7c5377c636"
+      "size": 54123137,
+      "sha256": "7c5dcdcb6b0698af77dfec0979f70be4bf5bba640dadc99d00ece9f02c38c2c0"
     }
   }
 }

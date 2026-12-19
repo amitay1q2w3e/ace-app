@@ -52,6 +52,35 @@ class Bookmarks(context: Context) {
 
     fun remove(b: Bookmark) = save(_all.value - b)
 
+    /**
+     * Changes a saved site's name and address ([input] may be "site.com"). Returns false, changing
+     * nothing, when the address isn't a web address.
+     */
+    fun update(old: Bookmark, title: String, input: String): Boolean {
+        val url = MediaSniffer.toUrl(input.trim())?.takeIf { MediaSniffer.isHttp(it) && !it.startsWith("https://duckduckgo.com/?q=") } ?: return false
+        val fresh = old.copy(title = title.trim().ifBlank { MediaSniffer.displayHost(url) }.take(if (old.tile) 40 else 120), url = url)
+        save(_all.value.map { if (it == old) fresh else it })
+        return true
+    }
+
+    /** Adds a quick-access site from what the person typed. Returns false when it isn't a web address. */
+    fun addSite(title: String, input: String): Boolean {
+        val url = MediaSniffer.toUrl(input.trim())?.takeIf { MediaSniffer.isHttp(it) && !it.startsWith("https://duckduckgo.com/?q=") } ?: return false
+        if (_all.value.any { it.tile && same(it.url, url) }) return true
+        save(_all.value + Bookmark(title.trim().ifBlank { MediaSniffer.displayHost(url) }.take(40), url, tile = true))
+        return true
+    }
+
+    /** Moves a quick-access site one place earlier ([delta] -1) or later (+1). */
+    fun move(b: Bookmark, delta: Int) {
+        val tiles = _all.value.filter { it.tile }.toMutableList()
+        val i = tiles.indexOf(b)
+        val j = i + delta
+        if (i < 0 || j !in tiles.indices) return
+        tiles[i] = tiles[j].also { tiles[j] = tiles[i] }
+        save(tiles + _all.value.filterNot { it.tile })
+    }
+
     fun restoreDefaults() = save(DEFAULT_TILES + _all.value.filterNot { it.tile })
 
     private fun same(a: String, b: String) = MediaSniffer.pageKey(a).trimEnd('/') == MediaSniffer.pageKey(b).trimEnd('/')

@@ -39,6 +39,8 @@ data class BrowserState(
     val media: List<String> = emptyList(),
     /** Goes up when the WebView is replaced (its page renderer stopped). */
     val generation: Int = 0,
+    /** Ads and pop-ups stopped on this page. */
+    val blocked: Int = 0,
     /** Why the page itself could not load (no connection, unknown address...), or null. */
     val error: String? = null,
 )
@@ -72,6 +74,11 @@ class BrowserController(private val activity: ComponentActivity) {
     private val prefs by lazy { activity.applicationContext.getSharedPreferences("ace_browser", Context.MODE_PRIVATE) }
     /** Saved pages and the start page's tiles. */
     val bookmarks by lazy { Bookmarks(activity.applicationContext) }
+    /** The ad and pop-up blocker; [blockAds] says whether it is on (the Settings switch). */
+    val adBlock by lazy { AdBlock(activity.applicationContext) }
+    @Volatile var blockAds: () -> Boolean = { true }
+    /** The host of the page shown now, read on WebView threads. */
+    @Volatile private var pageHost: String? = null
     private val _state = MutableStateFlow(BrowserState())
     val state: StateFlow<BrowserState> = _state.asStateFlow()
     private val _found = MutableStateFlow<FoundMedia?>(null)
@@ -169,6 +176,20 @@ class BrowserController(private val activity: ComponentActivity) {
         _state.value = _state.value.copy(progress = 5, error = null)
         syncTab()
         webView.loadUrl(url)
+    }
+
+    /** Where a tapped new-window link goes (see onCreateWindow). */
+    private fun openWindow(url: String) {
+        if (!MediaSniffer.isHttp(url)) return
+        val host = Uri.parse(url).host.orEmpty()
+        val blocking = blockAds() && pageHost?.let(adBlock::isAllowed) != true
+        if (blocking && AdBlock.isAdHost(host)) {
+            _state.value = _state.value.copy(blocked = _state.value.blocked + 1)
+            return
+        }
+        val sameSite = pageHost?.let { AdBlock.siteOf(it) == AdBlock.siteOf(host) } == true
+        if (!sameSite) newTab()
+        load(url)
     }
 
     /** Pages visited go to the on-phone history (not error pages). */
@@ -272,7 +293,7 @@ class BrowserController(private val activity: ComponentActivity) {
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false) // links that open a new window open here instead
+            setSupportMultipleWindows(true) // new windows go to onCreateWindow: pop-ups blocked, tapped links opened safely
             setGeolocationEnabled(false)
             builtInZoomControls = true
             displayZoomControls = false
@@ -297,7 +318,8 @@ class BrowserController(private val activity: ComponentActivity) {
     private fun newPage(url: String) {
         val key = MediaSniffer.pageKey(url)
         if (key == MediaSniffer.pageKey(_state.value.url)) return
-        _state.value = _state.value.copy(url = url, media = emptyList())
+        pageHost = Uri.parse(url).host
+        _state.value = _state.value.copy(url = url, media = emptyList(), blocked = 0)
         if (_found.value?.let { MediaSniffer.pageKey(it.pageUrl) } != key) _found.value = null
         if (dismissedPage != key) dismissedPage = null
     }
@@ -354,7 +376,15 @@ class BrowserController(private val activity: ComponentActivity) {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
             when (uri.scheme?.lowercase()) {
-                "http", "https" -> return false
+                "http", "https" -> {
+                    // Pop-ups: a jump to an ad server is stopped; so is one in a frame or without a tap.
+                    if (!blockAds() || pageHost?.let(adBlock::isAllowed) == true) return false
+                    if (AdBlock.isAdHost(uri.host.orEmpty())) {
+                        _state.value = _state.value.copy(blocked = _state.value.blocked + 1)
+                        return true
+                    }
+                    return false
+                }
                 "intent" -> {
                     // Sites link to apps with intent: addresses. Only their web fallback is followed; the intent is never started.
                     val fallback = runCatching { Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url") }.getOrNull()
@@ -399,6 +429,10 @@ class BrowserController(private val activity: ComponentActivity) {
         // Runs on a WebView thread: only look at the address, then hand over to the main thread.
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url.toString()
+            if (!request.isForMainFrame && blockAds() && adBlock.blocks(url, pageHost)) {
+                main.post { _state.value = _state.value.copy(blocked = _state.value.blocked + 1) }
+                return AdBlock.empty()
+            }
             if (MediaSniffer.isMedia(url)) main.post { addMedia(url) }
             return null
         }
@@ -413,6 +447,33 @@ class BrowserController(private val activity: ComponentActivity) {
         override fun onProgressChanged(view: WebView, newProgress: Int) {
             _state.value = _state.value.copy(progress = newProgress)
             if (newProgress == 100) update(view)
+        }
+
+        /**
+         * A page wants a new window. Without a tap it is a pop-up: blocked. With a tap, the address it
+         * wants is read first: an ad server is blocked, the same site opens here, another site opens in
+         * a new tab, so the page you were on stays.
+         */
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
+            val msg = resultMsg ?: return false
+            val blocking = blockAds() && pageHost?.let(adBlock::isAllowed) != true
+            if (!isUserGesture && blocking) {
+                _state.value = _state.value.copy(blocked = _state.value.blocked + 1)
+                return false
+            }
+            val probe = WebView(activity)
+            probe.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                    val target = r.url.toString()
+                    main.post { probe.destroy(); openWindow(target) }
+                    return true
+                }
+            }
+            val transport = msg.obj as? WebView.WebViewTransport ?: return false.also { probe.destroy() }
+            main.postDelayed({ runCatching { probe.destroy() } }, 10_000)
+            transport.webView = probe
+            msg.sendToTarget()
+            return true
         }
 
         override fun onReceivedTitle(view: WebView, title: String?) {

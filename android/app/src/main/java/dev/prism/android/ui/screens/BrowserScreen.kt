@@ -208,6 +208,27 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
                             leadingIcon = { Icon(AceIcons.ArrowBackIosNew, null, Modifier.size(18.dp).rotate(180f)) },
                             onClick = { menu = false; browser.goForward() },
                         )
+                        val prefs by vm.prefs.collectAsStateWithLifecycle()
+                        if (prefs.blockAds) {
+                            val host = android.net.Uri.parse(state.url).host.orEmpty()
+                            var allowed by remember(host) { mutableStateOf(browser.adBlock.isAllowed(host)) }
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(if (allowed) "Block ads on this site" else "Allow ads on this site")
+                                        if (!allowed) Text("${state.blocked} blocked on this page", style = PrismType.caption, color = Prism.colors.secondaryLabel)
+                                    }
+                                },
+                                leadingIcon = { Icon(if (allowed) AceIcons.LockOpen else AceIcons.Lock, null, Modifier.size(18.dp)) },
+                                onClick = {
+                                    menu = false
+                                    browser.adBlock.setAllowed(host, !allowed)
+                                    allowed = !allowed
+                                    vm.show(if (allowed) "Ads allowed on ${AdBlockSite(host)}" else "Ads blocked on ${AdBlockSite(host)}")
+                                    browser.reload()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Share page") },
                             leadingIcon = { Icon(AceIcons.Share, null, Modifier.size(18.dp)) },
@@ -538,7 +559,32 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
     val tiles = all.filter { it.tile }
     val marks = all.filterNot { it.tile }
     var editing by remember { mutableStateOf<Bookmark?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var editMode by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+        SectionHeader("Saved sites") {
+            Text(
+                if (editMode) "Done" else "Edit", style = PrismType.footnote, color = Prism.colors.accent,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { editMode = !editMode }.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+        if (tiles.isEmpty()) {
+            Text(
+                "Restore the usual sites", style = PrismType.subhead, color = Prism.colors.accent,
+                modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp).clickable { bookmarks.restoreDefaults() },
+            )
+        }
+        val cells: List<Bookmark?> = if (editMode) tiles + listOf(null) else tiles
+        cells.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                row.forEach { b ->
+                    if (b == null) AddTile(Modifier.weight(1f)) { adding = true }
+                    else SiteTile(b, Modifier.weight(1f), editMode, onClick = { if (editMode) editing = b else onOpen(b.url) }, onLongClick = { editing = b })
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        SectionFooter(if (editMode) "Tap a site to rename it, change its address, move it or remove it. Tap + to add one." else "Tap Edit to add, rename, move or remove sites. Touch and hold a site to edit it.")
         if (recent.isNotEmpty()) {
             SectionHeader("Recent searches") { ClearLink { RecentSearches.clear(context, RecentSearches.BROWSE) } }
             GroupCard {
@@ -566,20 +612,6 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
                 }
             }
         }
-        SectionHeader("Quick access")
-        if (tiles.isEmpty()) {
-            Text(
-                "Restore the usual sites", style = PrismType.subhead, color = Prism.colors.accent,
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp).clickable { bookmarks.restoreDefaults() },
-            )
-        }
-        tiles.chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                row.forEach { b -> SiteTile(b, Modifier.weight(1f), onClick = { onOpen(b.url) }, onLongClick = { editing = b }) }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-        SectionFooter("Touch and hold a tile to remove it. Add any page from the bookmark button while browsing.")
         if (marks.isNotEmpty()) {
             SectionHeader("Bookmarks")
             GroupCard {
@@ -611,12 +643,19 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
         SectionFooter("Only save what you have the right to. Ace's browser blocks cross-site cookies and opens other apps only when you tap a link.")
     }
     editing?.let { b ->
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text(b.title) },
-            text = { Text(b.url, style = PrismType.footnote) },
-            confirmButton = { TextButton(onClick = { bookmarks.remove(b); editing = null }) { Text("Remove", color = Prism.colors.red) } },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+        SiteEditor(
+            title = if (b.tile) "Edit site" else "Edit bookmark", initialName = b.title, initialUrl = b.url,
+            onSave = { name, url -> bookmarks.update(b, name, url).also { if (it) editing = null } },
+            onDelete = { bookmarks.remove(b); editing = null },
+            onMove = if (b.tile) { d -> bookmarks.move(b, d) } else null,
+            onDismiss = { editing = null },
+        )
+    }
+    if (adding) {
+        SiteEditor(
+            title = "Add site", initialName = "", initialUrl = "",
+            onSave = { name, url -> bookmarks.addSite(name, url).also { if (it) adding = false } },
+            onDelete = null, onMove = null, onDismiss = { adding = false },
         )
     }
 }
@@ -645,11 +684,80 @@ private fun HistoryRow(text: String, icon: androidx.compose.ui.graphics.vector.I
     }
 }
 
+@Composable
+private fun AddTile(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(58.dp).clip(RoundedCornerShape(15.dp)).border(1.5.dp, Prism.colors.separator, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+            Icon(AceIcons.Add, "Add site", tint = Prism.colors.accent, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Add", style = PrismType.caption, color = Prism.colors.label, maxLines = 1)
+    }
+}
+
+/** Name and address of a saved site; Save checks the address. Move and Remove when editing a quick-access site. */
+@Composable
+private fun SiteEditor(
+    title: String,
+    initialName: String,
+    initialUrl: String,
+    onSave: (String, String) -> Boolean,
+    onDelete: (() -> Unit)?,
+    onMove: ((Int) -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var url by remember { mutableStateOf(initialUrl) }
+    var bad by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                EditorField("Name", name, KeyboardType.Text) { name = it }
+                Spacer(Modifier.height(10.dp))
+                EditorField("Address", url, KeyboardType.Uri) { url = it; bad = false }
+                if (bad) Text("That isn't a web address. Try something like example.com", style = PrismType.footnote, color = Prism.colors.red, modifier = Modifier.padding(top = 6.dp))
+                if (onMove != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton("Move left", onClick = { onMove(-1) }, filled = false)
+                        PillButton("Move right", onClick = { onMove(1) }, filled = false)
+                    }
+                }
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete, modifier = Modifier.padding(top = 6.dp)) { Text("Remove", color = Prism.colors.red) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (!onSave(name, url)) bad = true }, enabled = url.isNotBlank()) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun EditorField(label: String, value: String, type: KeyboardType, onChange: (String) -> Unit) {
+    Column {
+        Text(label, style = PrismType.caption, color = Prism.colors.secondaryLabel)
+        BasicTextField(
+            value = value, onValueChange = onChange, singleLine = true,
+            textStyle = PrismType.body.copy(color = Prism.colors.label), cursorBrush = SolidColor(Prism.colors.accent),
+            keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(10.dp),
+        )
+    }
+}
+
+private fun AdBlockSite(host: String) = dev.prism.android.browser.AdBlock.siteOf(host)
+
 private val TILE_COLORS = listOf(Brand.pink, Brand.sky, Brand.violet, Brand.purple, Brand.orange, Brand.deepTeal, Brand.teal, Brand.amber)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SiteTile(site: Bookmark, modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun SiteTile(site: Bookmark, modifier: Modifier = Modifier, editMode: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit) {
     val color = TILE_COLORS[(MediaSniffer.displayHost(site.url).hashCode() and 0x7fffffff) % TILE_COLORS.size]
     Column(
         modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick).padding(vertical = 8.dp),
@@ -657,6 +765,11 @@ private fun SiteTile(site: Bookmark, modifier: Modifier = Modifier, onClick: () 
     ) {
         Box(Modifier.size(58.dp).clip(RoundedCornerShape(15.dp)).background(color), contentAlignment = Alignment.Center) {
             Text(site.title.take(1).uppercase(), style = PrismType.title2, color = Color.White)
+            if (editMode) {
+                Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                    Icon(AceIcons.MoreHoriz, "Edit", tint = Color.White, modifier = Modifier.size(12.dp))
+                }
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(site.title, style = PrismType.caption, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)

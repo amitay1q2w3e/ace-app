@@ -43,6 +43,7 @@ data class Prefs(
     val eqPreset: Int = -1,              // the phone's equalizer preset; -1 = off
     val bassBoost: Int = 0,              // 0 = off .. 1000
     val reduceMotion: Boolean = false,   // no entrance animations
+    val blockAds: Boolean = true,        // the browser's ad and pop-up blocker
 )
 
 class Settings(context: Context) {
@@ -88,6 +89,7 @@ class Settings(context: Context) {
         eqPreset = sp.getInt("eqPreset", -1),
         bassBoost = sp.getInt("bassBoost", 0),
         reduceMotion = sp.getBoolean("reduceMotion", false),
+        blockAds = sp.getBoolean("blockAds", true),
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -130,6 +132,7 @@ class Settings(context: Context) {
             putInt("eqPreset", p.eqPreset.coerceIn(-1, 30))
             putInt("bassBoost", p.bassBoost.coerceIn(0, 1000))
             putBoolean("reduceMotion", p.reduceMotion)
+            putBoolean("blockAds", p.blockAds)
         }
         _prefs.value = read()
     }

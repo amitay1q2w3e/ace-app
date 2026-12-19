@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
         browser = BrowserController(this).apply {
             onDownloadRequest = vm::analyze
             onMessage = vm::show
+            blockAds = { vm.prefs.value.blockAds }
         }
         // Rotation keeps the activity (see the manifest); anything else that rebuilds it reopens the page.
         savedInstanceState?.getString(KEY_BROWSER_URL)?.takeIf(MediaSniffer::isHttp)?.let(browser::load)

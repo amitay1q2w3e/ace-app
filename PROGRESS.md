@@ -178,3 +178,9 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
   - Published to `updates/` after the owner OK.
   - Not run on a phone (owner: no emulator).
   - Instagram and YouTube from a phone network are untested here; the cloud machine gets bot checks/429 on YouTube and can't reach Instagram.
+
+## 3.0.5 (versionCode 15), published
+- Library > Free films online: Internet Archive public-domain/free films (family filter, h.264 copy), play or save.
+- Browse: ad and pop-up blocker (curated host list, gesture-gated pop-ups, per-site allow, blocked count); Settings toggle.
+- Browse start page: saved sites under the address bar, editable (add, rename, address, move, remove).
+- 110 unit tests pass, lint 0 errors.

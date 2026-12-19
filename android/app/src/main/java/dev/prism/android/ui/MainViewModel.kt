@@ -314,6 +314,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }, 0)
     }
 
+    /** Finds the MP4 of a free film; [done] gets null (after a message) when it has none. */
+    fun filmFile(film: dev.prism.android.online.Film, done: (dev.prism.android.online.FilmFile?) -> Unit) {
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) { runCatching { dev.prism.android.online.ArchiveFilms.video(film.id) } }
+            file.onFailure { show("Couldn't reach the Internet Archive. Check your connection.") }
+            file.onSuccess { if (it == null) show("This film has no playable copy. Try another one.") }
+            done(file.getOrNull())
+        }
+    }
+
     /** Looks up stream links for songs the person is likely to tap (top results). */
     fun prefetchStreams(items: List<dev.prism.android.music.MusicItem>) =
         dev.prism.android.playback.StreamLinks.prefetch(getApplication(), items.filter { it.kind == dev.prism.android.music.MusicKind.SONG }.take(3).map { it.url })

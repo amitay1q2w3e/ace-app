@@ -196,6 +196,7 @@ fun PrismRoot(
         playMany = { list -> vm.playMany(list); showPlayer = true },
         enqueue = vm::enqueue,
         playNext = vm::playNext,
+        playOnline = { t -> vm.playback.play(listOf(t)); showPlayer = true },
     )
 
     var lastBanner by remember { mutableStateOf("") }

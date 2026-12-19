@@ -220,10 +220,6 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Reduce motion", icon = AceIcons.Bolt, iconColor = Brand.gray) {
-                PrismSwitch(prefs.reduceMotion) { on -> vm.updatePrefs { it.copy(reduceMotion = on) } }
-            }
-            RowDivider(inset = 59.dp)
             GroupRow("Online suggestions", icon = AceIcons.Search, iconColor = Brand.sky) {
                 PrismSwitch(prefs.onlineSuggestions) { on -> vm.updatePrefs { it.copy(onlineSuggestions = on) } }
             }
@@ -380,6 +376,14 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
         GroupCard {
             GroupRow("Offer copied links", icon = AceIcons.ContentPaste, iconColor = Brand.deepTeal) {
                 PrismSwitch(prefs.clipboardDetect) { on -> vm.updatePrefs { it.copy(clipboardDetect = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Block ads and pop-ups", icon = AceIcons.Lock, iconColor = Brand.deepTeal) {
+                PrismSwitch(prefs.blockAds) { on -> vm.updatePrefs { it.copy(blockAds = on) } }
+            }
+            RowDivider(inset = 59.dp)
+            GroupRow("Reduce motion", icon = AceIcons.Bolt, iconColor = Brand.gray) {
+                PrismSwitch(prefs.reduceMotion) { on -> vm.updatePrefs { it.copy(reduceMotion = on) } }
             }
             RowDivider(inset = 59.dp)
             GroupRow("Clear browsing data", icon = AceIcons.DeleteSweep, iconColor = Brand.pink, onClick = onClearBrowsing)
