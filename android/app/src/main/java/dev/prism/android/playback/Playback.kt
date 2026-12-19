@@ -55,6 +55,9 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
     private val tracks = mutableMapOf<String, Track>()
     private val positions = context.getSharedPreferences("ace_positions", Context.MODE_PRIVATE)
 
+    /** Called with a short reason when something can't be played. */
+    var onError: ((String) -> Unit)? = null
+
     /** Called with a track's id when it starts (for "Recently played"). */
     var onTrackStarted: ((String) -> Unit)? = null
 
@@ -87,12 +90,24 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             mediaItem?.let {
                 restorePosition(it.mediaId); onTrackStarted?.invoke(it.mediaId)
+                prefetchNext()
                 tracks[it.mediaId]?.let { t -> dev.prism.android.data.ListeningStats.record(context, t.title, t.artist, t.isVideo) }
             }
+        }
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            onError?.invoke(error.cause?.message ?: error.message ?: "playback error")
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) savePosition()
         }
+    }
+
+    /** Looks up the stream links of the next two streamed songs, so they start without a wait. */
+    private fun prefetchNext() {
+        val c = controller ?: return
+        val next = (1..2).mapNotNull { k -> (c.currentMediaItemIndex + k).takeIf { it < c.mediaItemCount }?.let { c.getMediaItemAt(it).mediaId } }
+            .mapNotNull { id -> tracks[id]?.uri?.takeIf(StreamLinks::isStream)?.let(StreamLinks::pageOf) }
+        if (next.isNotEmpty()) StreamLinks.prefetch(context, next)
     }
 
     private val _plays = kotlinx.coroutines.flow.MutableStateFlow(0)

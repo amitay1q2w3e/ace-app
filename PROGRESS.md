@@ -81,6 +81,15 @@ Tester feedback, built overnight:
 - Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
 - Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
 
+### 2026-12-19: Ace 3.0.1 (versionCode 14), released (owner asked: faster streaming, publish as 3.0.1)
+- **Streaming starts faster** (`playback/StreamLinks.kt`): queued songs carry an `ace-stream:` address that the player resolves when it opens it (Media3 ResolvingDataSource), so playback starts at once and an expired link is fetched again by itself.
+- Links are cached until 10 min before their `expire` time; the same song is never looked up twice at once.
+- Prefetch: the top 3 song results when a search shows, and the next 2 songs whenever a song starts (2 background threads, low priority).
+- Tapping a song plays it and the rest of that list as a queue (up to 50).
+- Quick start: playback begins after 1 s buffered (was 2.5 s), 2 s after a stall (was 5 s).
+- Lower-quality-first was not added: audio is AAC ~128 kbit/s (small); the wait is the link lookup, which prefetch removes.
+- Tests: 103 pass (2 new in `StreamLinksTest`), lint 0 errors. Not tried on a phone.
+
 ### 2026-12-19: Ace master spec, Phase 9 (final APK): Ace 3.0.0 (versionCode 13), released (owner: publish after all 9 phases; no Telegram)
 - Report: `docs/FINAL_REPORT.md`. 101 tests pass, lint 0 errors, both APKs signed with the release key. arm64 sha256 15d2dc29…ed23, 32-bit 237b75a2…4f1a.
 - Phases 2-8 below were built as 2.4.0 locally and ship together in 3.0.0.

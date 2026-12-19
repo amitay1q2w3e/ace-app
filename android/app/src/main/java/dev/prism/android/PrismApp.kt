@@ -39,6 +39,7 @@ class PrismApp : Application() {
         playback = Playback(this) { settings.prefs.value }
         music = MusicLibrary(this)
         playback.onTrackStarted = music::played
+        dev.prism.android.playback.StreamLinks.init { settings.prefs.value.youtubePoToken }
         // With background play off, leaving Ace pauses whatever plays (the floating video window excepted).
         ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_STOP && !settings.prefs.value.backgroundAudio && !inPictureInPicture) playback.pause()

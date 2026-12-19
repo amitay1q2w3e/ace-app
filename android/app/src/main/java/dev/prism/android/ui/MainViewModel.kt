@@ -104,6 +104,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val whatsNew: StateFlow<Pair<String, String>?> = _whatsNew.asStateFlow()
 
     init {
+        playback.onError = { why -> show("Couldn't play it: ${why.take(100)}") }
         _whatsNew.value = runCatching { Updater.takeWhatsNew(app) }.getOrNull()
     }
 
@@ -295,21 +296,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Plays a song from Get music without saving it: its sound is streamed while online. */
-    fun stream(item: dev.prism.android.music.MusicItem) {
-        show("Opening ${item.title}…")
-        viewModelScope.launch {
-            val p = prefs.value
-            runCatching { withContext(Dispatchers.IO) { dev.prism.android.engine.MediaEngine.streamUrl(getApplication(), item.url, p.youtubePoToken) } }
-                .onSuccess { uri ->
-                    playback.play(listOf(dev.prism.android.playback.Track(
-                        "stream:${item.id}", uri, item.title, item.artist.ifBlank { null }, item.album.ifBlank { null },
-                        item.cover.ifBlank { null }, isVideo = false, durationMs = item.durationSec * 1000L,
-                    )), 0)
-                }
-                .onFailure { show("Couldn't play it: ${it.message?.take(100) ?: "unknown error"}. Download works offline.") }
-        }
+    /**
+     * Plays [item] without saving it, then the songs after it in [list] (streamed while online).
+     * The player starts at once: the link is looked up as it opens (often already prefetched),
+     * and the next songs are looked up ahead of time.
+     */
+    fun stream(item: dev.prism.android.music.MusicItem, list: List<dev.prism.android.music.MusicItem> = listOf(item)) {
+        val songs = list.filter { it.kind == dev.prism.android.music.MusicKind.SONG }.ifEmpty { listOf(item) }
+        val start = songs.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+        val queue = songs.drop(start).take(50)
+        dev.prism.android.playback.StreamLinks.prefetch(getApplication(), queue.take(2).map { it.url })
+        playback.play(queue.map { s ->
+            dev.prism.android.playback.Track(
+                "stream:${s.id}", dev.prism.android.playback.StreamLinks.uriFor(s.url), s.title, s.artist.ifBlank { null }, s.album.ifBlank { null },
+                s.cover.ifBlank { null }, isVideo = false, durationMs = s.durationSec * 1000L,
+            )
+        }, 0)
     }
+
+    /** Looks up stream links for songs the person is likely to tap (top results). */
+    fun prefetchStreams(items: List<dev.prism.android.music.MusicItem>) =
+        dev.prism.android.playback.StreamLinks.prefetch(getApplication(), items.filter { it.kind == dev.prism.android.music.MusicKind.SONG }.take(3).map { it.url })
 
     /** The text in the "Add many links" box while it is open, or null. */
     val batchDraft = MutableStateFlow<String?>(null)

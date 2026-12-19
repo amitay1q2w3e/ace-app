@@ -92,7 +92,7 @@ private data class Opened(val kind: MusicKind, val id: String, val title: String
  */
 @Composable
 fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () -> Unit) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalStream provides vm::stream) { GetMusicContent(vm, bottomPadding, header) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalStream provides { m: MusicItem, list: List<MusicItem> -> vm.stream(m, list) }) { GetMusicContent(vm, bottomPadding, header) }
 }
 
 @Composable
@@ -261,12 +261,13 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
                     )
                 }
                 if (kind == MusicKind.SONG) {
+                    item(key = "prefetch") { androidx.compose.runtime.LaunchedEffect(list) { vm.prefetchStreams(list) } }
                     item(key = "all") {
                         DownloadAll(list.size) { download(list) }
                     }
                 }
                 items(list, key = { it.kind.name + it.id }) { m ->
-                    if (m.kind == MusicKind.SONG) SongRow(m, byUrl[m.url], onDownload = { download(listOf(m)) })
+                    if (m.kind == MusicKind.SONG) SongRow(m, byUrl[m.url], queue = list, onDownload = { download(listOf(m)) })
                     else CollectionRow(m) { stack = stack + Opened(m.kind, m.id, m.title) }
                 }
                 if (more) item(key = "more") { MoreButton { batch++ } }
@@ -361,7 +362,7 @@ private fun PageView(
                         Section(if (songBatch == 0) "Top songs" else "Songs $from–${from + shown.size - 1}")
                     }
                     items(shown, key = { "t" + it.id }) { m ->
-                        SongRow(m, byUrl[m.url], number = m.trackNo.takeIf { p.kind == MusicKind.ALBUM }, onDownload = { onDownload(listOf(m), p.title.takeIf { p.kind != MusicKind.ARTIST }) })
+                        SongRow(m, byUrl[m.url], number = m.trackNo.takeIf { p.kind == MusicKind.ALBUM }, queue = shown, onDownload = { onDownload(listOf(m), p.title.takeIf { p.kind != MusicKind.ARTIST }) })
                     }
                     if (p.kind == MusicKind.ARTIST && songs.size > (songBatch + 1) * MusicSearch.BATCH) {
                         item(key = "more") { MoreButton { songBatch++ } }
@@ -390,12 +391,12 @@ private fun PageView(
 }
 
 @Composable
-private fun SongRow(m: MusicItem, task: DownloadTask?, number: Int? = null, onDownload: () -> Unit) {
+private fun SongRow(m: MusicItem, task: DownloadTask?, number: Int? = null, queue: List<MusicItem> = listOf(m), onDownload: () -> Unit) {
     val play = LocalStream.current
     val canDownload = task == null || task.status == Status.FAILED || task.status == Status.CANCELED
     Row(
         // Tap a song to listen now (streamed); the arrow saves it.
-        Modifier.fillMaxWidth().clickable { if (play != null) play(m) else if (canDownload) onDownload() }
+        Modifier.fillMaxWidth().clickable { if (play != null) play(m, queue) else if (canDownload) onDownload() }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -418,7 +419,7 @@ private fun SongRow(m: MusicItem, task: DownloadTask?, number: Int? = null, onDo
 }
 
 /** Plays a song now, streamed; provided by the Get music screen. */
-private val LocalStream = androidx.compose.runtime.staticCompositionLocalOf<((MusicItem) -> Unit)?> { null }
+private val LocalStream = androidx.compose.runtime.staticCompositionLocalOf<((MusicItem, List<MusicItem>) -> Unit)?> { null }
 
 /** A download arrow, a progress ring while it downloads, or a tick once it is saved. */
 @Composable

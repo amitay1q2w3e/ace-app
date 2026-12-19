@@ -1,16 +1,16 @@
 {
-  "version": "3.0.0",
-  "notes": "🚀 ACE 3.0.0: THE BIG ONE 👑\n• Smart search everywhere: suggestions while you type, your recent searches, recently visited pages\n• Browser: Forward, Share page, clear \"can't open\" message\n• Download presets (Music, Video, Low data, Original) + add many links at once\n• Music home: today's hits, new releases, \"Because you listen to…\"\n• Tap a song to play it right away, arrow to save it\n• Lyrics that follow the song 🎤\n• Equalizer and bass boost\n• Ace Wrapped: your year in music\n• Library: sort + storage check\n• New Music entrance animation (turn off with Reduce motion)",
+  "version": "3.0.1",
+  "notes": "⚡ ACE 3.0.1: FASTER MUSIC\n• Songs start much faster: Ace looks up the top results and the next songs ahead of time\n• Links it already found are reused\n• Playback starts after 1 second of sound\n• Tap a song and the songs after it play on, one after another",
   "apks": {
     "arm64": {
       "path": "updates/Ace-arm64.apk",
-      "size": 60735395,
-      "sha256": "15d2dc29fe8ae5db6c920f71eb343312eab8569e9256423f21abb857183fed23"
+      "size": 60740015,
+      "sha256": "b5bf071a52d24fd2e5bddd4cd9c93e148c6f2bb68d8cac22dcc4588041d1d46b"
     },
     "32bit": {
       "path": "updates/Ace-32bit.apk",
-      "size": 54082265,
-      "sha256": "237b75a205cc1bd333c8f79b3380730bbf56e9841082c9c2c6f2e90f86bc4f1a"
+      "size": 54086881,
+      "sha256": "2bace885bf76d9a1738e9d7fc8966b27921971965b39d3a5bf94ae7c5377c636"
     }
   }
 }

@@ -27,7 +27,22 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val prefs = prism.settings.prefs.value
+        // Streamed songs: their ace-stream: address becomes the real link only when the player opens it.
+        val app = applicationContext
+        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setUserAgent(dev.prism.android.engine.PageExtractor.DESKTOP_UA)
+            .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000).setAllowCrossProtocolRedirects(true)
+        val resolving = androidx.media3.datasource.ResolvingDataSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(this, http)) { spec ->
+            val uri = spec.uri.toString()
+            if (StreamLinks.isStream(uri)) spec.withUri(android.net.Uri.parse(StreamLinks.get(app, StreamLinks.pageOf(uri)))) else spec
+        }
+        // Start after 1 s of sound instead of 2.5 s (after a stall: 2 s instead of 5 s).
+        val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 50_000, 1_000, 2_000)
+            .build()
         val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(resolving))
+            .setLoadControl(load)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true) // headphones out: pause
             .setWakeMode(C.WAKE_MODE_LOCAL)
