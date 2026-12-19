@@ -1,16 +1,16 @@
 {
- "version": "2.3.0",
- "notes": "🛠️ ACE 2.3.0: THE FIX-IT UPDATE 👑\n• YouTube: smarter engine updates and retries for MP3 and 1080p\n• Instagram: no endless loading. If a post needs a sign-in, Ace says so (and how)\n• Every download is checked: broken or empty files are never marked done\n• Mini-player ✕ only hides it. The music keeps playing 🎧\n• All app icons, any time, no timer\n\nAgree 3 times, legend. 😈",
- "apks": {
-  "arm64": {
-   "path": "updates/Ace-arm64.apk",
-   "size": 60587503,
-   "sha256": "65f68acf5ef700c96dcc0ee37d9f001b9811eda9c815ef13e861ebeb8783adaa"
-  },
-  "32bit": {
-   "path": "updates/Ace-32bit.apk",
-   "size": 53934369,
-   "sha256": "68eadd94f81e2414927adc8c0478dbdf1b1a115a5292a1b90eabbda3bdeb4902"
+  "version": "3.0.0",
+  "notes": "🚀 ACE 3.0.0: THE BIG ONE 👑\n• Smart search everywhere: suggestions while you type, your recent searches, recently visited pages\n• Browser: Forward, Share page, clear \"can't open\" message\n• Download presets (Music, Video, Low data, Original) + add many links at once\n• Music home: today's hits, new releases, \"Because you listen to…\"\n• Tap a song to play it right away, arrow to save it\n• Lyrics that follow the song 🎤\n• Equalizer and bass boost\n• Ace Wrapped: your year in music\n• Library: sort + storage check\n• New Music entrance animation (turn off with Reduce motion)",
+  "apks": {
+    "arm64": {
+      "path": "updates/Ace-arm64.apk",
+      "size": 60735395,
+      "sha256": "15d2dc29fe8ae5db6c920f71eb343312eab8569e9256423f21abb857183fed23"
+    },
+    "32bit": {
+      "path": "updates/Ace-32bit.apk",
+      "size": 54082265,
+      "sha256": "237b75a205cc1bd333c8f79b3380730bbf56e9841082c9c2c6f2e90f86bc4f1a"
+    }
   }
- }
 }

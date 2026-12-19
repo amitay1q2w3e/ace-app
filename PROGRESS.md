@@ -81,6 +81,10 @@ Tester feedback, built overnight:
 - Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
 - Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
 
+### 2026-12-19: Ace master spec, Phase 9 (final APK): Ace 3.0.0 (versionCode 13), released (owner: publish after all 9 phases; no Telegram)
+- Report: `docs/FINAL_REPORT.md`. 101 tests pass, lint 0 errors, both APKs signed with the release key. arm64 sha256 15d2dc29…ed23, 32-bit 237b75a2…4f1a.
+- Phases 2-8 below were built as 2.4.0 locally and ship together in 3.0.0.
+
 ### 2026-12-19: Ace master spec, Phase 8 (design polish), not released
 - **Music entrance animation** (`ui/components/MusicIntro.kt`): dark purple wash, a pink-to-violet sound wave, the cover of what is playing (or the Ace picture) scaling in, then the Music screen rises in. About 0.9 s; touches and playback are never blocked; the mini-player is untouched. Plays once per app start, not on every return.
 - **Reduce motion:** new switch in Settings; the phone's "remove animations" setting is respected too. With either, Music simply appears.
