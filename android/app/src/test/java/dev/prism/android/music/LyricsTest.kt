@@ -60,3 +60,19 @@ class MusicHomeTest {
         assertTrue(first.cover.startsWith("https://"))
     }
 }
+
+class ListeningStatsTest {
+    @Test fun countsSongsAndArtistsPerYear() {
+        var s = emptyMap<String, dev.prism.android.data.YearStats>()
+        s = dev.prism.android.data.ListeningStats.add(s, "2026", "One", "Band - Topic")
+        s = dev.prism.android.data.ListeningStats.add(s, "2026", "One", "Band")
+        s = dev.prism.android.data.ListeningStats.add(s, "2026", "Two", "Other")
+        s = dev.prism.android.data.ListeningStats.add(s, "2026", "Three", "<unknown>")
+        s = dev.prism.android.data.ListeningStats.add(s, "2025", "Old", "Band")
+        val y = s.getValue("2026")
+        assertEquals(4, y.plays)
+        assertEquals("One" to "Band", y.topSongs().first())
+        assertEquals(listOf("Band", "Other"), y.topArtists())
+        assertEquals(1, s.getValue("2025").plays)
+    }
+}

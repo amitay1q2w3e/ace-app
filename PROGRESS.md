@@ -81,6 +81,13 @@ Tester feedback, built overnight:
 - Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
 - Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
 
+### 2026-12-19: Ace master spec, Phase 6 (discovery), not released
+- **Listening statistics:** every song that starts (downloaded or streamed; not videos) is counted per year, per song and per artist, on the phone only (`data/ListeningStats.kt`).
+- **Ace Wrapped:** a card on My Music ("Ace Wrapped 2026 · N plays · most: artist") opens this year's top 5 songs and artists, totals, and Reset.
+- **Recommendations:** the music home starts with "Because you listen to <artist>" rows (albums by the two artists played most this year).
+- **Not done, needs credentials or a service:** music recognition (needs an ACRCloud or AudD API key); AI DJ (needs an AI API key with spoken voice); artist radio and mood playlists (not built yet; YouTube Music's own mood rows show on the home when it sends them).
+- **Tests:** 100 pass (1 new `ListeningStatsTest`), lint 0 errors.
+
 ### 2026-12-19: Ace master spec, Phase 5 (online music, one provider: YouTube Music), not released
 - **Music home:** Get music opens with rows from YouTube Music (e.g. "Today's biggest hits", seasonal rows) and "New releases" (this week's albums). Tap a card to open the album, playlist or artist. Loading and error states; search still works when the home fails.
 - **Streaming:** tap a song to listen now (streamed through the same video engine, YouTube client retries included); the arrow on the right still downloads it. Clear message when it can't play.

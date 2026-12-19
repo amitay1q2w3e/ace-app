@@ -174,6 +174,7 @@ private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Un
             }
         }
         if (open == null) {
+            item(key = "wrapped") { WrappedCard() }
             item(key = "search") {
                 MusicSearch(
                     query, onChange = { query = it }, songs = songs,
@@ -376,5 +377,53 @@ private fun MusicSearch(query: String, onChange: (String) -> Unit, songs: List<S
                 onClearHistory = { dev.prism.android.data.RecentSearches.clear(context, key) },
             )
         }
+    }
+}
+
+/** "Ace Wrapped": this year's listening, counted on the phone only. */
+@Composable
+private fun WrappedCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val all by remember { dev.prism.android.data.ListeningStats.flow(context) }.collectAsStateWithLifecycle()
+    val year = dev.prism.android.data.ListeningStats.year()
+    val y = all[year] ?: return
+    if (y.plays == 0) return
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(dev.prism.android.ui.theme.Brand.purple, dev.prism.android.ui.theme.Brand.pink)))
+            .clickable { open = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Ace Wrapped $year", style = PrismType.headline, color = androidx.compose.ui.graphics.Color.White)
+            Text("${y.plays} plays" + (y.topArtists(1).firstOrNull()?.let { " · most: $it" } ?: ""), style = PrismType.footnote, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f), maxLines = 1)
+        }
+        Icon(AceIcons.KeyboardArrowRight, null, tint = androidx.compose.ui.graphics.Color.White)
+    }
+    if (open) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("Your $year in music") },
+            text = {
+                Column {
+                    Text("${y.plays} plays · ${y.songs.size} songs · ${y.artists.size} artists", style = PrismType.subhead, color = Prism.colors.secondaryLabel)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Top songs", style = PrismType.headline, color = Prism.colors.label)
+                    y.topSongs().forEachIndexed { i, (t, a) ->
+                        Text("${i + 1}. $t" + if (a.isNotBlank()) " · $a" else "", style = PrismType.body, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (y.artists.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("Top artists", style = PrismType.headline, color = Prism.colors.label)
+                        y.topArtists().forEachIndexed { i, a -> Text("${i + 1}. $a  ·  ${y.artists[a]} plays", style = PrismType.body, color = Prism.colors.label, maxLines = 1) }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Counted on this phone only.", style = PrismType.caption, color = Prism.colors.secondaryLabel)
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { open = false }) { Text("Done") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { dev.prism.android.data.ListeningStats.clear(context); open = false }) { Text("Reset", color = Prism.colors.red) } },
+        )
     }
 }

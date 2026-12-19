@@ -85,7 +85,10 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish()
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            mediaItem?.let { restorePosition(it.mediaId); onTrackStarted?.invoke(it.mediaId) }
+            mediaItem?.let {
+                restorePosition(it.mediaId); onTrackStarted?.invoke(it.mediaId)
+                tracks[it.mediaId]?.let { t -> dev.prism.android.data.ListeningStats.record(context, t.title, t.artist, t.isVideo) }
+            }
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) savePosition()

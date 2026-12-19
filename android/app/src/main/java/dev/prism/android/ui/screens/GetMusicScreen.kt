@@ -168,8 +168,17 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val mine by vm.music.songs.collectAsStateWithLifecycle()
     // The music home, read once per visit: YouTube Music's rows and the new albums.
+    // "Because you listen to": albums by the two artists played most this year, first.
     val home by produceState<Result<List<YtMusic.Shelf>>?>(null) {
-        value = withContext(Dispatchers.IO) { runCatching { YtMusic.home() } }
+        val top = dev.prism.android.data.ListeningStats.flow(context).value[dev.prism.android.data.ListeningStats.year()]?.topArtists(2).orEmpty()
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val mine = top.mapNotNull { a ->
+                    runCatching { YtMusic.search(a, MusicKind.ALBUM).take(12) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { YtMusic.Shelf("Because you listen to $a", it) }
+                }
+                mine + YtMusic.home()
+            }
+        }
     }
     var queryFocused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
