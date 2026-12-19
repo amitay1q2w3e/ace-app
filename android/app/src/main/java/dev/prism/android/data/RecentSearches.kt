@@ -6,10 +6,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 
-/** The last words searched, newest first, kept on the phone only. One list per place: the link bar and Get music. */
+/**
+ * The last words searched, newest first, kept on the phone only. One list per place: the link
+ * bar, Get music, the browser (words and addresses typed), My Music and the Library.
+ */
 object RecentSearches {
     const val LINK = "link"
     const val MUSIC = "music"
+    const val BROWSE = "browse"
+    const val MY_MUSIC = "my_music"
+    const val LIBRARY = "library"
     private const val MAX = 12
     private const val FILE = "ace_recent"
     private val lists = HashMap<String, MutableStateFlow<List<String>>>()
@@ -26,6 +32,11 @@ object RecentSearches {
     fun remove(context: Context, key: String, query: String) {
         val s = state(context, key)
         save(context, key, s, s.value - query)
+    }
+
+    /** Forgets one place's list. */
+    fun clear(context: Context, key: String) {
+        save(context, key, state(context, key), emptyList())
     }
 
     fun clear(context: Context) {

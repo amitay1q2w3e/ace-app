@@ -193,13 +193,22 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 }
             }
             RowDivider(inset = 59.dp)
+            GroupRow("Online suggestions", icon = AceIcons.Search, iconColor = Brand.sky) {
+                PrismSwitch(prefs.onlineSuggestions) { on -> vm.updatePrefs { it.copy(onlineSuggestions = on) } }
+            }
+            RowDivider(inset = 59.dp)
             val ctx = androidx.compose.ui.platform.LocalContext.current
-            GroupRow("Clear recent searches", icon = AceIcons.History, iconColor = Brand.gray, onClick = {
+            GroupRow("Clear search history", icon = AceIcons.History, iconColor = Brand.gray, onClick = {
                 dev.prism.android.data.RecentSearches.clear(ctx)
-                vm.show("Recent searches cleared")
+                vm.show("Search history cleared")
+            })
+            RowDivider(inset = 59.dp)
+            GroupRow("Clear pages visited", icon = AceIcons.History, iconColor = Brand.gray, onClick = {
+                dev.prism.android.data.VisitedPages.clear(ctx)
+                vm.show("Pages visited cleared")
             })
         }
-        SectionFooter("Type words instead of a link to find videos or songs. Tap a result to pick its quality.")
+        SectionFooter("Type words instead of a link to find videos or songs. Tap a result to pick its quality. Search history and pages visited stay on this phone. With online suggestions on, the letters you type go to the search service (DuckDuckGo in Browse, YouTube in the link bar, YouTube Music in Get music); Library and My Music suggestions never leave the phone.")
 
         SectionHeader("WhatsApp Status")
         GroupCard {

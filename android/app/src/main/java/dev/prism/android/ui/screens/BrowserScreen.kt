@@ -1,6 +1,17 @@
 package dev.prism.android.ui.screens
 
 import dev.prism.android.ui.icons.AceIcons
+import android.content.Intent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
+import dev.prism.android.data.RecentSearches
+import dev.prism.android.data.VisitedPages
+import dev.prism.android.search.SearchContext
+import dev.prism.android.search.Suggestion
+import dev.prism.android.search.SuggestionKind
+import dev.prism.android.search.Suggestions
+import dev.prism.android.ui.components.SuggestionList
+import dev.prism.android.ui.components.rememberSuggestions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -125,14 +136,54 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
     val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val bottom = if (ime > bottomPadding) ime else bottomPadding
 
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var field by remember { mutableStateOf(TextFieldValue("")) }
+    fun startEditing() {
+        field = TextFieldValue(state.url, TextRange(0, state.url.length))
+        editing = true
+    }
+    fun stopEditing() {
+        editing = false
+        focusManager.clearFocus()
+    }
+    // Words or an address typed by the person: remembered as a recent search, then opened.
+    fun submit(text: String) {
+        stopEditing()
+        if (text.isBlank()) return
+        RecentSearches.add(context, RecentSearches.BROWSE, text)
+        browser.load(text)
+    }
+    val suggestions: @Composable (Modifier) -> Unit = { mod ->
+        BrowseSuggestions(
+            query = if (field.text == state.url) "" else field.text, browser = browser, vm = vm,
+            onSubmit = ::submit,
+            onOpen = { url -> stopEditing(); browser.load(url) },
+            onFill = { text -> field = TextFieldValue(text, TextRange(text.length)) },
+            modifier = mod,
+        )
+    }
+    val bar: @Composable (Modifier, Boolean) -> Unit = { mod, loading ->
+        AddressBar(
+            state.url, loading = loading, editing = editing, field = field,
+            onStartEditing = ::startEditing, onStopEditing = { editing = false },
+            onField = { field = it }, onSubmit = { submit(field.text) },
+            onReload = browser::reload, onStop = browser::stop, modifier = mod,
+        )
+    }
+
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(bottom = bottom)) {
         if (onStart) {
             LargeTitleHeader("Browse")
             Row(Modifier.padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                AddressBar(state.url, loading = false, onSubmit = browser::load, onReload = {}, onStop = {}, modifier = Modifier.weight(1f))
+                bar(Modifier.weight(1f), false)
                 TabsButton(browser, vm)
             }
-            StartPage(browser.bookmarks, onOpen = browser::load, modifier = Modifier.weight(1f))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                StartPage(browser.bookmarks, onOpen = browser::load, onSearch = ::submit, modifier = Modifier.fillMaxSize())
+                if (editing) suggestions(Modifier.fillMaxSize())
+            }
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleIconButton(
@@ -140,26 +191,41 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
                     onClick = { if (state.canGoBack) browser.goBack() else browser.home() },
                     background = Color.Transparent, size = 40.dp,
                 )
-                AddressBar(
-                    state.url, loading = state.progress < 100,
-                    onSubmit = browser::load, onReload = browser::reload, onStop = browser::stop,
-                    modifier = Modifier.weight(1f),
-                )
+                bar(Modifier.weight(1f), state.progress < 100)
                 Box {
                     var menu by remember { mutableStateOf(false) }
                     val saved by browser.bookmarks.all.collectAsStateWithLifecycle()
                     val marked = saved.any { !it.tile && MediaSniffer.pageKey(it.url).trimEnd('/') == MediaSniffer.pageKey(state.url).trimEnd('/') }
                     CircleIconButton(
-                        if (marked) AceIcons.Bookmark else AceIcons.BookmarkAdd, if (marked) "Bookmarked" else "Bookmark",
+                        AceIcons.MoreHoriz, "More",
                         onClick = { menu = true }, background = Color.Transparent, size = 40.dp,
                         tint = if (marked) Prism.colors.accent else Prism.colors.label,
                     )
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
+                            text = { Text("Forward") },
+                            enabled = state.canGoForward,
+                            leadingIcon = { Icon(AceIcons.ArrowBackIosNew, null, Modifier.size(18.dp).rotate(180f)) },
+                            onClick = { menu = false; browser.goForward() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share page") },
+                            leadingIcon = { Icon(AceIcons.Share, null, Modifier.size(18.dp)) },
+                            onClick = {
+                                menu = false
+                                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                                    .putExtra(Intent.EXTRA_TEXT, state.url)
+                                    .putExtra(Intent.EXTRA_SUBJECT, state.title)
+                                runCatching { context.startActivity(Intent.createChooser(send, "Share page")) }
+                            },
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(if (marked) AceIcons.Bookmark else AceIcons.BookmarkAdd, null, Modifier.size(18.dp)) },
                             text = { Text(if (marked) "Remove bookmark" else "Bookmark this page") },
                             onClick = { menu = false; vm.show(if (browser.bookmarks.toggle(state.title, state.url)) "Bookmarked" else "Bookmark removed") },
                         )
                         DropdownMenuItem(
+                            leadingIcon = { Icon(AceIcons.Star, null, Modifier.size(18.dp)) },
                             text = { Text("Add to start page") },
                             onClick = { menu = false; browser.bookmarks.addTile(state.title, state.url); vm.show("Added to the start page") },
                         )
@@ -190,6 +256,10 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
                     onDismiss = browser::dismissFound,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
+                state.error?.let { message ->
+                    LoadErrorCard(message, state.url, onRetry = browser::reload, onHome = browser::home, modifier = Modifier.fillMaxSize())
+                }
+                if (editing) suggestions(Modifier.fillMaxSize())
             }
         }
     }
@@ -251,11 +321,22 @@ private fun TabsButton(browser: BrowserController, vm: MainViewModel) {
 }
 
 @Composable
-private fun AddressBar(url: String, loading: Boolean, onSubmit: (String) -> Unit, onReload: () -> Unit, onStop: () -> Unit, modifier: Modifier = Modifier) {
-    var editing by rememberSaveable { mutableStateOf(false) }
+private fun AddressBar(
+    url: String,
+    loading: Boolean,
+    editing: Boolean,
+    field: TextFieldValue,
+    onStartEditing: () -> Unit,
+    onStopEditing: () -> Unit,
+    onField: (TextFieldValue) -> Unit,
+    onSubmit: () -> Unit,
+    onReload: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val focusManager = LocalFocusManager.current
     BackHandler(enabled = editing) {
-        editing = false
+        onStopEditing()
         focusManager.clearFocus()
     }
     Row(
@@ -265,24 +346,19 @@ private fun AddressBar(url: String, loading: Boolean, onSubmit: (String) -> Unit
         if (editing) {
             // A fresh field with the whole address selected, focused from code, so typing replaces it.
             val requester = remember { FocusRequester() }
-            var field by remember { mutableStateOf(TextFieldValue(url, TextRange(0, url.length))) }
             var hadFocus by remember { mutableStateOf(false) }
             Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             BasicTextField(
                 value = field,
-                onValueChange = { field = it },
+                onValueChange = onField,
                 singleLine = true,
                 textStyle = PrismType.body.copy(color = Prism.colors.label),
                 cursorBrush = SolidColor(Prism.colors.accent),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-                keyboardActions = KeyboardActions(onGo = {
-                    editing = false
-                    focusManager.clearFocus()
-                    if (field.text.isNotBlank()) onSubmit(field.text)
-                }),
+                keyboardActions = KeyboardActions(onGo = { onSubmit() }),
                 modifier = Modifier.weight(1f).focusRequester(requester).onFocusChanged {
-                    if (it.isFocused) hadFocus = true else if (hadFocus) editing = false
+                    if (it.isFocused) hadFocus = true else if (hadFocus) onStopEditing()
                 },
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
@@ -292,12 +368,12 @@ private fun AddressBar(url: String, loading: Boolean, onSubmit: (String) -> Unit
                 },
             )
             if (field.text.isNotEmpty()) {
-                CircleIconButton(AceIcons.Cancel, "Clear", onClick = { field = TextFieldValue("") }, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 32.dp)
+                CircleIconButton(AceIcons.Cancel, "Clear", onClick = { onField(TextFieldValue("")) }, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 32.dp)
             }
             LaunchedEffect(Unit) { requester.requestFocus() }
         } else {
             Row(
-                Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = "Edit address") { editing = true },
+                Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = "Edit address") { onStartEditing() },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (url.isEmpty()) {
@@ -318,6 +394,80 @@ private fun AddressBar(url: String, loading: Boolean, onSubmit: (String) -> Unit
                     onClick = if (loading) onStop else onReload, tint = Prism.colors.label, background = Color.Transparent, size = 34.dp,
                 )
             }
+        }
+    }
+}
+
+/** While the address bar is being edited: recent searches, then suggestions as the person types. */
+@Composable
+private fun BrowseSuggestions(
+    query: String,
+    browser: BrowserController,
+    vm: MainViewModel,
+    onSubmit: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onFill: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val recent by remember { RecentSearches.flow(context, RecentSearches.BROWSE) }.collectAsStateWithLifecycle()
+    val visited by remember { VisitedPages.flow(context) }.collectAsStateWithLifecycle()
+    val marks by browser.bookmarks.all.collectAsStateWithLifecycle()
+    val state by rememberSuggestions(
+        query, SearchContext.BROWSE, recent,
+        online = if (prefs.onlineSuggestions) Suggestions::duckDuckGo else null,
+        local = {
+            marks.map { Suggestion(it.title, SuggestionKind.BOOKMARK, it.url) } +
+                visited.map { Suggestion(it.title.ifBlank { MediaSniffer.displayHost(it.url) }, SuggestionKind.VISITED, it.url) }
+        },
+    )
+    Column(modifier.background(Prism.colors.background).verticalScroll(rememberScrollState())) {
+        SuggestionList(
+            state, SearchContext.BROWSE, query,
+            onPick = { s ->
+                when (s.kind) {
+                    SuggestionKind.VISITED, SuggestionKind.BOOKMARK -> onOpen(s.value)
+                    else -> onSubmit(s.value)
+                }
+            },
+            onFill = { s -> onFill(if (Suggestions.looksLikeUrl(s.value)) s.value else s.value + " ") },
+            onRemove = { s ->
+                if (s.kind == SuggestionKind.VISITED) VisitedPages.remove(context, s.value)
+                else RecentSearches.remove(context, RecentSearches.BROWSE, s.text)
+            },
+            onClearHistory = { RecentSearches.clear(context, RecentSearches.BROWSE) },
+        )
+        if (state.items.isEmpty() && !state.loading) {
+            Text(
+                if (query.isBlank()) "Your searches will show here." else "Press Go to search for \"${query.trim()}\".",
+                style = PrismType.footnote, color = Prism.colors.secondaryLabel,
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 14.dp),
+            )
+        }
+    }
+}
+
+/** Shown over the page when the page itself could not load. */
+@Composable
+private fun LoadErrorCard(message: String, url: String, onRetry: () -> Unit, onHome: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.background(Prism.colors.background).padding(horizontal = 28.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(AceIcons.WifiOff, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(44.dp))
+        Spacer(Modifier.height(14.dp))
+        Text("Can't open this page", style = PrismType.title3, color = Prism.colors.label)
+        Spacer(Modifier.height(6.dp))
+        Text(message, style = PrismType.subhead, color = Prism.colors.secondaryLabel)
+        if (url.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(MediaSniffer.displayHost(url), style = PrismType.footnote, color = Prism.colors.tertiaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PillButton("Try again", onClick = onRetry, icon = AceIcons.Refresh)
+            PillButton("Start page", onClick = onHome, filled = false)
         }
     }
 }
@@ -380,12 +530,42 @@ private fun FoundCard(found: FoundMedia, fallbackTitle: String, onDownload: () -
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: (String) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     val all by bookmarks.all.collectAsStateWithLifecycle()
+    val recent by remember { RecentSearches.flow(context, RecentSearches.BROWSE) }.collectAsStateWithLifecycle()
+    val visited by remember { VisitedPages.flow(context) }.collectAsStateWithLifecycle()
     val tiles = all.filter { it.tile }
     val marks = all.filterNot { it.tile }
     var editing by remember { mutableStateOf<Bookmark?>(null) }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+        if (recent.isNotEmpty()) {
+            SectionHeader("Recent searches") { ClearLink { RecentSearches.clear(context, RecentSearches.BROWSE) } }
+            GroupCard {
+                val five = recent.take(5)
+                five.forEachIndexed { i, q ->
+                    val isUrl = Suggestions.looksLikeUrl(q)
+                    HistoryRow(
+                        q, if (isUrl) AceIcons.Link else AceIcons.History, if (isUrl) "Address" else null,
+                        onClick = { onSearch(q) }, onRemove = { RecentSearches.remove(context, RecentSearches.BROWSE, q) },
+                    )
+                    if (i < five.lastIndex) RowDivider(inset = 46.dp)
+                }
+            }
+        }
+        if (visited.isNotEmpty()) {
+            SectionHeader("Recently visited") { ClearLink { VisitedPages.clear(context) } }
+            GroupCard {
+                val five = visited.take(5)
+                five.forEachIndexed { i, p ->
+                    HistoryRow(
+                        p.title.ifBlank { MediaSniffer.displayHost(p.url) }, AceIcons.Explore, MediaSniffer.displayHost(p.url),
+                        onClick = { onOpen(p.url) }, onRemove = { VisitedPages.remove(context, p.url) },
+                    )
+                    if (i < five.lastIndex) RowDivider(inset = 46.dp)
+                }
+            }
+        }
         SectionHeader("Quick access")
         if (tiles.isEmpty()) {
             Text(
@@ -438,6 +618,30 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, modifier: 
             confirmButton = { TextButton(onClick = { bookmarks.remove(b); editing = null }) { Text("Remove", color = Prism.colors.red) } },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun ClearLink(onClick: () -> Unit) {
+    Text(
+        "Clear", style = PrismType.footnote, color = Prism.colors.accent,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun HistoryRow(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, subtitle: String?, onClick: () -> Unit, onRemove: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(text, style = PrismType.body, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        CircleIconButton(AceIcons.Close, "Forget", onClick = onRemove, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 36.dp)
     }
 }
 

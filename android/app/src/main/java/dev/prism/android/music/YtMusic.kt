@@ -177,6 +177,16 @@ object YtMusic {
         return first.copy(tracks = tracks.take(MAX_PLAYLIST))
     }
 
+    /** What YouTube Music suggests while typing [input] (words only). */
+    fun suggestions(input: String): List<String> =
+        parseSuggestions(fetch("music/get_search_suggestions", buildJsonObject {
+            putJsonObject("context") { putJsonObject("client") { put("clientName", "WEB_REMIX"); put("clientVersion", CLIENT_VERSION); put("hl", "en") } }
+            put("input", input.trim().take(120))
+        }.toString()))
+
+    internal fun parseSuggestions(root: JsonObject): List<String> =
+        all(root, "searchSuggestionRenderer").filterIsInstance<JsonObject>().map { text(it["suggestion"]) }.filter { it.isNotBlank() }
+
     /** A YouTube Music link pasted into search: the album, playlist or artist it points to. */
     fun pageIdOf(url: String): Pair<MusicKind, String>? {
         val u = runCatching { URL(url.trim()) }.getOrNull() ?: return null

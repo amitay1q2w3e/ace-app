@@ -38,6 +38,7 @@ data class Prefs(
     val embedCover: Boolean = true,      // put the cover picture inside every song file
     val musicTreeUri: String = "",       // a folder for songs; "" = the same place as other files
     val musicNames: Boolean = true,      // name song files "Artist - Title"
+    val onlineSuggestions: Boolean = true, // ask the search service for suggestions while typing
 )
 
 class Settings(context: Context) {
@@ -78,6 +79,7 @@ class Settings(context: Context) {
         embedCover = sp.getBoolean("embedCover", true),
         musicTreeUri = sp.getString("musicTreeUri", "") ?: "",
         musicNames = sp.getBoolean("musicNames", true),
+        onlineSuggestions = sp.getBoolean("onlineSuggestions", true),
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -115,6 +117,7 @@ class Settings(context: Context) {
             putBoolean("embedCover", p.embedCover)
             putString("musicTreeUri", p.musicTreeUri.takeIf { it.startsWith("content://") }.orEmpty())
             putBoolean("musicNames", p.musicNames)
+            putBoolean("onlineSuggestions", p.onlineSuggestions)
         }
         _prefs.value = read()
     }

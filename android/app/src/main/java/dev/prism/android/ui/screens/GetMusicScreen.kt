@@ -1,5 +1,10 @@
 package dev.prism.android.ui.screens
 
+import androidx.compose.ui.focus.onFocusChanged
+import dev.prism.android.search.SearchContext
+import dev.prism.android.search.Suggestions
+import dev.prism.android.ui.components.SuggestionList
+import dev.prism.android.ui.components.rememberSuggestions
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -155,6 +160,10 @@ fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () 
     androidx.compose.runtime.LaunchedEffect(batch) { if (batch > 0) listState.scrollToItem(0) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val recent by remember { RecentSearches.flow(context, RecentSearches.MUSIC) }.collectAsStateWithLifecycle()
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val mine by vm.music.songs.collectAsStateWithLifecycle()
+    var queryFocused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     fun submit(q: String) {
         query = q
         submitted = q.trim()
@@ -168,9 +177,22 @@ fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () 
     ) {
         item(key = "head") { header() }
         item(key = "search") {
-            MusicQuery(query, onChange = { query = it }, onSubmit = { submit(query) })
+            MusicQuery(query, onChange = { query = it }, onSubmit = { submit(query) }, onFocus = { queryFocused = it })
         }
-        if (query.isEmpty() || submitted.isBlank()) item(key = "recent") {
+        if (queryFocused) item(key = "suggest") {
+            val sugg by rememberSuggestions(
+                query, SearchContext.MUSIC, recent,
+                online = if (prefs.onlineSuggestions) Suggestions::youTubeMusic else null,
+                local = { Suggestions.music(mine.map { Triple(it.title, it.artist, it.album) }) },
+            )
+            SuggestionList(
+                sugg, SearchContext.MUSIC, query,
+                onPick = { s -> focus.clearFocus(); submit(s.text) },
+                onFill = { s -> query = s.text + " " },
+                onRemove = { s -> RecentSearches.remove(context, RecentSearches.MUSIC, s.text) },
+                onClearHistory = { RecentSearches.clear(context, RecentSearches.MUSIC) },
+            )
+        } else if (query.isEmpty() || submitted.isBlank()) item(key = "recent") {
             RecentChips(recent, onPick = { submit(it) }, onRemove = { RecentSearches.remove(context, RecentSearches.MUSIC, it) })
         }
         item(key = "kinds") {
@@ -442,7 +464,7 @@ private fun Failure(t: Throwable?, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun MusicQuery(query: String, onChange: (String) -> Unit, onSubmit: () -> Unit) {
+private fun MusicQuery(query: String, onChange: (String) -> Unit, onSubmit: () -> Unit, onFocus: (Boolean) -> Unit) {
     val focus = LocalFocusManager.current
     Row(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(horizontal = 10.dp),
@@ -455,7 +477,7 @@ private fun MusicQuery(query: String, onChange: (String) -> Unit, onSubmit: () -
             textStyle = PrismType.body.copy(color = Prism.colors.label), cursorBrush = SolidColor(Prism.colors.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); onSubmit() }),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).onFocusChanged { onFocus(it.isFocused) },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) Text("Artist, song, album or playlist", style = PrismType.body, color = Prism.colors.secondaryLabel)
@@ -464,6 +486,10 @@ private fun MusicQuery(query: String, onChange: (String) -> Unit, onSubmit: () -
             },
         )
         if (query.isNotEmpty()) {
+            Icon(
+                AceIcons.Cancel, "Clear", tint = Prism.colors.tertiaryLabel,
+                modifier = Modifier.size(34.dp).clip(CircleShape).clickable { onChange("") }.padding(8.dp),
+            )
             Box(Modifier.size(30.dp).clip(CircleShape).background(Prism.colors.accent).clickable { focus.clearFocus(); onSubmit() }, contentAlignment = Alignment.Center) {
                 Icon(AceIcons.Search, "Search", tint = Color.White, modifier = Modifier.size(18.dp))
             }

@@ -39,6 +39,8 @@ data class BrowserState(
     val media: List<String> = emptyList(),
     /** Goes up when the WebView is replaced (its page renderer stopped). */
     val generation: Int = 0,
+    /** Why the page itself could not load (no connection, unknown address...), or null. */
+    val error: String? = null,
 )
 
 /** One browser tab: the page it shows ("" = the start page). Tabs keep their page, not their history. */
@@ -164,9 +166,14 @@ class BrowserController(private val activity: ComponentActivity) {
         val url = MediaSniffer.toUrl(input) ?: return
         restored = true
         newPage(url)
-        _state.value = _state.value.copy(progress = 5)
+        _state.value = _state.value.copy(progress = 5, error = null)
         syncTab()
         webView.loadUrl(url)
+    }
+
+    /** Pages visited go to the on-phone history (not error pages). */
+    private fun remember(url: String, title: String?) {
+        if (_state.value.error == null) dev.prism.android.data.VisitedPages.add(activity, url, title)
     }
 
     fun goBack() { view?.takeIf { it.canGoBack() }?.goBack() }
@@ -364,7 +371,7 @@ class BrowserController(private val activity: ComponentActivity) {
             if (url == "about:blank") return
             newPage(url)
             val p = _state.value.progress
-            _state.value = _state.value.copy(progress = if (p >= 100) 10 else p)
+            _state.value = _state.value.copy(progress = if (p >= 100) 10 else p, error = null)
             if (!documentStartScript) view.evaluateJavascript(WATCH_SCRIPT, null)
         }
 
@@ -372,6 +379,12 @@ class BrowserController(private val activity: ComponentActivity) {
             if (url == "about:blank") return
             if (!documentStartScript) view.evaluateJavascript(WATCH_SCRIPT, null)
             update(view)
+            remember(url, view.title)
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+            if (!request.isForMainFrame) return
+            _state.value = _state.value.copy(error = loadError(error.errorCode))
         }
 
         // Sites that change the address without loading a page (YouTube, for one) land here.
@@ -379,6 +392,7 @@ class BrowserController(private val activity: ComponentActivity) {
             if (url == "about:blank") return
             newPage(url)
             update(view)
+            if (!isReload) remember(url, null)
             if (!documentStartScript) view.evaluateJavascript(WATCH_SCRIPT, null)
         }
 
@@ -403,6 +417,7 @@ class BrowserController(private val activity: ComponentActivity) {
 
         override fun onReceivedTitle(view: WebView, title: String?) {
             _state.value = _state.value.copy(title = title.orEmpty())
+            view.url?.let { remember(it, title) }
         }
 
         override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -461,4 +476,14 @@ class BrowserController(private val activity: ComponentActivity) {
 
         const val PAUSE_ALL = "document.querySelectorAll('video,audio').forEach(function (m) { try { m.pause(); } catch (x) {} });"
     }
+}
+
+/** Words for a page that could not load, by WebViewClient error code. */
+internal fun loadError(code: Int): String = when (code) {
+    WebViewClient.ERROR_HOST_LOOKUP -> "This address could not be found. Check the spelling, or your connection."
+    WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT -> "The site did not answer. Check your connection and try again."
+    WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> "A secure connection to this site could not be made."
+    WebViewClient.ERROR_UNSUPPORTED_SCHEME, WebViewClient.ERROR_BAD_URL -> "Ace's browser can't open this kind of address."
+    WebViewClient.ERROR_TOO_MANY_REQUESTS -> "The site is getting too many requests. Try again in a minute."
+    else -> "This page could not load. Check your connection and try again."
 }

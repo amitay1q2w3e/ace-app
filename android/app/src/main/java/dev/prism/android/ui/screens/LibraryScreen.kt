@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -156,7 +157,9 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                 Icon(AceIcons.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.size(20.dp))
             }
         }
-        item(key = "search", span = { GridItemSpan(maxLineSpan) }) { SearchField(query) { query = it } }
+        item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
+            SearchField(query, onChange = { query = it }, files = { all.map { (it.savedName ?: it.title) to (it.site ?: "") } })
+        }
         item(key = "filter", span = { GridItemSpan(maxLineSpan) }) {
             SegmentedControl(listOf("All", "Videos", "Music", "Files"), filter, onSelect = { filter = it })
         }
@@ -208,30 +211,61 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(6.dp))
-        BasicTextField(
-            value = query, onValueChange = onChange, singleLine = true,
-            textStyle = PrismType.body.copy(color = Prism.colors.label),
-            cursorBrush = SolidColor(Prism.colors.accent),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = Modifier.weight(1f),
-            decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Text("Search", style = PrismType.body, color = Prism.colors.secondaryLabel)
-                    inner()
-                }
-            },
-        )
-        if (query.isNotEmpty()) {
-            Icon(
-                AceIcons.Close, "Clear", tint = Prism.colors.secondaryLabel,
-                modifier = Modifier.size(18.dp).clip(RoundedCornerShape(50)).combinedClickableCompat { onChange("") },
+private fun SearchField(query: String, onChange: (String) -> Unit, files: () -> List<Pair<String, String>>) {
+    val context = LocalContext.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    val key = dev.prism.android.data.RecentSearches.LIBRARY
+    val recent by remember { dev.prism.android.data.RecentSearches.flow(context, key) }.collectAsStateWithLifecycle()
+    fun done(text: String) {
+        focus.clearFocus()
+        dev.prism.android.data.RecentSearches.add(context, key, text)
+    }
+    Column {
+        Row(
+            Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            BasicTextField(
+                value = query, onValueChange = onChange, singleLine = true,
+                textStyle = PrismType.body.copy(color = Prism.colors.label),
+                cursorBrush = SolidColor(Prism.colors.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { done(query) }),
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) Text("Search", style = PrismType.body, color = Prism.colors.secondaryLabel)
+                        inner()
+                    }
+                },
+            )
+            if (query.isNotEmpty()) {
+                Icon(
+                    AceIcons.Close, "Clear", tint = Prism.colors.secondaryLabel,
+                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(50)).combinedClickableCompat { onChange("") },
+                )
+            }
+        }
+        if (focused) {
+            val where = dev.prism.android.search.SearchContext.LIBRARY
+            val sugg by dev.prism.android.ui.components.rememberSuggestions(
+                query, where, recent, online = null,
+                local = {
+                    val list = files()
+                    list.map { it.second }.filter { it.isNotBlank() }.distinct().map { dev.prism.android.search.Suggestion(it, dev.prism.android.search.SuggestionKind.LOCAL, "Site") } +
+                        list.map { dev.prism.android.search.Suggestion(it.first, dev.prism.android.search.SuggestionKind.LOCAL, it.second) }
+                },
+            )
+            dev.prism.android.ui.components.SuggestionList(
+                sugg, where, query,
+                onPick = { s -> done(s.text); onChange(s.text) },
+                onFill = { s -> onChange(s.text) },
+                onRemove = { s -> dev.prism.android.data.RecentSearches.remove(context, key, s.text) },
+                onClearHistory = { dev.prism.android.data.RecentSearches.clear(context, key) },
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
     }

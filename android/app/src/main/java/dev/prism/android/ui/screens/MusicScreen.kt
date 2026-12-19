@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -173,7 +174,12 @@ private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Un
             }
         }
         if (open == null) {
-            item(key = "search") { MusicSearch(query) { query = it } }
+            item(key = "search") {
+                MusicSearch(
+                    query, onChange = { query = it }, songs = songs,
+                    onArtist = { open = Open.Artist(it) }, onAlbum = { open = Open.Album(it) },
+                )
+            }
             item(key = "tabs") {
                 SegmentedControl(listOf("Songs", "Albums", "Artists", "Playlists"), section, onSelect = { section = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
             }
@@ -318,18 +324,57 @@ private fun GroupLine(title: String, subtitle: String, art: String?, onClick: ()
 }
 
 @Composable
-private fun MusicSearch(query: String, onChange: (String) -> Unit) {
-    Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(38.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(6.dp))
-        BasicTextField(
-            value = query, onValueChange = onChange, singleLine = true,
-            textStyle = PrismType.body.copy(color = Prism.colors.label), cursorBrush = SolidColor(Prism.colors.accent),
-            modifier = Modifier.weight(1f),
-            decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (query.isEmpty()) Text("Songs, artists, albums", style = PrismType.body, color = Prism.colors.secondaryLabel); inner() } },
-        )
+private fun MusicSearch(query: String, onChange: (String) -> Unit, songs: List<Song>, onArtist: (String) -> Unit, onAlbum: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    val key = dev.prism.android.data.RecentSearches.MY_MUSIC
+    val recent by remember { dev.prism.android.data.RecentSearches.flow(context, key) }.collectAsStateWithLifecycle()
+    fun done(text: String) {
+        focus.clearFocus()
+        dev.prism.android.data.RecentSearches.add(context, key, text)
+    }
+    Column {
+        Row(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(38.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(start = 10.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            BasicTextField(
+                value = query, onValueChange = onChange, singleLine = true,
+                textStyle = PrismType.body.copy(color = Prism.colors.label), cursorBrush = SolidColor(Prism.colors.accent),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { done(query) }),
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+                decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (query.isEmpty()) Text("Songs, artists, albums", style = PrismType.body, color = Prism.colors.secondaryLabel); inner() } },
+            )
+            if (query.isNotEmpty()) {
+                Icon(
+                    AceIcons.Cancel, "Clear", tint = Prism.colors.tertiaryLabel,
+                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(17.dp)).clickable { onChange("") }.padding(8.dp),
+                )
+            }
+        }
+        if (focused) {
+            val sugg by dev.prism.android.ui.components.rememberSuggestions(
+                query, dev.prism.android.search.SearchContext.MUSIC, recent, online = null,
+                local = { dev.prism.android.search.Suggestions.music(songs.map { Triple(it.title, it.artist, it.album) }) },
+            )
+            dev.prism.android.ui.components.SuggestionList(
+                sugg, dev.prism.android.search.SearchContext.MUSIC, query,
+                onPick = { s ->
+                    done(s.text)
+                    when (s.detail) {
+                        dev.prism.android.search.Suggestions.ARTIST -> { onChange(""); onArtist(s.text) }
+                        dev.prism.android.search.Suggestions.ALBUM -> { onChange(""); onAlbum(s.text) }
+                        else -> onChange(s.text)
+                    }
+                },
+                onFill = { s -> onChange(s.text) },
+                onRemove = { s -> dev.prism.android.data.RecentSearches.remove(context, key, s.text) },
+                onClearHistory = { dev.prism.android.data.RecentSearches.clear(context, key) },
+            )
+        }
     }
 }

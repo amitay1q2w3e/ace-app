@@ -81,6 +81,20 @@ Tester feedback, built overnight:
 - Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
 - Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
 
+### 2026-12-19: Ace master spec, Phase 2 (core search UX + browser): Ace 2.4.0 (versionCode 13), built, NOT released (waits for owner OK)
+- **Browse opens with history:** up to 5 recent searches (words and addresses kept apart: magnifier vs link icon, no duplicates) and 5 recently visited pages, each with × and a Clear link. Tapping one runs it again. Kept on the phone only (`RecentSearches` key `browse`, new `VisitedPages`).
+- **One autocomplete everywhere** (`search/Suggestions.kt` + `ui/components/SuggestionList.kt`):
+  - Browse address bar: bookmarks, pages visited, recent searches, DuckDuckGo suggestions (the browser's own search engine); an address shows "Open this address" and is never sent for suggestions.
+  - Downloads link bar: recent searches, downloaded titles, YouTube suggestions (when the link bar searches YouTube).
+  - Get music: recent searches, the person's own artists/albums/songs, YouTube Music suggestions.
+  - My Music and Library: on-phone only (artists → open artist, albums → open album, songs; file names and sites). Recent searches per screen.
+  - Empty field = recent searches. Labelled "Suggestions", not results. Arrow fills the field, × forgets a recent one, clear buttons in fields.
+  - 250 ms pause before an online request; a newer query cancels the older one; answers cached 5 min; spinner while loading; "Offline: showing only what's on this phone" when the network fails.
+  - New setting "Online suggestions" (on by default) with a privacy note; "Clear search history" and "Clear pages visited" in Settings.
+- **Browser:** a More menu with Forward, Share page, Bookmark, Add to start page. A page that cannot load (no connection, unknown address, TLS failure...) shows a clear card with Try again and Start page instead of the WebView error page.
+- **Tests:** 91 unit tests pass (12 new in `SuggestionsTest`, fixtures in `app/src/test/resources/suggest/`), lint 0 errors. The three suggestion services were checked live from here. Signed APKs built (arm64 sha256 68c128d3…54b0, 32-bit 8f9bcad8…6409, same release key).
+- **Not done:** not tested on a phone (owner's choice: no emulator). Not published to `updates/` yet.
+
 ### 2026-12-19: Ace master spec, Phase 0 (audit) and Phase 1 (critical fixes): Ace 2.3.0 (versionCode 12), released (required update, owner OK)
 The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPEC.md` (commit dba685f). The audit is in `docs/AUDIT.md`.
 - **BUG 001, Instagram:**

@@ -117,7 +117,11 @@ fun DownloadsScreen(
                 if (canPause || canResume || canClear) HeaderMenu(canPause, canResume, canClear, vm)
             }
         }
-        item(key = "link") { LinkBar(onSubmit = vm::analyze, onPaste = onPaste, searches = prefs.search) }
+        item(key = "link") { LinkBar(
+            onSubmit = vm::analyze, onPaste = onPaste, searches = prefs.search,
+            online = if (prefs.search && prefs.onlineSuggestions && prefs.searchSite == "youtube") dev.prism.android.search.Suggestions::youTube else null,
+            titles = { tasks.asSequence().filter { it.status == Status.COMPLETED }.map { it.title }.distinct().take(200).toList() },
+        ) }
         item(key = "clip") {
             AnimatedVisibility(clip != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 clip?.let { ClipCard(it, onAnalyze = { vm.analyze(it) }, onDismiss = vm::dismissClip) }
@@ -174,7 +178,13 @@ private fun HeaderMenu(canPause: Boolean, canResume: Boolean, canClear: Boolean,
 }
 
 @Composable
-private fun LinkBar(onSubmit: (String) -> Unit, onPaste: () -> String?, searches: Boolean) {
+private fun LinkBar(
+    onSubmit: (String) -> Unit,
+    onPaste: () -> String?,
+    searches: Boolean,
+    online: ((String) -> List<String>)?,
+    titles: () -> List<String>,
+) {
     var text by rememberSaveable { mutableStateOf("") }
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -217,12 +227,19 @@ private fun LinkBar(onSubmit: (String) -> Unit, onPaste: () -> String?, searches
             CircleIconButton(AceIcons.ArrowUpward, "Analyze", onClick = ::submit, tint = androidx.compose.ui.graphics.Color.White, background = Prism.colors.accent, size = 32.dp)
         }
     }
-    // Recent searches while typing in the bar.
-    if (searches && focused && text.isEmpty()) {
-        dev.prism.android.ui.components.RecentChips(
-            recent,
-            onPick = { focus.clearFocus(); onSubmit(it) },
-            onRemove = { dev.prism.android.data.RecentSearches.remove(context, dev.prism.android.data.RecentSearches.LINK, it) },
+    // Recent searches when the bar is empty, suggestions while typing words (not links).
+    if (searches && focused) {
+        val where = dev.prism.android.search.SearchContext.DOWNLOADS
+        val sugg by dev.prism.android.ui.components.rememberSuggestions(
+            text, where, recent, online,
+            local = { titles().map { dev.prism.android.search.Suggestion(it, dev.prism.android.search.SuggestionKind.LOCAL, "Downloaded") } },
+        )
+        dev.prism.android.ui.components.SuggestionList(
+            sugg, where, text,
+            onPick = { s -> focus.clearFocus(); text = ""; onSubmit(s.value) },
+            onFill = { s -> text = s.value + " " },
+            onRemove = { s -> dev.prism.android.data.RecentSearches.remove(context, dev.prism.android.data.RecentSearches.LINK, s.text) },
+            onClearHistory = { dev.prism.android.data.RecentSearches.clear(context, dev.prism.android.data.RecentSearches.LINK) },
         )
     }
     }
