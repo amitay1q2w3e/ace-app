@@ -39,3 +39,24 @@ class LyricsTest {
         assertEquals("A - B" to "Other", LyricsSource.clean("A - B", "Other"))
     }
 }
+
+class MusicHomeTest {
+    private fun fixture(name: String) = kotlinx.serialization.json.Json.parseToJsonElement(
+        javaClass.classLoader!!.getResource("ytmusic/$name.json")!!.readText(),
+    ) as kotlinx.serialization.json.JsonObject
+
+    @Test fun readsHomeRows() {
+        val rows = YtMusic.parseShelves(fixture("home"))
+        assertEquals(listOf("Today's biggest hits", "The holiday season"), rows.map { it.title })
+        assertTrue(rows.all { r -> r.items.isNotEmpty() && r.items.all { it.id.isNotBlank() && it.title.isNotBlank() } })
+    }
+
+    @Test fun readsNewReleasesGrid() {
+        val rows = YtMusic.parseShelves(fixture("new_releases"), "New releases")
+        assertEquals("New releases", rows.single().title)
+        val first = rows.single().items.first()
+        assertEquals(MusicKind.ALBUM, first.kind)
+        assertEquals("王菲", first.artist)
+        assertTrue(first.cover.startsWith("https://"))
+    }
+}

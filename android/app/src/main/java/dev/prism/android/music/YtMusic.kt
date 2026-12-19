@@ -177,6 +177,34 @@ object YtMusic {
         return first.copy(tracks = tracks.take(MAX_PLAYLIST))
     }
 
+    /** A row on the music home: a title and its albums, playlists or artists. */
+    data class Shelf(val title: String, val items: List<MusicItem>)
+
+    /** The music home: YouTube Music's own rows (hits, moods...) and this week's new albums. */
+    fun home(): List<Shelf> {
+        val rows = parseShelves(request("browse") { put("browseId", "FEmusic_home") })
+        val fresh = runCatching { parseShelves(request("browse") { put("browseId", "FEmusic_new_releases_albums") }, "New releases") }.getOrDefault(emptyList())
+        return (fresh + rows).filter { it.items.isNotEmpty() }
+    }
+
+    /** Carousel rows below [root]; a plain grid becomes one row called [gridTitle]. */
+    internal fun parseShelves(root: JsonObject, gridTitle: String? = null): List<Shelf> {
+        val carousels = all(root, "musicCarouselShelfRenderer").filterIsInstance<JsonObject>().mapNotNull { c ->
+            val title = text((first(c, "musicCarouselShelfBasicHeaderRenderer") as? JsonObject)?.get("title")).ifBlank { return@mapNotNull null }
+            Shelf(title, shelfItems(c))
+        }
+        if (carousels.isNotEmpty() || gridTitle == null) return carousels
+        return listOf(Shelf(gridTitle, shelfItems(root).take(30)))
+    }
+
+    private val KIND_WORDS = setOf("album", "single", "ep", "playlist", "artist", "•")
+
+    private fun shelfItems(root: JsonElement): List<MusicItem> =
+        all(root, "musicTwoRowItemRenderer").filterIsInstance<JsonObject>().mapNotNull { el ->
+            val sub = runs(el["subtitle"]).map { it.text.trim() }.filter { it.isNotEmpty() && it.lowercase() !in KIND_WORDS && !YEAR.matches(it) }
+            twoRow(el, sub.firstOrNull().orEmpty())
+        }.distinctBy { it.id }
+
     /** What YouTube Music suggests while typing [input] (words only). */
     fun suggestions(input: String): List<String> =
         parseSuggestions(fetch("music/get_search_suggestions", buildJsonObject {

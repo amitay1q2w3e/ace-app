@@ -81,6 +81,13 @@ Tester feedback, built overnight:
 - Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
 - Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
 
+### 2026-12-19: Ace master spec, Phase 5 (online music, one provider: YouTube Music), not released
+- **Music home:** Get music opens with rows from YouTube Music (e.g. "Today's biggest hits", seasonal rows) and "New releases" (this week's albums). Tap a card to open the album, playlist or artist. Loading and error states; search still works when the home fails.
+- **Streaming:** tap a song to listen now (streamed through the same video engine, YouTube client retries included); the arrow on the right still downloads it. Clear message when it can't play.
+- **Provider architecture:** YouTube Music is the one provider (no account needed). Spotify, Apple Music and Deezer sign-ins and playlist import are **not done**: they need developer credentials from those companies (Spotify Web API client ID, Apple MusicKit developer token, Deezer app ID) and their terms forbid downloading; nothing is faked.
+- **Not verified:** streaming was not tried on a phone (no device; YouTube blocks this cloud machine).
+- **Tests:** 99 pass (2 new in `MusicHomeTest`, small fixtures `ytmusic/home.json`, `ytmusic/new_releases.json`), lint 0 errors. The home endpoints were checked live.
+
 ### 2026-12-19: Ace master spec, Phase 4 (local music), not released
 - Already there (audit): library with automatic indexing, Now Playing, mini-player, background playback, playlists, queue, speed, skip silence.
 - **Lyrics:** a Lyrics button on Now Playing. From LRCLIB (lrclib.net, free, no account or key); only title, artist, album and length are sent, and only when Lyrics is opened. Timed lyrics light the current line, follow the song, and a tap jumps there; plain lyrics otherwise; clear messages for none / offline / instrumental. Downloaded titles are cleaned ("Artist - Title (Official Video)").

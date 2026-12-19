@@ -92,6 +92,11 @@ private data class Opened(val kind: MusicKind, val id: String, val title: String
  */
 @Composable
 fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalStream provides vm::stream) { GetMusicContent(vm, bottomPadding, header) }
+}
+
+@Composable
+private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Composable () -> Unit) {
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf("") }
@@ -162,6 +167,10 @@ fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () 
     val recent by remember { RecentSearches.flow(context, RecentSearches.MUSIC) }.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val mine by vm.music.songs.collectAsStateWithLifecycle()
+    // The music home, read once per visit: YouTube Music's rows and the new albums.
+    val home by produceState<Result<List<YtMusic.Shelf>>?>(null) {
+        value = withContext(Dispatchers.IO) { runCatching { YtMusic.home() } }
+    }
     var queryFocused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     fun submit(q: String) {
@@ -203,10 +212,30 @@ fun GetMusicScreen(vm: MainViewModel, bottomPadding: Dp, header: @Composable () 
             spotify -> item(key = "spotify") {
                 Note("Spotify links can't be opened here. Search the song, album or playlist name instead: Ace finds it on YouTube Music with the same tags and cover.")
             }
-            submitted.isBlank() && recent.isEmpty() -> item(key = "hint") {
-                Note("Search an artist, a song, an album or a playlist. Download one song, or a whole album or playlist in one tap. Covers and tags are saved inside every file.")
+            submitted.isBlank() -> {
+                if (recent.isEmpty()) item(key = "hint") {
+                    Note("Search an artist, a song, an album or a playlist. Download one song, or a whole album or playlist in one tap. Covers and tags are saved inside every file.")
+                }
+                val rows = home?.getOrNull().orEmpty()
+                when {
+                    home == null -> item(key = "homeLoading") { Loading() }
+                    home!!.isFailure -> item(key = "homeError") { Note("Couldn't load the music home. Search still works.") }
+                }
+                for (row in rows) {
+                    item(key = "hh${row.title}") { Section(row.title) }
+                    item(key = "hr${row.title}") {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(row.items, key = { it.id }) { a ->
+                                Column(Modifier.width(140.dp).clip(RoundedCornerShape(10.dp)).clickable { stack = stack + Opened(a.kind, a.id, a.title) }) {
+                                    Thumb(a.cover.ifBlank { null }, null, Kind.AUDIO, Modifier.fillMaxWidth().aspectRatio(1f), corner = if (a.kind == MusicKind.ARTIST) 70.dp else 10.dp)
+                                    Text(a.title, style = PrismType.subhead.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                                    if (a.artist.isNotBlank()) Text(a.artist, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            submitted.isBlank() -> {}
             results == null -> item(key = "loading") { Loading() }
             results!!.isFailure -> item(key = "error") {
                 Failure(results!!.exceptionOrNull()) { attempt++ }
@@ -353,8 +382,11 @@ private fun PageView(
 
 @Composable
 private fun SongRow(m: MusicItem, task: DownloadTask?, number: Int? = null, onDownload: () -> Unit) {
+    val play = LocalStream.current
+    val canDownload = task == null || task.status == Status.FAILED || task.status == Status.CANCELED
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = task == null || task.status == Status.FAILED || task.status == Status.CANCELED, onClick = onDownload)
+        // Tap a song to listen now (streamed); the arrow saves it.
+        Modifier.fillMaxWidth().clickable { if (play != null) play(m) else if (canDownload) onDownload() }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -372,9 +404,12 @@ private fun SongRow(m: MusicItem, task: DownloadTask?, number: Int? = null, onDo
             )
         }
         Spacer(Modifier.width(8.dp))
-        SongState(task)
+        Box(Modifier.clip(CircleShape).clickable(enabled = canDownload, onClick = onDownload)) { SongState(task) }
     }
 }
+
+/** Plays a song now, streamed; provided by the Get music screen. */
+private val LocalStream = androidx.compose.runtime.staticCompositionLocalOf<((MusicItem) -> Unit)?> { null }
 
 /** A download arrow, a progress ring while it downloads, or a tick once it is saved. */
 @Composable

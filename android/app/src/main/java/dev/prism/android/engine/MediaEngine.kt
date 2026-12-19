@@ -276,6 +276,16 @@ object MediaEngine {
     /** http(s) only, no spaces, a sane length: it can never be read as an option. */
     fun isWebLink(url: String) = url.length in 10..4096 && Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(url)
 
+    /** An address the player can stream [url]'s sound from (expires after some hours). */
+    fun streamUrl(context: Context, url: String, poToken: String = ""): String {
+        ensureReady(context)
+        val info = withRetries(context, url) { attempt -> usingEngine { YoutubeDL.getInstance().getInfo(base(url, attempt, poToken)) } }
+        val all = info.formats.orEmpty().filter { !it.url.isNullOrBlank() && it.acodec != null && it.acodec != "none" }
+        val audio = all.filter { it.vcodec == "none" && it.url!!.startsWith("https://") && "m3u8" !in it.url!! }
+        val pick = audio.filter { it.ext == "m4a" }.maxByOrNull { it.tbr } ?: audio.maxByOrNull { it.tbr } ?: all.lastOrNull()
+        return pick?.url ?: info.url?.takeIf { it.startsWith("https://") } ?: throw java.io.IOException("No playable sound was found.")
+    }
+
     fun analyze(context: Context, url: String, preferH264: Boolean, poToken: String = ""): MediaInfo {
         ensureReady(context)
         val info = withRetries(context, url) { attempt -> usingEngine { YoutubeDL.getInstance().getInfo(base(url, attempt, poToken)) } }

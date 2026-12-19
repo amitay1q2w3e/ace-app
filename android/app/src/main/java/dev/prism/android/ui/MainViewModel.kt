@@ -295,6 +295,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Plays a song from Get music without saving it: its sound is streamed while online. */
+    fun stream(item: dev.prism.android.music.MusicItem) {
+        show("Opening ${item.title}…")
+        viewModelScope.launch {
+            val p = prefs.value
+            runCatching { withContext(Dispatchers.IO) { dev.prism.android.engine.MediaEngine.streamUrl(getApplication(), item.url, p.youtubePoToken) } }
+                .onSuccess { uri ->
+                    playback.play(listOf(dev.prism.android.playback.Track(
+                        "stream:${item.id}", uri, item.title, item.artist.ifBlank { null }, item.album.ifBlank { null },
+                        item.cover.ifBlank { null }, isVideo = false, durationMs = item.durationSec * 1000L,
+                    )), 0)
+                }
+                .onFailure { show("Couldn't play it: ${it.message?.take(100) ?: "unknown error"}. Download works offline.") }
+        }
+    }
+
     /** The text in the "Add many links" box while it is open, or null. */
     val batchDraft = MutableStateFlow<String?>(null)
     private val _batchWork = MutableStateFlow<String?>(null)
