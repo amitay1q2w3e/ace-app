@@ -114,8 +114,14 @@ fun DownloadsScreen(
                         Text("Offline", style = PrismType.caption.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.orange)
                     }
                 }
-                if (canPause || canResume || canClear) HeaderMenu(canPause, canResume, canClear, vm)
+                HeaderMenu(canPause, canResume, canClear, vm)
             }
+        }
+        item(key = "batch") {
+            val work by vm.batchWork.collectAsStateWithLifecycle()
+            val draft by vm.batchDraft.collectAsStateWithLifecycle()
+            draft?.let { d -> BatchDialog(d, onAdd = { vm.batchDraft.value = null; vm.downloadBatch(it) }, onDismiss = { vm.batchDraft.value = null }) }
+            work?.let { Text(it, style = PrismType.footnote, color = Prism.colors.accent, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) }
         }
         item(key = "link") { LinkBar(
             onSubmit = vm::analyze, onPaste = onPaste, searches = prefs.search,
@@ -170,6 +176,7 @@ private fun HeaderMenu(canPause: Boolean, canResume: Boolean, canClear: Boolean,
     Box(Modifier.padding(bottom = 6.dp)) {
         CircleIconButton(AceIcons.MoreHoriz, "More", onClick = { open = true })
         DropdownMenu(open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Add many links") }, leadingIcon = { Icon(AceIcons.Checklist, null) }, onClick = { open = false; vm.batchDraft.value = "" })
             if (canPause) DropdownMenuItem(text = { Text("Pause all") }, leadingIcon = { Icon(AceIcons.Pause, null) }, onClick = { open = false; vm.pauseAll() })
             if (canResume) DropdownMenuItem(text = { Text("Resume all") }, leadingIcon = { Icon(AceIcons.PlayArrow, null) }, onClick = { open = false; vm.resumeAll() })
             if (canClear) DropdownMenuItem(text = { Text("Clear failed and canceled") }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { open = false; vm.clearUnfinished() })
@@ -243,6 +250,32 @@ private fun LinkBar(
         )
     }
     }
+}
+
+/** Paste many links at once; each is queued with the saved download preset. */
+@Composable
+private fun BatchDialog(initial: String, onAdd: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    val count = dev.prism.android.engine.MediaOptions.links(text).size
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add many links") },
+        text = {
+            Column {
+                Text("Paste links, one per line or mixed with text. Each one gets the download preset from Settings.", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                Spacer(Modifier.height(10.dp))
+                BasicTextField(
+                    value = text, onValueChange = { text = it },
+                    textStyle = PrismType.subhead.copy(color = Prism.colors.label), cursorBrush = SolidColor(Prism.colors.accent),
+                    modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(10.dp),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(if (count == 0) "No links yet" else "$count link${if (count == 1) "" else "s"} found (50 at most)", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onAdd(text) }, enabled = count > 0) { Text("Add") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

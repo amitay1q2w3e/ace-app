@@ -81,6 +81,15 @@ Tester feedback, built overnight:
 - Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
 - Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
 
+### 2026-12-19: Ace master spec, Phase 3 (download engine), not released (published after Phase 9, owner's words)
+- **Site adapters:** `engine/Sites.kt`, one entry per platform (Instagram, TikTok, Facebook, X: page reader first; YouTube, Reddit, Vimeo, SoundCloud: yt-dlp; YouTube alone gets client retries). The page reader and YouTube checks use it. Other sites and direct files work as before.
+- **Presets:** Settings → Downloads → Download preset: Ask, Music (MP3), Video (your resolution), Low data (smallest of at least 360p), Original (best there is). It preselects the choice when a link opens and is used for batches. Only qualities the site offers are picked.
+- **Batch:** Downloads → More → Add many links (up to 50, from any text). Sharing text with several links into Ace opens the same box. Each link is analyzed and queued with the preset; links already in Downloads are skipped; a line shows progress; the result says added / already there / couldn't be read.
+- **Storage:** Settings shows the space Ace's downloads use and how many files.
+- Already present before (audit): queue, limits, pause/resume/retry/cancel, speed, ETA, size, thumbnail, duplicate check, Wi-Fi only, notifications, validation, share in/out.
+- **Not done:** scheduled downloads; an "original container" (WebM) option: videos are still saved as MP4.
+- **Tests:** 94 pass (3 new in `Phase3Test`), lint 0 errors.
+
 ### 2026-12-19: Ace master spec, Phase 2 (core search UX + browser): Ace 2.4.0 (versionCode 13), built, NOT released (waits for owner OK)
 - **Browse opens with history:** up to 5 recent searches (words and addresses kept apart: magnifier vs link icon, no duplicates) and 5 recently visited pages, each with × and a Clear link. Tapping one runs it again. Kept on the phone only (`RecentSearches` key `browse`, new `VisitedPages`).
 - **One autocomplete everywhere** (`search/Suggestions.kt` + `ui/components/SuggestionList.kt`):

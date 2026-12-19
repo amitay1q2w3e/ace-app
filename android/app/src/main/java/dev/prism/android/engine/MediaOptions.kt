@@ -182,6 +182,34 @@ object MediaOptions {
             ?: videos.lastOrNull() ?: options.firstOrNull()
     }
 
+    /** Saved download presets: "ask" shows the usual choice with the normal default. */
+    val PRESETS = listOf("ask", "music", "video", "lowdata", "original")
+
+    /**
+     * The option a preset picks among those the site really offers. music: MP3. video: the
+     * tallest at or below [maxHeight]. lowdata: the smallest video of at least 360p (else the
+     * smallest). original: the best video, or the original AAC sound. ask: the normal default.
+     */
+    fun forPreset(options: List<QualityOption>, preset: String, maxHeight: Int, audioFormat: String = "mp3"): QualityOption? {
+        val videos = options.filter { it.kind == Kind.VIDEO }
+        val audios = options.filter { it.kind == Kind.AUDIO }
+        return when (preset) {
+            "music" -> audios.firstOrNull { it.audioFormat == "mp3" } ?: audios.firstOrNull()
+            "lowdata" -> videos.filter { it.height >= 360 }.minByOrNull { it.height } ?: videos.minByOrNull { it.height } ?: audios.firstOrNull()
+            "original" -> videos.firstOrNull() ?: audios.firstOrNull { it.audioFormat == "m4a" } ?: audios.firstOrNull()
+            "video" -> defaultOption(options, maxHeight)
+            else -> defaultOption(videos, maxHeight) ?: audios.firstOrNull { it.audioFormat == audioFormat } ?: audios.firstOrNull()
+        }
+    }
+
+    fun presetName(preset: String) = when (preset) {
+        "music" -> "Music: MP3"
+        "video" -> "Video: your resolution"
+        "lowdata" -> "Low data"
+        "original" -> "Original: best there is"
+        else -> "Ask each time"
+    }
+
     private val PROGRESS = Regex(
         """\[download]\s+([\d.]+)%(?:\s+of\s+~?\s*([\d.]+)\s*([KMGT]?i?B))?(?:\s+at\s+([\d.]+)\s*([KMGT]?i?B)/s)?(?:\s+ETA\s+(\d+(?::\d+)+))?"""
     )
@@ -217,6 +245,12 @@ object MediaOptions {
     }
 
     /** "Check this out https://youtu.be/x!" -> "https://youtu.be/x" */
+    private val LINK = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+
+    /** Every web link in [text], in order, once each, trailing punctuation removed (50 at most). */
+    fun links(text: String): List<String> =
+        LINK.findAll(text).map { it.value.trimEnd('.', ',', ')', ']', ';', '!', '?') }.filter { it.length > 10 }.distinct().take(50).toList()
+
     fun extractUrl(text: String): String? {
         val m = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE).find(text) ?: return null
         return m.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '\'', '"').takeIf { it.length in 10..4096 }

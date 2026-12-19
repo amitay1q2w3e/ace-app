@@ -240,10 +240,7 @@ object MediaEngine {
     /** YouTube gets the other-client attempts; other sites only yt-dlp's own way (other clients mean nothing there). */
     internal fun attemptPlan(url: String?): List<Int> = if (url == null || isYouTube(url)) (0 until ATTEMPTS).toList() else listOf(0)
 
-    fun isYouTube(url: String): Boolean {
-        val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return false
-        return host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" || host == "youtube-nocookie.com"
-    }
+    fun isYouTube(url: String): Boolean = Sites.of(url)?.clientRetries == true
 
     /** Updates yt-dlp after a failure (at most every 6 hours, any network). True when a newer version was installed. */
     private fun updateAfterFailure(context: Context): Boolean {

@@ -39,6 +39,7 @@ data class Prefs(
     val musicTreeUri: String = "",       // a folder for songs; "" = the same place as other files
     val musicNames: Boolean = true,      // name song files "Artist - Title"
     val onlineSuggestions: Boolean = true, // ask the search service for suggestions while typing
+    val preset: String = "ask",          // ask, music, video, lowdata, original (MediaOptions.PRESETS)
 )
 
 class Settings(context: Context) {
@@ -80,6 +81,7 @@ class Settings(context: Context) {
         musicTreeUri = sp.getString("musicTreeUri", "") ?: "",
         musicNames = sp.getBoolean("musicNames", true),
         onlineSuggestions = sp.getBoolean("onlineSuggestions", true),
+        preset = sp.getString("preset", "ask") ?: "ask",
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -118,6 +120,7 @@ class Settings(context: Context) {
             putString("musicTreeUri", p.musicTreeUri.takeIf { it.startsWith("content://") }.orEmpty())
             putBoolean("musicNames", p.musicNames)
             putBoolean("onlineSuggestions", p.onlineSuggestions)
+            putString("preset", p.preset.takeIf { it in dev.prism.android.engine.MediaOptions.PRESETS } ?: "ask")
         }
         _prefs.value = read()
     }

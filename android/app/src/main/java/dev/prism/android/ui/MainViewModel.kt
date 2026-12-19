@@ -295,6 +295,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** The text in the "Add many links" box while it is open, or null. */
+    val batchDraft = MutableStateFlow<String?>(null)
+    private val _batchWork = MutableStateFlow<String?>(null)
+    /** What a batch of pasted links is doing right now, or null. */
+    val batchWork: StateFlow<String?> = _batchWork.asStateFlow()
+
+    /**
+     * Adds many links at once: each is analyzed in turn and queued with the saved preset
+     * ("ask" = the usual default: your video quality). Links already in Downloads are skipped.
+     */
+    fun downloadBatch(text: String) {
+        val links = MediaOptions.links(text)
+        if (links.isEmpty()) return show("No links found")
+        if (_batchWork.value != null) return show("Still adding the last links")
+        viewModelScope.launch {
+            var added = 0; var failed = 0; var skipped = 0
+            val p = prefs.value
+            val audio = p.preset == "music"
+            for ((i, url) in links.withIndex()) {
+                _batchWork.value = "Adding links · ${i + 1} of ${links.size}"
+                if (tasks.value.any { it.url == url }) { skipped++; continue }
+                val result = withContext(Dispatchers.IO) {
+                    withTimeoutOrNull(analyzeLimitMs(p)) { Analyzer.analyze(getApplication(), url, p) }
+                }
+                val before = tasks.value.size
+                when (result) {
+                    is Analysis.Media -> MediaOptions.forPreset(result.info.options, p.preset, p.videoQuality, p.audioFormat)?.let { downloads.addMedia(result.info, it) }
+                    is Analysis.Page -> result.media.videos.firstOrNull()?.let { downloads.addPage(result.media, it, audio) }
+                    is Analysis.Playlist -> downloads.addPlaylist(result.info, audio, p)
+                    is Analysis.File -> downloads.addFile(result.url, result.probe, result.kind)
+                    else -> Unit
+                }
+                when {
+                    tasks.value.size > before -> added++
+                    result is Analysis.Media || result is Analysis.Page || result is Analysis.File || result is Analysis.Playlist -> skipped++
+                    else -> failed++
+                }
+            }
+            _batchWork.value = null
+            show(listOfNotNull("Added $added", "$skipped already there".takeIf { skipped > 0 }, "$failed couldn't be read".takeIf { failed > 0 }).joinToString(" · "))
+        }
+    }
+
     private val _artistWork = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** What "download all albums" is doing right now, or null. */
     val artistWork: kotlinx.coroutines.flow.StateFlow<String?> = _artistWork

@@ -115,6 +115,12 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
                 val url = MediaOptions.extractUrl(text)
+                if (MediaOptions.links(text).size > 1) {
+                    // Several links: the batch box opens with them, so the person sees what will be added.
+                    tabRequests.value = Tab.DOWNLOADS
+                    vm.batchDraft.value = text
+                    return
+                }
                 if (url == null) {
                     vm.show("There's no link in what was shared")
                     return

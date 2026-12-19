@@ -147,10 +147,12 @@ private fun MediaChoice(info: MediaInfo, prefs: Prefs, onDownload: (MediaInfo, Q
     val videos = info.options.filter { it.kind == Kind.VIDEO }
     val audios = info.options.filter { it.kind == Kind.AUDIO }
     val hasBoth = videos.isNotEmpty() && audios.isNotEmpty()
-    var tab by rememberSaveable(info.url) { mutableIntStateOf(if (videos.isEmpty()) 1 else 0) }
-    val defaultVideo = MediaOptions.defaultOption(videos, prefs.videoQuality)
-    val defaultAudio = audios.firstOrNull { it.audioFormat == prefs.audioFormat } ?: audios.firstOrNull()
-    var chosenId by rememberSaveable(info.url) { mutableStateOf((defaultVideo ?: defaultAudio)?.id) }
+    // A saved preset picks the first choice (and the tab); the person can still change it.
+    val preset = MediaOptions.forPreset(info.options, prefs.preset, prefs.videoQuality, prefs.audioFormat)
+    var tab by rememberSaveable(info.url) { mutableIntStateOf(if (videos.isEmpty() || preset?.kind == Kind.AUDIO) 1 else 0) }
+    val defaultVideo = preset?.takeIf { it.kind == Kind.VIDEO } ?: MediaOptions.defaultOption(videos, prefs.videoQuality)
+    val defaultAudio = preset?.takeIf { it.kind == Kind.AUDIO } ?: audios.firstOrNull { it.audioFormat == prefs.audioFormat } ?: audios.firstOrNull()
+    var chosenId by rememberSaveable(info.url) { mutableStateOf(preset?.id ?: (defaultVideo ?: defaultAudio)?.id) }
     val shown = if (tab == 0 && videos.isNotEmpty()) videos else audios
     val chosen = shown.firstOrNull { it.id == chosenId } ?: (if (tab == 0) defaultVideo else defaultAudio) ?: shown.firstOrNull()
 

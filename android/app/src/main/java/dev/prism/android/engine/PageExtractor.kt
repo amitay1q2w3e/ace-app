@@ -51,16 +51,10 @@ object PageExtractor {
     const val DESKTOP_UA =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
 
-    private val SITES = mapOf(
-        "instagram.com" to "Instagram", "tiktok.com" to "TikTok", "facebook.com" to "Facebook", "fb.watch" to "Facebook",
-        "x.com" to "X", "twitter.com" to "X",
-    )
+    private val SITES = Sites.ALL.filter { it.way == Sites.Way.PAGE }.flatMap { s -> s.hosts.map { it to s.name } }.toMap()
 
     /** The site name when [url] is on a site this works for, else null. */
-    fun siteOf(url: String): String? {
-        val host = MediaSniffer.displayHost(url).substringBefore(':').lowercase()
-        return SITES.entries.firstOrNull { (d, _) -> host == d || host.endsWith(".$d") }?.value
-    }
+    fun siteOf(url: String): String? = Sites.of(url)?.takeIf { it.way == Sites.Way.PAGE }?.name
 
     fun supports(url: String) = MediaSniffer.isHttp(url) && siteOf(url) != null
 

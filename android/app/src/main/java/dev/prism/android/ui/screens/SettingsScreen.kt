@@ -100,6 +100,33 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState()).padding(bottom = bottomPadding + 28.dp)) {
         LargeTitleHeader("Settings")
 
+        SectionHeader("Downloads")
+        GroupCard {
+            Box {
+                var presetMenu by remember { mutableStateOf(false) }
+                GroupRow(
+                    "Download preset", icon = AceIcons.Bolt, iconColor = Brand.amber,
+                    value = dev.prism.android.engine.MediaOptions.presetName(prefs.preset), chevron = true, onClick = { presetMenu = true },
+                )
+                DropdownMenu(presetMenu, onDismissRequest = { presetMenu = false }) {
+                    dev.prism.android.engine.MediaOptions.PRESETS.forEach { id ->
+                        DropdownMenuItem(
+                            text = { Text(dev.prism.android.engine.MediaOptions.presetName(id)) },
+                            onClick = { presetMenu = false; vm.updatePrefs { it.copy(preset = id) } },
+                        )
+                    }
+                }
+            }
+            RowDivider(inset = 59.dp)
+            val allTasks by vm.tasks.collectAsStateWithLifecycle()
+            val done = allTasks.filter { it.status == dev.prism.android.data.Status.COMPLETED && it.savedSize > 0 }
+            GroupRow(
+                "Space used by downloads", icon = AceIcons.Folder, iconColor = Brand.gray,
+                value = "${dev.prism.android.ui.Format.bytes(done.sumOf { it.savedSize })} · ${done.size} file${if (done.size == 1) "" else "s"}",
+            )
+        }
+        SectionFooter("A preset picks the first choice when you open a link, and is used for links added in a batch. Only qualities the site really has are offered.")
+
         SectionHeader("Video")
         GroupCard {
             Box {
