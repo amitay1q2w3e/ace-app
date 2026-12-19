@@ -44,6 +44,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Opens instead of the app after it closed while starting; can install the latest version. -->
+        <activity
+            android:name=".safe.SafeModeActivity"
+            android:exported="false"
+            android:taskAffinity="dev.prism.android.safe" />
+
         <!-- App icons: exactly one is enabled at a time (dev.prism.android.appicon.AppIcons). -->
         <activity-alias
             android:name=".IconMonkey"

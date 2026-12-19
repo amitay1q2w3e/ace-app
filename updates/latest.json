@@ -1,16 +1,16 @@
 {
-  "version": "3.0.5",
-  "notes": "Free films online: watch or save thousands of free, legal films from the Internet Archive (Library > Free films online).\nAd and pop-up blocker in Browse, on by default. Allow ads per site from the browser menu; switch it off in Settings.\nEdit your saved sites right under the search bar: add, rename, change the address, move or remove.",
+  "version": "3.0.7",
+  "notes": "Fixes 3.0.6 closing on start. If Ace ever closes while opening, it now shows a safe screen that can install the latest version.\nWatch while it downloads: press Download on a video and it starts playing at once, then moves to the saved file.\nAlso: free films online, ad and pop-up blocker, editable saved sites.",
   "apks": {
     "arm64": {
       "path": "updates/Ace-arm64.apk",
-      "size": 60776267,
-      "sha256": "31d2a0d6150271401a087e3260ce2ede4555ac55484dab67afca67bdbb20f5d0"
+      "size": 60799039,
+      "sha256": "20598251d994166bf67fbb7e16091ac1e7c87b1c11111260fe311cbf6172b437"
     },
     "32bit": {
       "path": "updates/Ace-32bit.apk",
-      "size": 54123137,
-      "sha256": "7c5dcdcb6b0698af77dfec0979f70be4bf5bba640dadc99d00ece9f02c38c2c0"
+      "size": 54145905,
+      "sha256": "26e8aad6c8187ea18acc4e51934d75dfd84d5072361576b95520c5e3e9fadc69"
     }
   }
 }

@@ -103,8 +103,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _whatsNew = MutableStateFlow<Pair<String, String>?>(null)
     val whatsNew: StateFlow<Pair<String, String>?> = _whatsNew.asStateFlow()
 
+    /** Asks the screen to open the full player (a video started from the download sheet). */
+    val openPlayer = MutableStateFlow(false)
+    /**
+     * Downloads being watched from the stream; each switches to its saved file when it finishes.
+     * Declared before every init block: an init that touches it first would see null (3.0.6's crash).
+     */
+    private val watching: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     init {
-        viewModelScope.launch { tasks.collect(::swapFinishedWatches) }
         playback.onError = { why -> show("Couldn't play it: ${why.take(100)}") }
         _whatsNew.value = runCatching { Updater.takeWhatsNew(app) }.getOrNull()
     }
@@ -232,10 +239,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Asks the screen to open the full player (a video started from the download sheet). */
-    val openPlayer = MutableStateFlow(false)
-    /** Downloads being watched from the stream; each switches to its saved file when it finishes. */
-    private val watching = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /**
      * Starts playing a video as soon as its download starts, from the stream [link] gives (looked up
@@ -529,6 +532,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _engineBusy.value = false
             show(message)
         }
+    }
+
+    // Last of all, so every property above exists before the first list of tasks arrives.
+    init {
+        viewModelScope.launch { tasks.collect(::swapFinishedWatches) }
     }
 
     private companion object { const val WATCH = "watch:" }

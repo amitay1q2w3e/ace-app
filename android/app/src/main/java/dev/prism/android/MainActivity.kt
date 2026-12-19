@@ -48,6 +48,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // The last launch closed while starting: open the safe screen, which can fetch a fixed version.
+        if (dev.prism.android.safe.CrashGuard.crashedLastTime(this)) {
+            startActivity(Intent(this, dev.prism.android.safe.SafeModeActivity::class.java))
+            finish()
+            return
+        }
         window.isNavigationBarContrastEnforced = false
         browser = BrowserController(this).apply {
             onDownloadRequest = vm::analyze
@@ -86,22 +92,32 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!::browser.isInitialized) return
         browser.onResume()
         vm.checkOnResume()
+        // Eight seconds on screen without closing: this version starts fine.
+        window.decorView.removeCallbacks(markHealthy)
+        window.decorView.postDelayed(markHealthy, 8_000)
     }
 
+    private val markHealthy = Runnable { dev.prism.android.safe.CrashGuard.markHealthy(this) }
+
     override fun onPause() {
-        browser.onPause()
+        if (::browser.isInitialized) {
+            window.decorView.removeCallbacks(markHealthy)
+            browser.onPause()
+        }
         super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (!::browser.isInitialized) return
         browser.state.value.url.takeIf(MediaSniffer::isHttp)?.let { outState.putString(KEY_BROWSER_URL, it) }
     }
 
     override fun onDestroy() {
-        browser.destroy()
+        if (::browser.isInitialized) browser.destroy()
         super.onDestroy()
     }
 
@@ -138,6 +154,7 @@ class MainActivity : ComponentActivity() {
     /** Leaving Ace while a video plays shrinks it into a floating window (Settings → Floating video window). */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        if (!::browser.isInitialized) return
         // Android 12+ enters by itself (auto-enter); older versions need the call.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && wantsPip()) runCatching { enterPictureInPictureMode(pipParams()) }
     }
@@ -166,7 +183,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) checkClipboard()
+        if (hasFocus && ::browser.isInitialized) checkClipboard()
     }
 
     /**

@@ -71,7 +71,7 @@ one, download. Everything runs on the phone (no account, no server, no analytics
 
 ### The build the owner has
 
-- Ace 3.0.6 (versionCode 16), published in `updates/` (in-app required update). Master spec phases 0-9 done; see `docs/FINAL_REPORT.md` and `PROGRESS.md`.
+- Ace 3.0.7 (versionCode 17), published in `updates/` (in-app required update). Master spec phases 0-9 done; see `docs/FINAL_REPORT.md` and `PROGRESS.md`.
 - Signed with the release key described under "Signing key" below (cert SHA-256 `242cfee1…3917`).
 
 ### What was verified (emulator, Android 11 x86_64, this exact build)

@@ -18,6 +18,8 @@ val keystoreProps = Properties().apply {
 val targetAbis = (project.findProperty("abi") as String? ?: "arm64-v8a").split(",")
 
 android {
+    // Robolectric launches the real activity in unit tests (AppStartTest): it needs the app's resources.
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     namespace = "dev.prism.android"
     compileSdk = 35
 
@@ -25,8 +27,8 @@ android {
         applicationId = "dev.prism.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 16
-        versionName = "3.0.6"
+        versionCode = 17
+        versionName = "3.0.7"
         ndk { abiFilters += targetAbis }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -112,6 +114,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core-ktx:1.6.1")
 }
 
 kotlin {

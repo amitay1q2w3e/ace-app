@@ -192,3 +192,11 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
   - On completion the player swaps to the saved file at the same position (Playback.swap).
   - The watched part is fetched twice (stream + download); the download engines are unchanged.
 - 116 unit tests pass, lint 0 errors.
+
+## 3.0.7 (versionCode 17), published (hotfix)
+- 3.0.6 crashed on every start: MainViewModel's first init block collected tasks (Main.immediate, inline) before
+  the `watching` set below it was initialized -> NullPointerException. Fixed: properties first, collector in the last init.
+- The update was rolled back to 3.0.5 within minutes; 3.0.6 users install 3.0.7 by hand (no downgrade possible).
+- Startup crash guard (safe/CrashGuard.kt): a crash within 15 s of start opens SafeModeActivity next time, which can install the latest version.
+- AppStartTest (Robolectric) starts the app, view model and main screen and fails on any crash; verified it fails on 3.0.6 code.
+- 122 unit tests pass, lint 0 errors.

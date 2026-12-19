@@ -32,6 +32,7 @@ class PrismApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        dev.prism.android.safe.CrashGuard.install(this)
         settings = Settings(this)
         Notifications.ensureChannels(this)
         runCatching { dev.prism.android.appicon.AppIcons.apply(this) } // ends a special icon whose days are over
