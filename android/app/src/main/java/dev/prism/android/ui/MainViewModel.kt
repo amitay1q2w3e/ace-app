@@ -104,6 +104,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val whatsNew: StateFlow<Pair<String, String>?> = _whatsNew.asStateFlow()
 
     init {
+        viewModelScope.launch { tasks.collect(::swapFinishedWatches) }
         playback.onError = { why -> show("Couldn't play it: ${why.take(100)}") }
         _whatsNew.value = runCatching { Updater.takeWhatsNew(app) }.getOrNull()
     }
@@ -223,9 +224,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun download(info: MediaInfo, option: QualityOption) {
         val before = tasks.value.size
-        downloads.addMedia(info, option)
+        val task = downloads.addMedia(info, option)
         closeAnalysis()
         show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+        if (option.kind == Kind.VIDEO) watchWhileSaving(task) {
+            MediaEngine.watchLinks(getApplication(), info.url, option.height, prefs.value.youtubePoToken).uri()
+        }
+    }
+
+    /** Asks the screen to open the full player (a video started from the download sheet). */
+    val openPlayer = MutableStateFlow(false)
+    /** Downloads being watched from the stream; each switches to its saved file when it finishes. */
+    private val watching = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Starts playing a video as soon as its download starts, from the stream [link] gives (looked up
+     * off the main thread). When the download finishes, the player moves to the saved file at the
+     * same spot, so the rest plays without the network. Off in Settings → Video.
+     */
+    private fun watchWhileSaving(task: DownloadTask, link: () -> String) {
+        if (!prefs.value.watchWhileSaving) return
+        if (task.status == Status.COMPLETED && task.contentUri != null) { play(task); openPlayer.value = true; return }
+        viewModelScope.launch {
+            val uri = withContext(Dispatchers.IO) { runCatching(link) }.getOrElse {
+                show("Couldn't play it yet. It keeps downloading.")
+                return@launch
+            }
+            val now = tasks.value.firstOrNull { it.id == task.id } ?: return@launch
+            if (now.status == Status.COMPLETED && now.contentUri != null) play(now)
+            else if (now.status != Status.CANCELED) {
+                watching += task.id
+                playback.play(listOf(Track(WATCH + task.id, uri, task.title, task.uploader ?: task.site, artwork = task.thumbnail, isVideo = true, durationMs = task.durationSec * 1000L)))
+            } else return@launch
+            openPlayer.value = true
+        }
+    }
+
+    /** Moves watched streams onto their saved files once they finish. */
+    private fun swapFinishedWatches(list: List<DownloadTask>) {
+        if (watching.isEmpty()) return
+        for (id in watching.toList()) {
+            val t = list.firstOrNull { it.id == id }
+            when {
+                t == null || t.status == Status.CANCELED -> watching -= id
+                t.status == Status.COMPLETED && t.contentUri != null -> { watching -= id; playback.swap(WATCH + id, trackOf(t, t.contentUri)) }
+            }
+        }
     }
 
     fun downloadPlaylist(info: PlaylistInfo, audio: Boolean) {
@@ -237,9 +281,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Saves a video found on a post's page; [audio] keeps only its sound. */
     fun downloadPage(m: PageMedia, choice: PageVideo, audio: Boolean) {
         val before = tasks.value.size
-        downloads.addPage(m, choice, audio)
+        val task = downloads.addPage(m, choice, audio)
         closeAnalysis()
         show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+        if (!audio) watchWhileSaving(task) { choice.url }
     }
 
     /** The longest a link may take to analyze: the page reader's time plus yt-dlp's attempts. */
@@ -279,9 +324,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun downloadFile(a: Analysis.File) {
         val before = tasks.value.size
-        downloads.addFile(a.url, a.probe, a.kind)
+        val task = downloads.addFile(a.url, a.probe, a.kind)
         closeAnalysis()
         show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+        if (a.kind == Kind.VIDEO) watchWhileSaving(task) { a.url }
     }
 
     /** Songs from Get music: queued as audio with their tags and cover. */
@@ -484,4 +530,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             show(message)
         }
     }
+
+    private companion object { const val WATCH = "watch:" }
 }

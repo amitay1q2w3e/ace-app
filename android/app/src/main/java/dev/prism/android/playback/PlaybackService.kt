@@ -40,8 +40,9 @@ class PlaybackService : MediaSessionService() {
         val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(15_000, 50_000, 1_000, 2_000)
             .build()
+        val sources = PairedSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(resolving), resolving)
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(resolving))
+            .setMediaSourceFactory(sources)
             .setLoadControl(load)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true) // headphones out: pause
@@ -83,6 +84,33 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+
+    /**
+     * Opens an `ace-pair:` address (a video watched while it downloads, whose picture and sound are
+     * separate streams, as YouTube's HD is) as one source that plays both together; anything else
+     * goes to the usual factory.
+     */
+    @OptIn(UnstableApi::class)
+    private class PairedSourceFactory(
+        private val inner: androidx.media3.exoplayer.source.MediaSource.Factory,
+        private val data: androidx.media3.datasource.DataSource.Factory,
+    ) : androidx.media3.exoplayer.source.MediaSource.Factory by inner {
+        override fun createMediaSource(mediaItem: androidx.media3.common.MediaItem): androidx.media3.exoplayer.source.MediaSource {
+            val pair = mediaItem.localConfiguration?.uri?.toString()?.let(dev.prism.android.engine.WatchLinks::parsePair)
+                ?: return inner.createMediaSource(mediaItem)
+            val progressive = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(data)
+            val picture = progressive.createMediaSource(mediaItem.buildUpon().setUri(pair.video).build())
+            val sound = progressive.createMediaSource(androidx.media3.common.MediaItem.Builder().setMediaId(mediaItem.mediaId + "#a").setUri(pair.audio).build())
+            return WrappedItem(androidx.media3.exoplayer.source.MergingMediaSource(true, true, picture, sound), mediaItem)
+        }
+    }
+
+    /** Keeps the queued item (with its `ace-pair:` address) as the source's item, so the queue matches. */
+    @OptIn(UnstableApi::class)
+    private class WrappedItem(source: androidx.media3.exoplayer.source.MediaSource, private val item: androidx.media3.common.MediaItem) :
+        androidx.media3.exoplayer.source.WrappingMediaSource(source) {
+        override fun getMediaItem(): androidx.media3.common.MediaItem = item
     }
 
     companion object {

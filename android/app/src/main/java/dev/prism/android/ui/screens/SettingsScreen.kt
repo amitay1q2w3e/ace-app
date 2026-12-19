@@ -129,6 +129,10 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
 
         SectionHeader("Video")
         GroupCard {
+            GroupRow("Watch while it downloads", icon = AceIcons.PlayArrow, iconColor = Brand.violet) {
+                PrismSwitch(prefs.watchWhileSaving) { on -> vm.updatePrefs { it.copy(watchWhileSaving = on) } }
+            }
+            RowDivider(inset = 59.dp)
             Box {
                 GroupRow(
                     "Preferred quality", icon = AceIcons.HighQuality, iconColor = Brand.violet,

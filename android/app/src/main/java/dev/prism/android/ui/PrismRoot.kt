@@ -101,6 +101,8 @@ fun PrismRoot(
     val inPip by pip.collectAsStateWithLifecycle()
     val openPlayer by playerRequests.collectAsStateWithLifecycle()
     LaunchedEffect(openPlayer) { if (openPlayer) { showPlayer = true; onPlayerHandled() } }
+    val watchNow by vm.openPlayer.collectAsStateWithLifecycle()
+    LaunchedEffect(watchNow) { if (watchNow) { showPlayer = true; vm.openPlayer.value = false } }
     // The position moves on its own while playing; refresh it for the progress bars.
     LaunchedEffect(now?.isPlaying) {
         while (now?.isPlaying == true) { vm.playback.publish(); kotlinx.coroutines.delay(500) }

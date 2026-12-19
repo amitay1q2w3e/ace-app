@@ -286,6 +286,18 @@ object MediaEngine {
         return pick?.url ?: info.url?.takeIf { it.startsWith("https://") } ?: throw java.io.IOException("No playable sound was found.")
     }
 
+    /** What to stream so a video can be watched while it downloads at [maxHeight] lines (0 = best). */
+    fun watchLinks(context: Context, url: String, maxHeight: Int, poToken: String = ""): WatchLinks {
+        ensureReady(context)
+        val info = withRetries(context, url) { attempt -> usingEngine { YoutubeDL.getInstance().getInfo(base(url, attempt, poToken)) } }
+        val formats = info.formats.orEmpty().mapNotNull { f ->
+            f.url?.takeIf { it.isNotBlank() }?.let { WatchFmt(it, f.ext, f.vcodec, f.acodec, f.height, f.tbr) }
+        }
+        return WatchLinks.pick(formats, maxHeight)
+            ?: info.url?.takeIf { it.startsWith("https://") }?.let { WatchLinks(it) }
+            ?: throw java.io.IOException("No stream to watch was found.")
+    }
+
     fun analyze(context: Context, url: String, preferH264: Boolean, poToken: String = ""): MediaInfo {
         ensureReady(context)
         val info = withRetries(context, url) { attempt -> usingEngine { YoutubeDL.getInstance().getInfo(base(url, attempt, poToken)) } }

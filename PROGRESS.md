@@ -184,3 +184,11 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Browse: ad and pop-up blocker (curated host list, gesture-gated pop-ups, per-site allow, blocked count); Settings toggle.
 - Browse start page: saved sites under the address bar, editable (add, rename, address, move, remove).
 - 110 unit tests pass, lint 0 errors.
+
+## 3.0.6 (versionCode 16), published
+- Watch while it downloads (Settings > Video, on by default): a single video download starts playing at once.
+  - yt-dlp sites: engine/Watch.kt picks one combined file, or HD picture + sound paired (ace-pair: -> MergingMediaSource in PlaybackService).
+  - Page and direct-file videos play their own link.
+  - On completion the player swaps to the saved file at the same position (Playback.swap).
+  - The watched part is fetched twice (stream + download); the download engines are unchanged.
+- 116 unit tests pass, lint 0 errors.

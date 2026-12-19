@@ -139,6 +139,16 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
         withController { c -> if (c.mediaItemCount == 0) play(listOf(t)) else c.addMediaItem(c.currentMediaItemIndex + 1, itemOf(t)) }
     }
 
+    /** Puts [t] in place of the item [oldId] (if queued), at the same spot and position, still playing. */
+    fun swap(oldId: String, t: Track) = withController { c ->
+        val index = (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == oldId } ?: return@withController
+        tracks[t.id] = t
+        val current = index == c.currentMediaItemIndex
+        val pos = c.currentPosition
+        c.replaceMediaItem(index, itemOf(t))
+        if (current) c.seekTo(index, pos)
+    }
+
     fun toggle() = withController { if (it.isPlaying) it.pause() else { if (it.playbackState == Player.STATE_ENDED) it.seekTo(0); it.play() } }
     fun pause() = controller?.pause()
     fun next() = withController { it.seekToNext() }
