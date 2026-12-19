@@ -220,6 +220,10 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 }
             }
             RowDivider(inset = 59.dp)
+            GroupRow("Reduce motion", icon = AceIcons.Bolt, iconColor = Brand.gray) {
+                PrismSwitch(prefs.reduceMotion) { on -> vm.updatePrefs { it.copy(reduceMotion = on) } }
+            }
+            RowDivider(inset = 59.dp)
             GroupRow("Online suggestions", icon = AceIcons.Search, iconColor = Brand.sky) {
                 PrismSwitch(prefs.onlineSuggestions) { on -> vm.updatePrefs { it.copy(onlineSuggestions = on) } }
             }

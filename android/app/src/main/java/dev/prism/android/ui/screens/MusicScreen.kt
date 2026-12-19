@@ -91,8 +91,11 @@ fun MusicScreen(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Unit) 
             Spacer(Modifier.height(8.dp))
         }
     }
-    if (mode == 1) return GetMusicScreen(vm, bottomPadding, header = modes)
-    MyMusic(vm, bottomPadding, onOpenPlayer, modes)
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val now by vm.nowPlaying.collectAsStateWithLifecycle()
+    dev.prism.android.ui.components.MusicIntro(now?.track?.artwork, dev.prism.android.ui.components.reducedMotion(prefs.reduceMotion)) {
+        if (mode == 1) GetMusicScreen(vm, bottomPadding, header = modes) else MyMusic(vm, bottomPadding, onOpenPlayer, modes)
+    }
 }
 
 @Composable

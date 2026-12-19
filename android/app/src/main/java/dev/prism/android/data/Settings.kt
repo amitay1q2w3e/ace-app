@@ -42,6 +42,7 @@ data class Prefs(
     val preset: String = "ask",          // ask, music, video, lowdata, original (MediaOptions.PRESETS)
     val eqPreset: Int = -1,              // the phone's equalizer preset; -1 = off
     val bassBoost: Int = 0,              // 0 = off .. 1000
+    val reduceMotion: Boolean = false,   // no entrance animations
 )
 
 class Settings(context: Context) {
@@ -86,6 +87,7 @@ class Settings(context: Context) {
         preset = sp.getString("preset", "ask") ?: "ask",
         eqPreset = sp.getInt("eqPreset", -1),
         bassBoost = sp.getInt("bassBoost", 0),
+        reduceMotion = sp.getBoolean("reduceMotion", false),
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -127,6 +129,7 @@ class Settings(context: Context) {
             putString("preset", p.preset.takeIf { it in dev.prism.android.engine.MediaOptions.PRESETS } ?: "ask")
             putInt("eqPreset", p.eqPreset.coerceIn(-1, 30))
             putInt("bassBoost", p.bassBoost.coerceIn(0, 1000))
+            putBoolean("reduceMotion", p.reduceMotion)
         }
         _prefs.value = read()
     }

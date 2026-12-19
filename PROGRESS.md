@@ -81,6 +81,12 @@ Tester feedback, built overnight:
 - Faster: YouTube Music answers cached for 15 minutes (back, reopen and "more" are instant), shorter timeouts, start screen 0.8 s instead of 1.4 s.
 - Tests: 73 unit tests pass, lint 0 errors. A one-off live check (not committed): search 30 + next 30 with no overlap; Daft Punk all albums 11, 175 songs read in about 1.3 s; a cached page 4 ms. Not run on a phone.
 
+### 2026-12-19: Ace master spec, Phase 8 (design polish), not released
+- **Music entrance animation** (`ui/components/MusicIntro.kt`): dark purple wash, a pink-to-violet sound wave, the cover of what is playing (or the Ace picture) scaling in, then the Music screen rises in. About 0.9 s; touches and playback are never blocked; the mini-player is untouched. Plays once per app start, not on every return.
+- **Reduce motion:** new switch in Settings; the phone's "remove animations" setting is respected too. With either, Music simply appears.
+- **Not verified:** the animation was not watched on a phone (no device here).
+- **Tests:** 101 pass, lint 0 errors.
+
 ### 2026-12-19: Ace master spec, Phase 7 (media management), not released
 - Already there (audit): video player (full screen, picture-in-picture), Library with thumbnails, filter, search, multi-select, share, delete, missing-file detection, total size.
 - **Sorting:** Newest, Oldest, Largest, Name.
