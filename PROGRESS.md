@@ -200,3 +200,11 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Startup crash guard (safe/CrashGuard.kt): a crash within 15 s of start opens SafeModeActivity next time, which can install the latest version.
 - AppStartTest (Robolectric) starts the app, view model and main screen and fails on any crash; verified it fails on 3.0.6 code.
 - 122 unit tests pass, lint 0 errors.
+
+## 3.0.8 (versionCode 18), published
+- The update window can be closed with Later (back, outside tap or button); the update stays in Settings.
+- Settings > Previous version: saves the 3.0.5 APK to Downloads (hash-checked), opens Uninstall for Ace.
+  Android refuses an older version over a newer one, so going back means uninstall, then install the file.
+  Settings and app data are removed by the uninstall; Downloads and music on the phone stay.
+- latest.json "previous" points at the 3.0.5 files in commit 9c1184f (no new large files in the repo).
+- 126 unit tests pass, lint 0 errors.

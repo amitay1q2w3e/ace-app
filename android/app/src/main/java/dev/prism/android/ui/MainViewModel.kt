@@ -124,10 +124,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_updateProgress.value == null) checkForUpdate(quiet = true)
     }
 
+    /** The version the person chose "Later" for this session: not offered again until the app restarts. */
+    private var laterVersion: String? = null
+    /** The version before this one, for Settings → Previous version. */
+    val previous = MutableStateFlow<Updater.Previous?>(null)
+
+    /** Closes the update window without installing; the update stays available in Settings. */
+    fun dismissUpdate() {
+        laterVersion = _update.value?.version
+        _update.value = null
+    }
+
     fun checkForUpdate(quiet: Boolean = false) {
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Updater.check(getApplication()) } }
-            r.onSuccess { found ->
+            r.onSuccess { checked ->
+                val found = checked?.takeIf { it.version != laterVersion }
+                previous.value = Updater.previous()
                 if (_updateProgress.value == null) _update.value = found
                 if (found == null && !quiet) show("Ace ${Updater.current()} is the newest version")
             }.onFailure { if (!quiet) show("Couldn't check for updates. Check your connection.") }
@@ -135,6 +148,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissWhatsNew() { _whatsNew.value = null }
+
+    /**
+     * Saves the previous version's APK to Downloads (checked against its published hash). Android won't
+     * install an older version over a newer one, so the person uninstalls Ace first, then opens the file.
+     */
+    fun savePrevious(p: Updater.Previous, done: (String?) -> Unit) {
+        viewModelScope.launch {
+            val name = withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = Updater.download(getApplication(), dev.prism.android.update.Release(p.version, "", p.apkUrl, p.size, p.sha256), {})
+                    Updater.saveToDownloads(getApplication(), file, "Ace-${p.version}.apk")
+                }
+            }
+            name.onSuccess { show("Saved to Downloads as $it"); done(it) }
+            name.onFailure { show("Couldn't save ${p.version}. Check your connection and try again."); done(null) }
+        }
+    }
 
     fun installUpdate() {
         val r = _update.value ?: return

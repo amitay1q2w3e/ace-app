@@ -1,16 +1,31 @@
 {
-  "version": "3.0.7",
-  "notes": "Fixes 3.0.6 closing on start. If Ace ever closes while opening, it now shows a safe screen that can install the latest version.\nWatch while it downloads: press Download on a video and it starts playing at once, then moves to the saved file.\nAlso: free films online, ad and pop-up blocker, editable saved sites.",
+  "version": "3.0.8",
+  "notes": "Updates are no longer forced: tap Later to close the window. The update stays in Settings.\nNew: Settings > Previous version lets you go back to 3.0.5 (save it to Downloads, uninstall Ace, install the file).\nFixes the crash on start in 3.0.6 and includes watch while downloading, free films, ad and pop-up blocker and editable saved sites.",
   "apks": {
     "arm64": {
       "path": "updates/Ace-arm64.apk",
-      "size": 60799039,
-      "sha256": "20598251d994166bf67fbb7e16091ac1e7c87b1c11111260fe311cbf6172b437"
+      "size": 60805363,
+      "sha256": "fdd77c51c233289f96ab94d6d7ea3ff0cbb36672a759611c2e19647222fee89d"
     },
     "32bit": {
       "path": "updates/Ace-32bit.apk",
-      "size": 54145905,
-      "sha256": "26e8aad6c8187ea18acc4e51934d75dfd84d5072361576b95520c5e3e9fadc69"
+      "size": 54152229,
+      "sha256": "6c0b3cf7380c113ce35a9011658f572621bfd2dcc6017343acb8bfe4315973c5"
+    }
+  },
+  "previous": {
+    "version": "3.0.5",
+    "apks": {
+      "arm64": {
+        "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/9c1184f6efe65828fb95309bd80ddc845139da91/updates/Ace-arm64.apk",
+        "sha256": "31d2a0d6150271401a087e3260ce2ede4555ac55484dab67afca67bdbb20f5d0",
+        "size": 60776267
+      },
+      "32bit": {
+        "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/9c1184f6efe65828fb95309bd80ddc845139da91/updates/Ace-32bit.apk",
+        "sha256": "7c5dcdcb6b0698af77dfec0979f70be4bf5bba640dadc99d00ece9f02c38c2c0",
+        "size": 54123137
+      }
     }
   }
 }

@@ -79,6 +79,7 @@ private val QUALITIES = listOf(0 to "Best available", 2160 to "2160p (4K)", 1440
 fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> Unit) {
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val version by vm.engineVersion.collectAsStateWithLifecycle()
+    var showPrevious by remember { mutableStateOf(false) }
     val busy by vm.engineBusy.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var qualityMenu by remember { mutableStateOf(false) }
@@ -477,6 +478,11 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
             RowDivider()
             GroupRow("Version", value = BuildConfig.VERSION_NAME)
             RowDivider()
+            val previous by vm.previous.collectAsStateWithLifecycle()
+            previous?.let { p ->
+                GroupRow("Previous version", subtitle = "Go back to ${p.version}", chevron = true, onClick = { showPrevious = true })
+                RowDivider()
+            }
             GroupRow("Open-source licences", chevron = true, onClick = { licenses = true })
             RowDivider()
             GroupRow("Fair use", icon = null, subtitle = "Download only what you have the right to. Respect each site's terms.", onClick = null)
@@ -485,6 +491,40 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
         Text(
             "Ace was inspired by Prism for desktop by FortoGraphy (MIT). It shares no code with it.",
             style = PrismType.footnote, color = Prism.colors.tertiaryLabel, modifier = Modifier.padding(horizontal = 36.dp),
+        )
+    }
+
+    if (showPrevious) {
+        val p = vm.previous.collectAsStateWithLifecycle().value
+        var saved by remember { mutableStateOf<String?>(null) }
+        var saving by remember { mutableStateOf(false) }
+        val context = androidx.compose.ui.platform.LocalContext.current
+        AlertDialog(
+            onDismissRequest = { showPrevious = false },
+            title = { Text("Go back to ${p?.version ?: "the previous version"}") },
+            text = {
+                Column {
+                    Text(
+                        "Android doesn't let an older version install over a newer one, so going back takes three steps:\n\n" +
+                            "1. Save the older version to Downloads.\n" +
+                            "2. Uninstall Ace.\n" +
+                            "3. Open Downloads, tap the saved file and install it.\n\n" +
+                            "Downloads and music you saved stay on the phone. Ace's settings and its app data are removed when Ace is uninstalled.",
+                    )
+                    saved?.let { Text("Saved as $it. Now uninstall Ace.", modifier = Modifier.padding(top = 10.dp)) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = p != null && !saving, onClick = {
+                    saving = true
+                    vm.savePrevious(p!!) { name -> saving = false; saved = name }
+                }) { Text(if (saving) "Saving…" else "Save to Downloads") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:${context.packageName}")))
+                }) { Text("Uninstall Ace") }
+            },
         )
     }
 

@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -275,8 +274,7 @@ fun PrismRoot(
     val whatsNew by vm.whatsNew.collectAsStateWithLifecycle()
     update?.let { r ->
         AlertDialog(
-            onDismissRequest = {},
-            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+            onDismissRequest = vm::dismissUpdate,
             title = { Text("Ace ${r.version} is available") },
             text = {
                 Text(
@@ -298,6 +296,9 @@ fun PrismRoot(
                         }) { Text(labels[stage]) }
                     }
                 }
+            },
+            dismissButton = {
+                if (updateProgress == null) TextButton(onClick = vm::dismissUpdate) { Text("Later") }
             },
         )
     }

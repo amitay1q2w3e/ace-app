@@ -4,12 +4,16 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.ContentValues
 import android.content.pm.PackageInstaller
+import android.os.Environment
+import android.provider.MediaStore
 import android.os.Build
 import androidx.core.content.edit
 import dev.prism.android.BuildConfig
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -78,11 +82,34 @@ object Updater {
     }
 
     /** The newest release if it is newer than this app, else null. Blocks: call off the main thread. */
+    /** The version before the newest one, so a person can go back to it (see [parsePrevious]). */
+    data class Previous(val version: String, val apkUrl: String, val sha256: String, val size: Long)
+
+    @Volatile private var lastPrevious: Previous? = null
+    /** The previous version named in the last update check, or null. */
+    fun previous(): Previous? = lastPrevious
+
+    /** Reads the optional "previous" entry of the update file. Only this repository's GitHub files are accepted. */
+    internal fun parsePrevious(json: String, is64: Boolean): Previous? {
+        val root = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return null
+        val prev = root["previous"] as? JsonObject ?: return null
+        val a = (prev["apks"] as? JsonObject)?.get(if (is64) "arm64" else "32bit") as? JsonObject ?: return null
+        val url = (a["url"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        if (!url.startsWith("https://raw.githubusercontent.com/$REPO/") || !url.endsWith(".apk")) return null
+        val sha = (a["sha256"] as? JsonPrimitive)?.contentOrNull.orEmpty().lowercase()
+        if (!Regex("^[0-9a-f]{64}$").matches(sha)) return null
+        val version = (prev["version"] as? JsonPrimitive)?.contentOrNull.orEmpty().trimStart('v', 'V')
+        if (version.isBlank()) return null
+        return Previous(version, url, sha, (a["size"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: -1)
+    }
+
     fun check(context: Context): Release? {
         val c = open(API).apply { setRequestProperty("Cache-Control", "no-cache") }
         try {
             if (c.responseCode != 200) throw IOException("GitHub answered ${c.responseCode}")
-            val r = parse(c.inputStream.bufferedReader().readText(), Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
+            val body = c.inputStream.bufferedReader().readText()
+            lastPrevious = parsePrevious(body, Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
+            val r = parse(body, Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
             state(context).edit { putLong(LAST_CHECK, System.currentTimeMillis()) }
             return r?.takeIf { isNewer(it.version, current()) }
         } finally {
@@ -126,6 +153,31 @@ object Updater {
             c.disconnect()
         }
         return out
+    }
+
+    /**
+     * Copies a verified APK into the public Downloads folder (so it survives uninstalling Ace) and returns
+     * its name. The file is removed again if the copy fails.
+     */
+    fun saveToDownloads(context: Context, apk: File, name: String): String {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("Can't write to Downloads")
+        try {
+            resolver.openOutputStream(uri)?.use { o -> apk.inputStream().use { it.copyTo(o) } } ?: throw IOException("Can't write to Downloads")
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+        } catch (t: Throwable) {
+            resolver.delete(uri, null, null)
+            throw t
+        } finally {
+            apk.delete()
+        }
+        return name
     }
 
     /** Hands the APK to Android's installer, which asks the person to confirm. */
