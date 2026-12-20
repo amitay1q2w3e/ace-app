@@ -3,6 +3,7 @@ package dev.prism.android.engine
 import android.content.Context
 import dev.prism.android.data.Kind
 import dev.prism.android.data.Prefs
+import java.util.concurrent.CancellationException
 
 /** What a link turned out to be. */
 sealed interface Analysis {
@@ -36,6 +37,7 @@ object Analyzer {
                 // yt-dlp has no sign-in either: it would only wait longer and say the same.
                 return Analysis.Failed(url, t.message ?: "This post needs a sign-in.", "Page: sign-in page shown")
             } catch (t: Throwable) {
+                rethrowIfInterrupted(t)
                 pageError = t
                 if (!prefs.ytdlpFallback) return Analysis.Failed(url, t.message ?: "Couldn't read the page.", t.toString())
             }
@@ -45,15 +47,27 @@ object Analyzer {
 
     private fun analyzeOther(context: Context, url: String, preferH264: Boolean, poToken: String, pageError: Throwable?): Analysis {
         if (Playlists.isPlaylistLink(url)) {
-            runCatching { Playlists.analyze(context, url) }.getOrNull()?.let { if (it.entries.size > 1) return Analysis.Playlist(url, it) }
+            val playlist = try {
+                Playlists.analyze(context, url)
+            } catch (t: Throwable) {
+                rethrowIfInterrupted(t)
+                null
+            }
+            playlist?.let { if (it.entries.size > 1) return Analysis.Playlist(url, it) }
         }
-        val probe = runCatching { SegmentedDownloader.probe(url) }.getOrNull()
+        val probe = try {
+            SegmentedDownloader.probe(url)
+        } catch (t: Throwable) {
+            rethrowIfInterrupted(t)
+            null
+        }
         if (probe != null && !probe.isWebPage && !probe.isStreamManifest && isRealFile(probe)) {
             return Analysis.File(url, probe, kindOf(probe.mimeType, probe.fileName))
         }
         return try {
             Analysis.Media(url, MediaEngine.analyze(context, url, preferH264, poToken))
         } catch (t: Throwable) {
+            rethrowIfInterrupted(t)
             if (probe != null && !probe.isWebPage && !probe.isStreamManifest) {
                 Analysis.Failed(url, "This link doesn't lead to a video: the server answers with ${probe.mimeType.ifBlank { "unknown data" }}" +
                     (if (probe.totalBytes >= 0) " (${probe.totalBytes} bytes)." else "."))
@@ -65,6 +79,13 @@ object Analyzer {
                     listOfNotNull(pageError?.let { "Page: ${it.message}" }, MediaEngine.rawError(t)).joinToString("\n").ifBlank { null },
                 )
             }
+        }
+    }
+
+    private fun rethrowIfInterrupted(t: Throwable) {
+        if (t is InterruptedException || t is CancellationException || Thread.currentThread().isInterrupted) {
+            if (t is InterruptedException) Thread.currentThread().interrupt()
+            throw t
         }
     }
 

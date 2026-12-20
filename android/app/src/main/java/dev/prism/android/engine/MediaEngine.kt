@@ -12,6 +12,7 @@ import dev.prism.android.data.DownloadTask
 import dev.prism.android.data.Kind
 import dev.prism.android.data.Prefs
 import java.io.File
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantReadWriteLock
@@ -257,7 +258,11 @@ object MediaEngine {
                 clearCache(context)
                 return true
             }
-        } catch (_: Exception) {
+        } catch (t: Exception) {
+            if (t is InterruptedException || t is CancellationException || Thread.currentThread().isInterrupted) {
+                if (t is InterruptedException) Thread.currentThread().interrupt()
+                throw t
+            }
         } finally {
             write.unlock()
         }
@@ -460,7 +465,9 @@ object MediaEngine {
     }
 
     /** True for the exceptions a stopped run ends with. */
-    fun isCanceled(t: Throwable) = t is YoutubeDL.CanceledException || t is DownloadCanceledException
+    fun isCanceled(t: Throwable) =
+        t is YoutubeDL.CanceledException || t is DownloadCanceledException ||
+            t is InterruptedException || t is CancellationException || Thread.currentThread().isInterrupted
 
     /** The first "ERROR:" line of yt-dlp, worded for people. */
     fun friendlyError(t: Throwable): String = friendlyError(t.message ?: t.javaClass.simpleName)

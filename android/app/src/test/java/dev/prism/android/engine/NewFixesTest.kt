@@ -65,6 +65,12 @@ class NewFixesTest {
         assertFalse(MediaEngine.isRetryable(Exception("ERROR: Unsupported URL: https://x")))
     }
 
+    @Test fun interruptionIsCancellationNotARetryableFailure() {
+        assertTrue(MediaEngine.isCanceled(InterruptedException()))
+        assertTrue(MediaEngine.isCanceled(java.util.concurrent.CancellationException()))
+        assertFalse(MediaEngine.isRetryable(InterruptedException()))
+    }
+
     @Test fun realFileProbe() {
         fun probe(mime: String, size: Long) = ProbeResult(
             finalUrl = "https://x/y", totalBytes = size, acceptsRanges = true, mimeType = mime,

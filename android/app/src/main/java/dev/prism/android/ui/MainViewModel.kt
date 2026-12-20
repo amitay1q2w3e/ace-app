@@ -31,10 +31,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
+import java.util.concurrent.CancellationException
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val prism = app as PrismApp
@@ -189,12 +189,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         analyzeJob?.cancel()
         _analysis.value = Analysis.Loading(url)
         analyzeJob = viewModelScope.launch {
-            // Never "Looking at the link…" for ever: after the limit, say so (the work is left to end on its own).
             val p = prefs.value
-            val work = viewModelScope.async(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, p) }
-            val result = withTimeoutOrNull(analyzeLimitMs(p)) { work.await() } ?: run {
-                work.cancel()
-                Analysis.Failed(url, "The site took too long to answer. Check your connection and try again.", "Timed out after ${analyzeLimitMs(p) / 1000} s")
+            val result = AnalysisDeadline.run(analyzeLimitMs(p), { timedOut(url, p) }) {
+                analyzeBlocking(url, p)
             }
             settle(url, result)
         }
@@ -212,14 +209,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         analyzeJob?.cancel()
         _analysis.value = Analysis.Loading(first)
         analyzeJob = viewModelScope.launch {
-            var failure: Analysis.Failed? = null
-            for (url in urls) {
-                val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value) }
-                if (result !is Analysis.Failed) return@launch settle(first, result)
-                if (failure == null) failure = result.copy(url = first)
-                if (_analysis.value != Analysis.Loading(first)) return@launch
+            val p = prefs.value
+            val result = AnalysisDeadline.run(analyzeLimitMs(p), { timedOut(first, p) }) {
+                var failure: Analysis.Failed? = null
+                for (url in urls) {
+                    val next = analyzeBlocking(url, p)
+                    if (next !is Analysis.Failed) return@run next
+                    if (failure == null) failure = next.copy(url = first)
+                }
+                failure ?: timedOut(first, p)
             }
-            failure?.let { settle(first, it) }
+            settle(first, result)
         }
     }
 
@@ -329,11 +329,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lastSearch = null
         _analysis.value = Analysis.Loading(q)
         analyzeJob = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    Analysis.Search(q, site, Playlists.search(getApplication(), q, site, prefs.value.searchResults))
-                } catch (t: Throwable) {
-                    Analysis.Failed(q, "Search didn't work. ${MediaEngine.friendlyError(t)}", MediaEngine.rawError(t))
+            val p = prefs.value
+            val result = AnalysisDeadline.run(analyzeLimitMs(p), { timedOut(q, p) }) {
+                runInterruptible(Dispatchers.IO) {
+                    try {
+                        Analysis.Search(q, site, Playlists.search(getApplication(), q, site, p.searchResults))
+                    } catch (t: Throwable) {
+                        if (t is CancellationException || t is InterruptedException || Thread.currentThread().isInterrupted) throw t
+                        Analysis.Failed(q, "Search didn't work. ${MediaEngine.friendlyError(t)}", MediaEngine.rawError(t))
+                    }
                 }
             }
             settle(q, result)
@@ -346,7 +350,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         analyzeJob?.cancel()
         _analysis.value = Analysis.Loading(url)
         analyzeJob = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, prefs.value.copy(pageFirst = false)) }
+            val p = prefs.value.copy(pageFirst = false)
+            val result = AnalysisDeadline.run(analyzeLimitMs(p), { timedOut(url, p) }) {
+                analyzeBlocking(url, p)
+            }
             settle(url, result)
         }
     }
@@ -424,9 +431,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             for ((i, url) in links.withIndex()) {
                 _batchWork.value = "Adding links · ${i + 1} of ${links.size}"
                 if (tasks.value.any { it.url == url }) { skipped++; continue }
-                val result = withContext(Dispatchers.IO) {
-                    withTimeoutOrNull(analyzeLimitMs(p)) { Analyzer.analyze(getApplication(), url, p) }
-                }
+                val result = AnalysisDeadline.run(analyzeLimitMs(p), { timedOut(url, p) }) { analyzeBlocking(url, p) }
                 val before = tasks.value.size
                 when (result) {
                     is Analysis.Media -> MediaOptions.forPreset(result.info.options, p.preset, p.videoQuality, p.audioFormat)?.let { downloads.addMedia(result.info, it) }
@@ -445,6 +450,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             show(listOfNotNull("Added $added", "$skipped already there".takeIf { skipped > 0 }, "$failed couldn't be read".takeIf { failed > 0 }).joinToString(" · "))
         }
     }
+
+    private suspend fun analyzeBlocking(url: String, p: Prefs): Analysis =
+        runInterruptible(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, p) }
+
+    private fun timedOut(url: String, p: Prefs) =
+        Analysis.Failed(
+            url,
+            "The site took too long to answer. Check your connection and try again.",
+            "Timed out after ${analyzeLimitMs(p) / 1000} s",
+        )
 
     private val _artistWork = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** What "download all albums" is doing right now, or null. */
