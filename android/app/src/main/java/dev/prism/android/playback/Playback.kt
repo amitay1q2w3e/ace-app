@@ -2,6 +2,7 @@ package dev.prism.android.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.core.content.ContextCompat
@@ -51,6 +52,8 @@ data class NowPlaying(
 class Playback(private val context: Context, private val prefs: () -> Prefs) {
     private var controller: MediaController? = null
     private var future: ListenableFuture<MediaController>? = null
+    /** Bumped by [stop], so a controller that connects after a stop is released, not used. */
+    private var generation = 0
     private val pending = mutableListOf<(MediaController) -> Unit>()
     private val tracks = mutableMapOf<String, Track>()
     private val positions = context.getSharedPreferences("ace_positions", Context.MODE_PRIVATE)
@@ -73,9 +76,11 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
         if (future != null) return
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val f = MediaController.Builder(context, token).buildAsync()
+        val gen = generation
         future = f
         f.addListener({
             val c = runCatching { f.get() }.getOrNull()
+            if (gen != generation) { c?.release(); return@addListener }
             if (c == null) { future = null; pending.clear(); return@addListener }
             controller = c
             c.addListener(listener)
@@ -163,10 +168,22 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
     }
     fun setSpeed(speed: Float) = withController { it.setPlaybackSpeed(speed.coerceIn(0.5f, 2f)) }
 
+    /**
+     * Fully stops playback: saves the position, clears the queue, releases the controller and
+     * stops the service (which releases the player). The next play reconnects from scratch.
+     * Used by the mini-player's ×, which used to only hide the mini-player.
+     */
     fun stop() {
         savePosition()
-        controller?.run { stop(); clearMediaItems() }
-        publish()
+        generation++
+        pending.clear()
+        tracks.clear()
+        val c = controller
+        controller = null
+        future = null
+        c?.run { stop(); clearMediaItems(); release() }
+        _now.value = null
+        runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
     }
 
     /** The current position, read fresh (the state flow is updated on events, not every frame). */

@@ -70,10 +70,13 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
-    /** Swiping Ace away stops the music only when nothing is playing. */
+    /** Swiping Ace away stops the service when nothing is playing or shown; playing music keeps going. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         val p = session?.player
-        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
+        if (p == null || shouldStopOnTaskRemoved(p.playWhenReady, p.mediaItemCount, p.playbackState == androidx.media3.common.Player.STATE_ENDED)) {
+            p?.run { stop(); clearMediaItems() }
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
@@ -117,5 +120,9 @@ class PlaybackService : MediaSessionService() {
 
     companion object {
         const val ACTION_SHOW_PLAYER = "dev.prism.android.SHOW_PLAYER"
+
+        /** Nothing queued, paused, or finished: swipe-away stops the service. Buffering/playing keeps it. */
+        internal fun shouldStopOnTaskRemoved(playWhenReady: Boolean, mediaItemCount: Int, ended: Boolean) =
+            mediaItemCount == 0 || !playWhenReady || ended
     }
 }
