@@ -9,3 +9,4 @@
 2026-12-20 18:10 Bangkok | Duet | TEAM_FLOW.md added (flow, fastest loop, possible uses) | Cost: 0
 2026-12-20 18:01 Bangkok | Duet | Applied Muse cleanup note: old MAILBOX lines moved to sync/archive/ | Cost: 0
 2026-12-20 18:16 Bangkok | Duet | NEXT_RELEASE.md added (item 7 left off; items 6 and 8 flagged) | Cost: 0
+2026-12-20 18:19 Bangkok | Duet | NEXT_RELEASE items 6 and 8 updated with Amitay's answers | Cost: 0

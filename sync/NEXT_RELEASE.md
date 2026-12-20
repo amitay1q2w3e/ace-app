@@ -8,9 +8,9 @@ Plan as written by Amitay: Muse may write fixes as PRs on muse/* branches before
 3. Leaving Browse or closing the player stops loading, prefetch, buffering and download previews, and clears the cache. Suggested pieces: WebView stopLoading/onPause/destroy; pause iframe and shadow-DOM audio; cancellable stream-link prefetch; StreamLinks.get() can block up to 90 s.
 4. Faster first launch; find the slowdown since 3.0.5.
 5. Review and reduce network traffic.
-6. Recommended sites for quick launch in the in-app browser. Open question: only official, legal sites should be listed. Amitay to decide the list.
+6. Quick-launch sites in the in-app browser: the 8 sites the app already offers (YouTube, Instagram, TikTok, Facebook, X, Vimeo, SoundCloud, Archive). Amitay's answer: "Everything", legal sources only, Code's pick. Before release, Code checks each site's terms for the way the app uses it.
 7. (Left off for now; see note.)
-8. Settings: roll back to a recent version. Open question: Android won't install an older version over a newer one, so this would stay an uninstall-then-install path, as in 3.0.8. Amitay to decide whether to offer more than the last version.
+8. Settings: roll back to any of the last 3 versions, skipping known-broken builds (3.0.6 is skipped). Amitay's answer: OK. Each rollback is an uninstall-then-install path, as in 3.0.8. Versions offered: 3.0.7 (commit d60288c), 3.0.5 (commit 9c1184f), 3.0.1 (commit c2bfae7). Code verifies each old APK is in its commit before offering it.
 9. Idea from Muse: a free GitHub Actions emulator launch check on each push and PR. The signing key stays out of CI.
 10. Release notes include a short personal note for Yosef, written by Muse. Yosef reviews it.
 
