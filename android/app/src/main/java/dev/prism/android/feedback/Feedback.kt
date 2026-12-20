@@ -13,12 +13,8 @@ import dev.prism.android.BuildConfig
  */
 object Feedback {
 
-    /**
-     * TODO(owner): set the real feedback inbox address before release.
-     * Placeholder on purpose: no support address exists in the repo yet,
-     * and a personal address must not be hardcoded without the owner's say.
-     */
-    const val FEEDBACK_EMAIL = "CHANGE_ME_FEEDBACK_INBOX@example.com"
+    /** Feedback inbox address, set by the owner (approved 2026-12-20). */
+    const val FEEDBACK_EMAIL = "piercing.academyil@gmail.com"
 
     const val SUBJECT = "Ace feedback"
 
