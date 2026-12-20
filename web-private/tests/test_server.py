@@ -822,3 +822,23 @@ class TestV14Fixes(unittest.TestCase):
         server.terminate_proc(proc)
         self.assertIsNotNone(proc.wait(timeout=5))
         server.terminate_proc(None)  # no-op, must not raise
+
+
+class TestV15Simplify(unittest.TestCase):
+    def test_unsupported_error_plain_no_jargon(self):
+        msg = server.JobManager._friendly_error(
+            ["ERROR: Unsupported URL: https://example.com/x"])
+        self.assertNotIn("yt-dlp", msg)
+        self.assertIn("original video page", msg)
+
+    def test_clear_failed_only_removes_failed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = server.Config(); cfg.download_dir = Path(tmp)
+            mgr = server.JobManager(cfg)
+            for status in ("error", "cancelled", "done", "queued"):
+                job = server.Job("https://example.com/x", "audio")
+                job.status = status
+                mgr.jobs[job.id] = job
+            self.assertEqual(mgr.clear_failed(), 2)
+            self.assertEqual(sorted(j.status for j in mgr.jobs.values()),
+                             ["done", "queued"])

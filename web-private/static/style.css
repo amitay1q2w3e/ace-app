@@ -359,3 +359,25 @@ body[data-mode="simple"]:not(.quality-open) #qualityField{display:none}
 .job-title,.search-title,.player-title,#analyzeTitle{unicode-bidi:plaintext; text-align:start}
 .thumb-wrap{display:inline-flex; flex:none}
 .thumb-wrap .job-icon{align-self:center}
+
+/* --- v1.5 simplify (cobalt one-action / AriaNg queue patterns) --- */
+.steps{display:flex; gap:8px; flex-wrap:wrap; list-style:none; padding:0; margin:12px 0 4px}
+.steps li{display:inline-flex; align-items:center; gap:7px; font-size:13px; font-weight:700;
+  color:var(--muted); border:1px solid var(--line); background:var(--card2);
+  padding:6px 12px 6px 7px; border-radius:99px; white-space:nowrap}
+.steps li b{display:grid; place-items:center; width:20px; height:20px; border-radius:50%;
+  background:var(--card); color:var(--accent); font-size:12px}
+body[data-mode="simple"] .quality-summary{display:flex; background:var(--card2);
+  color:var(--text); border:1.5px solid var(--line)}
+.quality-summary-main{min-width:0; overflow-wrap:anywhere}
+.quality-summary-main .muted{font-size:15px}
+body[data-mode="simple"]:not(.quality-open) #qualityField{display:none !important}
+body[data-mode="simple"] .trip-btn,body[data-mode="simple"] #openLinkBtn{display:none !important}
+.ready-line{margin:12px 0 0; color:var(--good); font-weight:700; font-size:15px}
+.queue-tools{margin-top:0 !important}
+.list.jobs li{padding:13px}
+.job-actions .primary{flex:1.4}
+.job-actions .secondary{flex:1}
+@media (prefers-color-scheme: light){
+  body[data-mode="simple"] .quality-summary{background:var(--card2); color:var(--text)}
+}

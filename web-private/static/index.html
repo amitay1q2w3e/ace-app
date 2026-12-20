@@ -14,7 +14,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon.svg">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=1.5.0">
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
@@ -74,7 +74,7 @@
             <button type="button" data-mode="all" class="seg" role="radio" aria-checked="false">All features</button>
           </div>
         </div>
-        <p class="steps" aria-hidden="true"><span>1 Paste</span><span>2 Download</span><span>3 Save to Files</span></p>
+        <ol class="steps" aria-label="How Ace works"><li><b>1</b> Paste</li><li><b>2</b> Download</li><li><b>3</b> Save to Files</li></ol>
         <label for="url">Link</label>
         <div class="url-wrap">
           <textarea id="url" rows="2" inputmode="url" autocomplete="off"
@@ -104,8 +104,7 @@
         </div>
 
         <button id="qualitySummary" class="quality-summary" type="button" aria-expanded="false" aria-controls="qualityField">
-          <span><strong id="qualitySummaryTitle">Best quality</strong>
-          <span class="muted small block" id="qualitySummarySub">Sharpest video · MP4 for Files / VLC</span></span>
+          <span class="quality-summary-main"><strong id="qualitySummaryTitle">Best quality</strong><span class="muted" id="qualitySummarySub"> · MP4</span></span>
           <span class="change-label">Change</span>
         </button>
         <fieldset class="quality-field" id="qualityField">
@@ -201,7 +200,7 @@
       <div class="card">
         <div class="row between">
           <h2>Queue</h2>
-          <button id="refreshQueue" class="text-btn" type="button">Refresh</button>
+          <span class="row gap queue-tools"><button id="clearFailedBtn" class="text-btn" type="button" hidden>Clear failed</button><button id="refreshQueue" class="text-btn" type="button">Refresh</button></span>
         </div>
         <div class="row gap" id="queueBulk" hidden>
           <button id="pauseAllBtn" class="secondary small-btn" type="button">Pause all</button>
@@ -412,6 +411,6 @@
 </div>
 
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="/app.js"></script>
+<script src="/app.js?v=1.5.0"></script>
 </body>
 </html>

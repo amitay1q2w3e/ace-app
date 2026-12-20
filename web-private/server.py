@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 import urllib.error
 import urllib.request
 
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
@@ -1222,9 +1222,20 @@ class JobManager:
         if "sign in" in low or "login" in low or "cookies" in low:
             return "This link needs a login. Ace Web does not use login cookies."
         if "unsupported url" in low:
-            return "That site/link is not supported by yt-dlp."
+            return "Ace can’t save from that site yet. Try the original video page link."
         last = tail[-1] if tail else "yt-dlp failed."
         return f"Download failed: {redact_log_line(last)[:400]}"
+
+    def clear_failed(self) -> int:
+        """AriaNg-style: drop failed/cancelled queue cards only."""
+        with self.lock:
+            dead = [j for j in self.jobs.values()
+                    if j.status in ("error", "cancelled")]
+            for j in dead:
+                self.jobs.pop(j.id, None)
+        for j in dead:
+            self._delete_job_dir(j)
+        return len(dead)
 
     def cleanup(self) -> None:
         # Kept and playlist items never auto-expire while kept/listed;
@@ -1473,6 +1484,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(409, {"error": "That download already finished.",
                                              "job": job.public(CONFIG.ttl_hours)})
             return self._send_json(200, job.public(CONFIG.ttl_hours))
+        if path == "/api/jobs/clear-failed":
+            if not self._require_auth():
+                return
+            removed = JOBS.clear_failed()
+            return self._send_json(200, {"removed": removed,
+                "jobs": [j.public(CONFIG.ttl_hours)
+                         for j in JOBS.list_jobs()]})
         if path in ("/api/jobs/pause-all", "/api/jobs/resume-all"):
             if not self._require_auth():
                 return
@@ -1740,7 +1758,7 @@ class Handler(BaseHTTPRequestHandler):
                     req, fp, code, msg, headers, newurl)
 
         req = urllib.request.Request(
-            url, headers={"User-Agent": "AceWebPrivate/1.4"})
+            url, headers={"User-Agent": "AceWebPrivate/1.5"})
         opener = urllib.request.build_opener(_CheckedRedirect())
         try:
             with opener.open(req, timeout=10) as resp:

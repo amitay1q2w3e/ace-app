@@ -197,9 +197,9 @@ $("lockBtn").addEventListener("click", async () => {
 
 /* ---------------- Simple / All features ---------------- */
 const QUALITY_LABELS = {
-  best: ["Best quality", "Sharpest video · MP4 for Files / VLC"],
-  smaller: ["Smaller file", "Up to 720p · faster, less storage · MP4"],
-  audio: ["Audio only", "Just the sound · tiny file · M4A"],
+  best: ["Best quality", " · MP4"],
+  smaller: ["Smaller file", " · up to 720p · MP4"],
+  audio: ["Audio only", " · M4A/MP3"],
 };
 function applyMode(next) {
   mode = next === "all" ? "all" : "simple";
@@ -508,10 +508,21 @@ function suggestionFor(error) {
   if (e.includes("age-restricted")) return "This video is age-restricted and needs a signed-in account. Ace never uses login cookies.";
   if (e.includes("private")) return "That video is private — try a public link.";
   if (e.includes("login")) return "It needs a login. Ace never uses login cookies — try a public link.";
-  if (e.includes("unsupported")) return "That site isn’t supported yet. Updating yt-dlp on the server fixes most of these.";
+  if (e.includes("unsupported") || e.includes("can’t save from that site") || e.includes("can't save from that site")) return "Try the original video page link instead of a share/short link.";
   if (e.includes("unavailable")) return "The video is unavailable or was removed. Check the link opens in Safari.";
   if (e.includes("full") || e.includes("quota")) return "The server disk is full. Delete old Library files or wait for auto-delete.";
   return "Check the link opens in Safari, then try again. Smaller file or Audio only sometimes works when Best fails.";
+}
+function shortError(error) {
+  const e = (error || "").trim();
+  if (!e) return "Try again, or try a different link.";
+  if (/unsupported|can.t save from that site/i.test(e))
+    return "Ace can’t save from that site yet. Try the original video page link.";
+  if (/bot-check|not a bot/i.test(e))
+    return "YouTube is bot-checking the server. Wait a bit and retry, or try SoundCloud.";
+  const clean = e.replace(/^Download failed:\s*/i, "").replace(/yt-dlp/gi, "Ace");
+  const first = clean.split(/(?<=[.!?])\s/)[0];
+  return first.length > 140 ? first.slice(0, 137) + "…" : first;
 }
 function jobCard(job, context) {
   const title = job.title || job.filename || hostOf(job.url || "") || "Download";
@@ -521,12 +532,16 @@ function jobCard(job, context) {
     : job.status === "queued" ? "Waiting"
     : job.status === "running" ? (STAGE_LABELS[STAGE_KEYS.indexOf(job.stage)] || "Working")
     : job.status === "cancelled" ? "Cancelled" : "Failed";
-  const meta = [
-    job.media_type === "audio" ? "Audio" : "Video",
-    job.quality === "best" ? "Best" : job.quality === "smaller" ? "Smaller" : "Audio only",
+  const ext = (job.filename || "").match(/\.([a-z0-9]{2,5})$/i);
+  const meta = job.status === "done" ? [
+    ext ? ext[1].toUpperCase() : (job.media_type === "audio" ? "Audio" : "Video"),
     job.duration ? fmtDuration(job.duration) : "",
     job.size_bytes ? fmtBytes(job.size_bytes) : "",
-    job.status === "done" ? (job.kept ? "Kept — never auto-deletes" : fmtLeft(job.expires_at)) : "",
+    job.kept ? "Kept" : fmtLeft(job.expires_at),
+  ].filter(Boolean).join(" · ") : [
+    job.media_type === "audio" ? "Audio" : "Video",
+    job.quality === "best" ? "Best" : job.quality === "smaller" ? "Smaller" : "",
+    job.duration ? fmtDuration(job.duration) : "",
   ].filter(Boolean).join(" · ");
   let body = "";
   if (job.status === "paused") {
@@ -555,10 +570,7 @@ function jobCard(job, context) {
          <button type="button" class="secondary small-btn" data-act="cancel" data-id="${job.id}">Cancel</button>
        </div>`;
   } else if (job.status === "done") {
-    body = `<div class="guidance"><strong>Ready to save.</strong>
-        <ol><li>Tap <em>Save file to Files</em> — Safari downloads it.</li>
-        <li>Open <em>Files</em> and find “${esc(job.filename)}”.</li>
-        <li>Tap it, then Share → <em>VLC</em> to play.</li></ol></div>
+    body = `<p class="ready-line">Ready — Save to Files, then open it in VLC.</p>
       <div class="job-actions">
         <a class="primary" href="${esc(job.download_url)}">Save file to Files</a>
         <button type="button" class="secondary small-btn" data-act="play" data-id="${job.id}">▶ Play here</button>
@@ -572,7 +584,7 @@ function jobCard(job, context) {
       </div>`;
   } else {
     body = `<div class="error-box"><strong>${job.status === "cancelled" ? "Cancelled." : "That download didn’t work."}</strong>
-        ${esc(job.error || "")}<br><span class="muted">${esc(suggestionFor(job.error))}</span></div>
+        <span>${esc(shortError(job.error))}</span></div>
       <div class="job-actions">
         <button type="button" class="secondary small-btn" data-act="retry" data-id="${job.id}">Try again</button>
         <button type="button" class="secondary small-btn" data-act="edit" data-id="${job.id}">Edit link</button>
@@ -587,7 +599,7 @@ function jobCard(job, context) {
     <div class="job-head">${thumb}
       <div class="job-main">
         <div class="job-title" dir="auto">${esc(title)}</div>
-        <div class="job-sub">${esc(job.filename && job.filename !== title ? job.filename + " · " : "")}${esc(meta)}</div>
+        <div class="job-sub">${esc(meta)}</div>
       </div>
       <span class="status-chip ${job.status}">${chip}</span>
     </div>${body}</li>`;
@@ -683,6 +695,7 @@ async function refreshJobs(render = true) {
       const visible = jobs.filter((j) => j.status !== "done" ||
         Date.now() / 1000 - j.created_at < 3600);
       $("queueEmpty").hidden = visible.length > 0;
+      $("clearFailedBtn").hidden = !visible.some((j) => j.status === "error" || j.status === "cancelled");
       $("queueList").innerHTML = visible.map((j) => jobCard(j, "queue")).join("");
       bindJobActions($("queueList"));
     }
@@ -702,6 +715,13 @@ function startPolling() {
 }
 function stopPolling() { clearTimeout(pollTimer); }
 $("refreshQueue").addEventListener("click", () => refreshJobs());
+$("clearFailedBtn").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/jobs/clear-failed", { method: "POST", body: "{}" });
+    toast(r.removed ? `Cleared ${r.removed} failed` : "Nothing to clear");
+    await refreshJobs();
+  } catch (e) { if (e.status === 401) return sessionExpired(); toast(e.message); }
+});
 
 /* ---------------- Library / Music ---------------- */
 let libFilter = "all";

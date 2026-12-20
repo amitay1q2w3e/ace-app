@@ -207,7 +207,7 @@ cd web-private
 python3 -m unittest discover -s tests -v
 ```
 
-32 tests cover auth, filename sanitizing, yt-dlp argument construction
+34 tests cover auth, filename sanitizing, yt-dlp argument construction
 (incl. exact formats/subtitles/MP3), Analyze parsing, stage parsing,
 URL/SSRF validation, Range parsing, Library keep/rename/delete/stream,
 settings clamping, cancel/retry, kept-files-survive-cleanup, ffmpeg absolute-path,
@@ -227,3 +227,12 @@ No copyrighted media is downloaded in tests.
   and copyright law where you live.
 - Single-user prototype: no user management, no public hardening review.
   Keep it private.
+
+## v1.5.0 simplify (2026-12-21)
+Cobalt-style one-action Simple screen (patterns only): link + quality
+summary row + sticky Download; quality cards hidden until Change.
+Stepper pills fixed, summary navy in dark UI, versioned assets +
+service-worker v4 (no stale CSS mix). Queue: one title + one meta line
+(MP3 · duration · size · expiry), Ready = one line + big Save button,
+Clear failed (AriaNg pattern), plain short errors (no yt-dlp jargon).
+All features unchanged in All features mode.
