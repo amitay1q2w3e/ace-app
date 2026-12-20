@@ -202,6 +202,26 @@ object MediaOptions {
         }
     }
 
+    /**
+     * The three plain choices shown first in the download sheet, in order, using only options
+     * the site really offers: best quality, a smaller file, and audio only. A choice is left
+     * out when it would pick the same option as an earlier one (a single video quality, say).
+     */
+    fun quickChoices(options: List<QualityOption>, audioFormat: String = "mp3"): List<Pair<String, QualityOption>> {
+        val videos = options.filter { it.kind == Kind.VIDEO }
+        val audios = options.filter { it.kind == Kind.AUDIO }
+        val best = videos.firstOrNull()
+        val alternatives = videos.filter { it.id != best?.id }
+        val smaller = alternatives.filter { it.height >= 360 }.minByOrNull { it.height }
+            ?: alternatives.minByOrNull { it.height }
+        val audio = audios.firstOrNull { it.audioFormat == audioFormat } ?: audios.firstOrNull()
+        val out = ArrayList<Pair<String, QualityOption>>()
+        if (best != null) out += "Best quality" to best
+        if (smaller != null && smaller.id != best?.id) out += "Smaller file" to smaller
+        if (audio != null && out.none { it.second.id == audio.id }) out += "Audio only" to audio
+        return out
+    }
+
     fun presetName(preset: String) = when (preset) {
         "music" -> "Music: MP3"
         "video" -> "Video: your resolution"

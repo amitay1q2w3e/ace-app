@@ -258,6 +258,11 @@ fun PrismRoot(
             onClassic = vm::analyzeClassic,
             onOpenResult = vm::openResult,
             onSearch = vm::search,
+            onOpenInBrowse = { url ->
+                vm.closeAnalysis()
+                tab = Tab.BROWSE
+                browser.load(url)
+            },
             canGoBack = vm.canGoBackToResults,
             onBack = { vm.backToResults() },
             onUpdateEngine = {
