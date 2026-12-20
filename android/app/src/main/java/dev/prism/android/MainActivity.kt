@@ -36,6 +36,12 @@ import dev.prism.android.ui.components.Tab
 import dev.prism.android.ui.theme.PrismTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
+internal fun isExternalLaunchAction(action: String?): Boolean = when (action) {
+    Intent.ACTION_SEND, PlaybackService.ACTION_SHOW_PLAYER,
+    Notifications.ACTION_SHOW_LIBRARY, Notifications.ACTION_SHOW_DOWNLOADS -> true
+    else -> false
+}
+
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
     private val tabRequests = MutableStateFlow<Tab?>(null)
@@ -66,6 +72,7 @@ class MainActivity : ComponentActivity() {
         }
         // Rotation keeps the activity (see the manifest); anything else that rebuilds it reopens the page.
         savedInstanceState?.getString(KEY_BROWSER_URL)?.takeIf(MediaSniffer::isHttp)?.let(browser::load)
+        externalLaunch.value = savedInstanceState?.getBoolean(KEY_EXTERNAL_LAUNCH) ?: false
         if (savedInstanceState == null) handle(intent)
         // Keep the floating-window settings current, so Android knows when it may shrink a playing video.
         lifecycleScope.launch {
@@ -117,6 +124,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_EXTERNAL_LAUNCH, externalLaunch.value)
         if (!::browser.isInitialized) return
         browser.state.value.url.takeIf(MediaSniffer::isHttp)?.let { outState.putString(KEY_BROWSER_URL, it) }
     }
@@ -133,11 +141,7 @@ class MainActivity : ComponentActivity() {
 
     /** A link shared from another app opens its analysis. Nothing downloads until the person taps Download. */
     private fun handle(intent: Intent?) {
-        if (intent?.action in setOf(
-                Intent.ACTION_SEND, PlaybackService.ACTION_SHOW_PLAYER,
-                Notifications.ACTION_SHOW_LIBRARY, Notifications.ACTION_SHOW_DOWNLOADS,
-            )
-        ) externalLaunch.value = true
+        externalLaunch.value = isExternalLaunchAction(intent?.action)
         when (intent?.action) {
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
@@ -226,5 +230,6 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
         const val KEY_BROWSER_URL = "browserUrl"
+        const val KEY_EXTERNAL_LAUNCH = "externalLaunch"
     }
 }
