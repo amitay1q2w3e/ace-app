@@ -117,6 +117,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (why != null) { show("Update failed: $why"); Updater.clearError() }
             }
         }
+        viewModelScope.launch {
+            downloads.persistenceWarning.collect { warning -> if (warning != null) show(warning) }
+        }
         playback.onError = { why -> show("Couldn't play it: ${why.take(100)}") }
         _whatsNew.value = runCatching { Updater.takeWhatsNew(app) }.getOrNull()
     }

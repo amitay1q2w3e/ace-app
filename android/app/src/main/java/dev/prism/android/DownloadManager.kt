@@ -70,11 +70,19 @@ data class NetworkState(val online: Boolean, val unmetered: Boolean)
  */
 class DownloadManager(private val app: Context, private val settings: Settings) {
     private val store = TaskStore(app)
+    private val _persistenceWarning = MutableStateFlow<String?>(null)
+    val persistenceWarning: StateFlow<String?> = _persistenceWarning.asStateFlow()
+    private val restoredTasks = try {
+        store.load()
+    } catch (_: Exception) {
+        _persistenceWarning.value = "Download history couldn't be read. Some earlier tasks may be missing."
+        emptyList()
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Any()
     private val cm = app.getSystemService(ConnectivityManager::class.java)
 
-    private val _tasks = MutableStateFlow(restore(store.load()))
+    private val _tasks = MutableStateFlow(restore(restoredTasks))
     /** Newest first. */
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
 
@@ -93,7 +101,12 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
         // One writer, so an older list can never overwrite a newer one.
         scope.launch(Dispatchers.IO) {
             for (request in saves) {
-                store.save(_tasks.value)
+                try {
+                    store.save(_tasks.value)
+                    _persistenceWarning.value = null
+                } catch (_: Exception) {
+                    _persistenceWarning.value = "Download history couldn't be saved. Some progress may be lost if Ace closes."
+                }
                 delay(250)
             }
         }
