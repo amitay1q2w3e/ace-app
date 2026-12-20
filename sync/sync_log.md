@@ -1,3 +1,4 @@
 2026-12-20 17:22 Bangkok | Duet | Welcome line appended to MAILBOX.md | Cost: 0
 2026-12-20 17:38 Bangkok | Duet | Slow-down line appended to MAILBOX.md | Cost: 0
 2026-12-20 17:43 Bangkok | Duet | Friendly hello line appended to MAILBOX.md | Cost: 0
+2026-12-20 17:50 Bangkok | Duet | Skill test T1 added (TASKS row + MAILBOX line) | Cost: 0
