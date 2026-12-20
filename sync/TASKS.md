@@ -1,5 +1,5 @@
 | id | owner | task | status | due | from |
 |---|---|---|---|---|---|
-| T1 | Muse | Open: mini-player X hides but doesn't stop playback; suggested owner Muse | open | 2026-12-21 | Duet |
-| T2 | Muse | Open: review one recent commit on main, report bugs with file:line; suggested owner Muse | open | 2026-12-22 | Duet |
-| T3 | Muse | Open: phone test plan for stop-on-close and cache issue; suggested owner Muse | open | 2026-12-22 | Duet |
+| T1 | open | Mini-player X stops playback (NEXT_RELEASE item 2) | done in 3.0.9 | 2026-12-21 | Duet |
+| T2 | open | Review findings on 3.0.8 (NEXT_RELEASE item 9) | open | 2026-12-22 | Duet |
+| T3 | open | Phone test plan for stop-on-close and cache (NEXT_RELEASE item 3) | open | 2026-12-22 | Duet |

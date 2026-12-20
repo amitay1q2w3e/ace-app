@@ -1,18 +1,20 @@
-# Next release: candidate list (FYI, suggestions for Yosef to consider)
+# Open items for the next release (neutral list)
 
-Timing (A approved on 2026-12-20): ASAP, not Tuesday. Muse writes fixes as PRs on muse/* branches. When Yosef or Amitay says "sync", Code reviews, runs the tests (the launch test must pass), merges, and publishes after Amitay's OK.
+Status as of 2026-12-20 (Bangkok). Each item: area, what is wrong, done when.
 
-## Candidate items
-1. The 8 findings in sync/T2_review.md. The high one first: the safe screen on a startup crash.
-2. Mini-player X stops playback, clears the queue and releases the player. Swipe-away stops the service when nothing is playing.
-3. Leaving Browse or closing the player stops loading, prefetch, buffering and download previews, and clears the cache. Suggested pieces: WebView stopLoading/onPause/destroy; pause iframe and shadow-DOM audio; cancellable stream-link prefetch; StreamLinks.get() can block up to 90 s.
-4. Faster first launch; find the slowdown since 3.0.5.
-5. Review and reduce network traffic.
-6. Quick-launch sites in the in-app browser: the 8 sites the app already offers (YouTube, Instagram, TikTok, Facebook, X, Vimeo, SoundCloud, Archive). Amitay's answer: "Everything", legal sources only, Code's pick. Before release, Code checks each site's terms for the way the app uses it.
-7. (Left off for now; see note.)
-8. Settings: roll back to any of the last 3 versions, skipping known-broken builds (3.0.6 is skipped). Amitay's answer: OK. Each rollback is an uninstall-then-install path, as in 3.0.8. Versions offered: 3.0.7 (commit d60288c), 3.0.5 (commit 9c1184f), 3.0.1 (commit c2bfae7). Code verifies each old APK is in its commit before offering it.
-9. Idea from Muse: a free GitHub Actions emulator launch check on each push and PR. The signing key stays out of CI.
-10. Release notes include a short personal note for Yosef, written by Muse. Yosef reviews it.
+| # | Area | What is wrong | Done when | Status |
+|---|---|---|---|---|
+| 1 | ui/PrismRoot, safe/ | Safe screen could not open when the crash happened in Application init | Crash in init opens the safe screen | Merged in 3.0.9 (PR #2) |
+| 2 | playback/Playback.kt, PlaybackService.kt | Mini-player X hid the bar but kept playing | X stops playback and clears the queue | Merged in 3.0.9 (PR #3) |
+| 3 | browser/, engine/ | Leaving Browse or closing the player keeps loading, prefetch, buffering and cache | Leaving stops loading and clears the cache; test on a phone | Open |
+| 4 | app start | First launch is slower than 3.0.5 | Cold start time measured and within 3.0.5 level | Open |
+| 5 | engine/, network | Network traffic is higher than needed | Traffic measured before and after a change | Open |
+| 6 | browser/ quick-launch | Quick-launch list has 8 sites; each needs a terms check | Each site's terms checked and noted in the repo | Open |
+| 7 | (left out) | Magnet-link download is not part of this release | n/a | Not planned |
+| 8 | update/Updater.kt, ui/screens/SettingsScreen.kt | Rollback offers only 3.0.5; list should cover the last 3 versions, skipping 3.0.6 | Each offered version's APK is verified against its commit before it is offered | Open |
+| 9 | sync/T2_review.md | Review findings on 3.0.8 (medium and low) | Each finding fixed or marked not applicable with a reason | Open |
+| 10 | release notes | Notes for Yosef | Notes reviewed by Yosef | Open |
 
-## Note on item 7
-The "paste a magnet link" download was left off. It is the torrent download path that was turned down earlier, and it would not go into this release.
+Notes:
+- Code reviews, tests and publishes. The launch test (AppStartTest) must pass before any publish.
+- Release only after Amitay's OK (RULES R2).
