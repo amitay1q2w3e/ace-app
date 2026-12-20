@@ -45,6 +45,14 @@ data class NowPlaying(
     val videoHeight: Int,
 )
 
+internal fun <T> deliverControllerResult(
+    result: Result<T>,
+    onReady: (T) -> Unit,
+    onFailure: () -> Unit,
+) {
+    result.fold(onSuccess = onReady, onFailure = { onFailure() })
+}
+
 /**
  * The app's one connection to [PlaybackService]: play a list, control it, and follow its state.
  * Remembers each track's position when [Prefs.resumePlayback] is on.
@@ -79,14 +87,23 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
         val gen = generation
         future = f
         f.addListener({
-            val c = runCatching { f.get() }.getOrNull()
-            if (gen != generation) { c?.release(); return@addListener }
-            if (c == null) { future = null; pending.clear(); return@addListener }
-            controller = c
-            c.addListener(listener)
-            pending.toList().forEach { it(c) }
-            pending.clear()
-            publish()
+            val result = runCatching { f.get() }
+            if (gen != generation) { result.getOrNull()?.release(); return@addListener }
+            deliverControllerResult(
+                result = result,
+                onReady = { c ->
+                    controller = c
+                    c.addListener(listener)
+                    pending.toList().forEach { it(c) }
+                    pending.clear()
+                    publish()
+                },
+                onFailure = {
+                    future = null
+                    pending.clear()
+                    onError?.invoke("Couldn't connect to the player. Try again.")
+                },
+            )
         }, ContextCompat.getMainExecutor(context))
     }
 
