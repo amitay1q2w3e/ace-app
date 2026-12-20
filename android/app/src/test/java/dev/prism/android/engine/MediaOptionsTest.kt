@@ -118,6 +118,11 @@ class MediaOptionsTest {
         // One video quality only: no duplicate Smaller file row.
         val single = listOf(QualityOption("v360", Kind.VIDEO, "360p", "MP4", 100, "b", height = 360))
         assertEquals(listOf("Best quality"), MediaOptions.quickChoices(single).map { it.first })
+        val lowResolution = listOf(
+            QualityOption("v720", Kind.VIDEO, "720p", "HD", 700, "b", height = 720),
+            QualityOption("v240", Kind.VIDEO, "240p", "MP4", 200, "b", height = 240),
+        )
+        assertEquals("v240", MediaOptions.quickChoices(lowResolution).last().second.id)
         // Audio-only media: just the audio choice.
         val audioOnly = opts.filter { it.kind == Kind.AUDIO }
         assertEquals(listOf("Audio only"), MediaOptions.quickChoices(audioOnly).map { it.first })

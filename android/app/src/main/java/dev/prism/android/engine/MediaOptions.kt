@@ -211,7 +211,9 @@ object MediaOptions {
         val videos = options.filter { it.kind == Kind.VIDEO }
         val audios = options.filter { it.kind == Kind.AUDIO }
         val best = videos.firstOrNull()
-        val smaller = videos.filter { it.height >= 360 }.minByOrNull { it.height } ?: videos.minByOrNull { it.height }
+        val alternatives = videos.filter { it.id != best?.id }
+        val smaller = alternatives.filter { it.height >= 360 }.minByOrNull { it.height }
+            ?: alternatives.minByOrNull { it.height }
         val audio = audios.firstOrNull { it.audioFormat == audioFormat } ?: audios.firstOrNull()
         val out = ArrayList<Pair<String, QualityOption>>()
         if (best != null) out += "Best quality" to best

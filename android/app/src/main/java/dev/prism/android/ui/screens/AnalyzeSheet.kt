@@ -172,7 +172,7 @@ private fun MediaChoice(info: MediaInfo, prefs: Prefs, onDownload: (MediaInfo, Q
     if (info.url.startsWith("http://", ignoreCase = true)) NotEncrypted()
     // Plain choices first; every exact quality stays one tap away under More options.
     val quick = MediaOptions.quickChoices(info.options, prefs.audioFormat)
-    var more by rememberSaveable(info.url) { mutableStateOf(false) }
+    var more by rememberSaveable(info.url) { mutableStateOf(chosenId !in quick.map { it.second.id }) }
     Spacer(Modifier.height(8.dp))
     GroupCard {
         quick.forEachIndexed { i, (label, option) ->
@@ -185,8 +185,8 @@ private fun MediaChoice(info: MediaInfo, prefs: Prefs, onDownload: (MediaInfo, Q
     }
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp)).clickable { more = !more }
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .clip(RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 12.dp)
+            .clickable { more = !more },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(if (more) "Fewer options" else "More options", style = PrismType.body, color = Prism.colors.accent, modifier = Modifier.weight(1f))
