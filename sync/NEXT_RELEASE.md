@@ -1,6 +1,6 @@
 # Next release: candidate list (FYI, suggestions for Yosef to consider)
 
-Plan as written by Amitay: Muse may write fixes as PRs on muse/* branches before Tue Dec 22 12:00 Bangkok. Code reviews, runs the tests (the launch test must pass), and publishes one release on Tuesday after Amitay's OK.
+Timing (A approved on 2026-12-20): ASAP, not Tuesday. Muse writes fixes as PRs on muse/* branches. When Yosef or Amitay says "sync", Code reviews, runs the tests (the launch test must pass), merges, and publishes after Amitay's OK.
 
 ## Candidate items
 1. The 8 findings in sync/T2_review.md. The high one first: the safe screen on a startup crash.
