@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.prism.android.BuildConfig
 import dev.prism.android.MainActivity
+import dev.prism.android.feedback.Feedback
 import dev.prism.android.update.Updater
 
 /**
@@ -52,12 +53,20 @@ class SafeModeActivity : ComponentActivity() {
                         Text("Ace ${BuildConfig.VERSION_NAME} closed while opening. Getting the latest version usually fixes it. Your downloads and settings are kept.")
                         Button(onClick = ::update, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Get the latest version") }
                         OutlinedButton(onClick = ::openAce, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Try opening Ace again") }
+                        OutlinedButton(onClick = ::reportCrash, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Report this crash") }
+                        Text("Reporting opens your email app with the details filled in. Nothing is sent until you tap Send.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
                         if (status.isNotEmpty()) Text(status)
                         if (error.isNotEmpty()) Text("Details: $error", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
+        }
+    }
+
+    private fun reportCrash() {
+        if (!Feedback.openCrashReport(this, CrashGuard.lastError(this))) {
+            status = "No email app found. Nothing was sent. You can email ${Feedback.FEEDBACK_EMAIL} instead."
         }
     }
 
