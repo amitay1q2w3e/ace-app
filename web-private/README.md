@@ -55,17 +55,39 @@ ACE_TOKEN='a-long-random-token' python3 server.py
 # http://127.0.0.1:8765
 ```
 
-## Keep it private (pick one)
+## Keep it private
+
+**Chosen default (free): Oracle Cloud Always Free ARM VM +
+Tailscale-only access.** $0, no public ports, iPhone reaches Ace
+over the tailnet with HTTPS via Tailscale Serve. Full step-by-step
+(signup warnings, capacity fallbacks, iPhone setup, test checklist,
+shutdown): **[deploy/oracle-free.md](deploy/oracle-free.md)**, with
+the idempotent installer **[deploy/install-oracle.sh](deploy/install-oracle.sh)**
+(`bash deploy/install-oracle.sh` from this folder on the VM).
+
+Everything around it is scaffolded with blank placeholder holes —
+start at **[deploy/SETUP_CHECKLIST.md](deploy/SETUP_CHECKLIST.md)**
+(what's done / what Amitay must do / what Muse does after
+credentials). Also: [deploy/terraform/](deploy/terraform/README.md)
+(OCI Always Free VM, SSH-only ingress, no public app port),
+[deploy/configure.sh](deploy/configure.sh) (post-credentials
+automation; refuses placeholder values),
+[deploy/ios-shortcut.md](deploy/ios-shortcut.md) (exact Shortcut
+recipe; unsigned `.shortcut` files don't import reliably),
+[deploy/SECRETS.md](deploy/SECRETS.md) (credentials only in Secure
+Vault / server `.env`, never chat/repo), and
+[deploy/ci/](deploy/ci/README.md) (CI workflow template + the
+`.github/workflows/` permission hole).
+
+Other options, briefly:
 
 1. **Small VPS + HTTPS reverse proxy** (Caddy/Nginx + Let's Encrypt).
    Proxy to `127.0.0.1:8765`, set `ACE_COOKIE_SECURE=1`.
    Example Caddyfile: `ace.example.com { reverse_proxy 127.0.0.1:8765 }`
-2. **Tailscale** on the server + iPhone: reach it over your tailnet,
-   nothing public. Use Tailscale Serve for HTTPS if you want a clean URL.
-3. **Cloudflare Tunnel** to `127.0.0.1:8765` with Cloudflare Access
+2. **Cloudflare Tunnel** to `127.0.0.1:8765` with Cloudflare Access
    in front, plus the Ace token as a second lock.
-4. **Home machine** (mini-PC / Raspberry Pi / always-on laptop) +
-   Tailscale. Cheapest; downloads use your home bandwidth/disk.
+3. **Home machine** (mini-PC / Raspberry Pi / always-on laptop) +
+   Tailscale. Downloads use your home bandwidth/disk.
 
 In all cases: strong `ACE_TOKEN`, HTTPS (or tailnet-only), keep the
 host updated. This is for one person — do not share the token/URL

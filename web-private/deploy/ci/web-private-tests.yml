@@ -1,0 +1,47 @@
+# Ace Web (web-private) CI — TEMPLATE, not yet active.
+#
+# Hole: this file lives in deploy/ci/ because the Muse GitHub App
+# may not have the `workflows` permission needed to create files
+# under .github/workflows/. To activate, Amitay/Code copies it to:
+#   .github/workflows/web-private-tests.yml
+# (adjust the paths filters if the repo layout changes).
+name: Ace Web (web-private) tests
+
+on:
+  push:
+    paths:
+      - "web-private/**"
+  pull_request:
+    paths:
+      - "web-private/**"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Unit tests
+        working-directory: web-private
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Shell syntax check
+        run: |
+          bash -n web-private/deploy/install-oracle.sh
+          bash -n web-private/deploy/configure.sh
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform format + validate (no credentials needed)
+        working-directory: web-private/deploy/terraform
+        run: |
+          terraform fmt -check
+          terraform init -backend=false
+          terraform validate

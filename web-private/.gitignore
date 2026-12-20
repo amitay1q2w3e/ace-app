@@ -2,3 +2,18 @@
 downloads/
 __pycache__/
 *.pyc
+
+# Terraform: state and real variable values are secret-bearing.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
+
+# Local deploy secrets / keys — never commit.
+*.pem
+*.key
+id_ed25519*
+tailscale-auth-key*
