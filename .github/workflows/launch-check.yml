@@ -48,16 +48,4 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: |
-            APK=$(ls apk/*.apk | head -1)
-            adb install -r "$APK"
-            adb logcat -c
-            adb shell am start -n dev.prism.android/.MainActivity
-            sleep 30
-            if ! adb shell pidof dev.prism.android >/dev/null; then
-              echo "Ace closed during start"; adb logcat -d | grep -E "FATAL EXCEPTION|dev.prism" | tail -60; exit 1
-            fi
-            if adb logcat -d | grep -q "FATAL EXCEPTION"; then
-              echo "Crash in log"; adb logcat -d | grep -B2 -A20 "FATAL EXCEPTION" | head -80; exit 1
-            fi
-            echo "Launch check passed"
+          script: bash scripts/launch_check.sh
