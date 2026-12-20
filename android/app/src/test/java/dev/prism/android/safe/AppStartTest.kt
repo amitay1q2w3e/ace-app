@@ -87,8 +87,10 @@ class AppStartTest {
         assertFalse(CrashGuard.isStartupCrash(healthy = true, sinceStartMs = 2_000))
     }
 
-    @Test fun describesTheErrorBriefly() {
-        val d = CrashGuard.describe(RuntimeException("outer", NullPointerException("inner")))
-        assertTrue(d.startsWith("NullPointerException: inner"))
+    @Test fun crashDescriptionOmitsExceptionMessages() {
+        val d = CrashGuard.describe(RuntimeException("outer https://example.test/private", NullPointerException("inner content://private")))
+        assertTrue(d.startsWith("NullPointerException"))
+        assertFalse(d.contains("example.test"))
+        assertFalse(d.contains("content://private"))
     }
 }

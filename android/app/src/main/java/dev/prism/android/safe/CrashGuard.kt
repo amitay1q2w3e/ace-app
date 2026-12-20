@@ -58,11 +58,11 @@ object CrashGuard {
 
     fun clear(context: Context) { prefs(context).edit().remove(STARTUP_CRASH).remove(ERROR).commit() }
 
-    /** The error's type and message and where it happened: no personal data. */
+    /** The error type and where it happened; exception messages can contain user-provided data. */
     internal fun describe(t: Throwable): String {
         val root = generateSequence(t) { it.cause }.last()
         val at = root.stackTrace.firstOrNull { it.className.startsWith("dev.prism") } ?: root.stackTrace.firstOrNull()
-        return (root.javaClass.simpleName + (root.message?.let { ": $it" } ?: "") + (at?.let { "\nat ${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } ?: "")).take(400)
+        return (root.javaClass.simpleName + (at?.let { "\nat ${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } ?: "")).take(400)
     }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
