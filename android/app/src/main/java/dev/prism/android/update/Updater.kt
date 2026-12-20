@@ -11,6 +11,14 @@ import android.provider.MediaStore
 import android.os.Build
 import androidx.core.content.edit
 import dev.prism.android.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -118,26 +126,84 @@ object Updater {
     }
 
 
-    /** Downloads the APK into the app's cache. [onProgress] gets 0..1. */
+    // ---- Download that survives leaving the screen ----
+    // The work runs in this application-level scope, not in a view model or activity, so leaving
+    // Ace's UI does not cancel it. If the whole process dies, the partial file below is resumed.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var job: Job? = null
+    private val _progress = MutableStateFlow<Float?>(null)
+    /** Update download progress 0..1, or null when no update download is running. */
+    val progress: StateFlow<Float?> = _progress.asStateFlow()
+    private val _error = MutableStateFlow<String?>(null)
+    /** Why the last background update failed, for the UI to show once; clear with [clearError]. */
+    val error: StateFlow<String?> = _error.asStateFlow()
+    fun clearError() { _error.value = null }
+
+    /** Downloads and installs [r] in the background; a second call while running does nothing. */
+    fun installInBackground(context: Context, r: Release) {
+        synchronized(this) {
+            if (job?.isActive == true) return
+            _error.value = null
+            _progress.value = 0f
+            val app = context.applicationContext
+            job = scope.launch {
+                try {
+                    val apk = download(app, r) { _progress.value = it }
+                    install(app, apk, r)
+                } catch (t: Throwable) {
+                    _error.value = t.message?.take(100) ?: "no connection"
+                } finally {
+                    _progress.value = null
+                }
+            }
+        }
+    }
+
+    /** Where to resume a partial download of [apkSize] bytes: its length, or 0 to start over. */
+    internal fun resumeOffset(partLength: Long, apkSize: Long): Long =
+        if (partLength > 0 && (apkSize <= 0 || partLength < apkSize)) partLength else 0L
+
+    /**
+     * Downloads the APK into the app's cache. [onProgress] gets 0..1.
+     * A partial file from an interrupted attempt is resumed with an HTTP Range request when the
+     * server allows it, and a finished, hash-verified file is reused as-is, so leaving Ace (or
+     * cancelling the installer) never restarts the download from zero.
+     */
     fun download(context: Context, r: Release, onProgress: (Float) -> Unit): File {
-        val out = File(context.cacheDir, "update.apk")
-        out.delete()
+        val tag = "${r.version}-${r.sha256.take(8)}".replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val out = File(context.cacheDir, "update-$tag.apk")
+        val part = File(context.cacheDir, "update-$tag.apk.part")
+        if (out.isFile && (r.apkSize <= 0 || out.length() == r.apkSize) &&
+            (r.sha256.isEmpty() || sha256(out) == r.sha256)) {
+            onProgress(1f); return out
+        }
+        var offset = resumeOffset(if (part.isFile) part.length() else 0L, r.apkSize)
+        if (offset == 0L) part.delete()
         var url = r.apkUrl
         var c = open(url)
+        if (offset > 0) c.setRequestProperty("Range", "bytes=$offset-")
         // GitHub sends release files through a redirect to its file host.
         repeat(5) {
             if (c.responseCode in 301..308) {
                 url = c.getHeaderField("Location") ?: throw IOException("Bad redirect")
                 if (!url.startsWith("https://")) throw IOException("Refusing a non-https download")
                 c.disconnect(); c = open(url)
+                if (offset > 0) c.setRequestProperty("Range", "bytes=$offset-")
             }
         }
         try {
-            if (c.responseCode != 200) throw IOException("Download failed (HTTP ${c.responseCode})")
-            val total = c.contentLengthLong.takeIf { it > 0 } ?: r.apkSize
-            var done = 0L
-            c.inputStream.use { input ->
-                out.outputStream().use { o ->
+            when (c.responseCode) {
+                206 -> Unit // Resuming from offset.
+                200 -> offset = 0L // Server ignored the Range: start over.
+                416 -> if (r.apkSize > 0 && part.length() == r.apkSize) offset = r.apkSize
+                    else { part.delete(); throw IOException("Download failed (HTTP 416)") }
+                else -> throw IOException("Download failed (HTTP ${c.responseCode})")
+            }
+            val total = if (r.apkSize > 0) r.apkSize else offset + c.contentLengthLong.coerceAtLeast(0)
+            var done = offset
+            if (total > 0) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
+            if (c.responseCode != 416) c.inputStream.use { input ->
+                java.io.FileOutputStream(part, offset > 0).use { o ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
                         val n = input.read(buf)
@@ -148,7 +214,9 @@ object Updater {
                 }
             }
             if (r.apkSize > 0 && done != r.apkSize) throw IOException("Download incomplete")
-            if (r.sha256.isNotEmpty() && sha256(out) != r.sha256) { out.delete(); throw IOException("The download is damaged. Try again.") }
+            if (r.sha256.isNotEmpty() && sha256(part) != r.sha256) { part.delete(); throw IOException("The download is damaged. Try again.") }
+            out.delete()
+            if (!part.renameTo(out)) { part.copyTo(out, overwrite = true); part.delete() }
         } finally {
             c.disconnect()
         }

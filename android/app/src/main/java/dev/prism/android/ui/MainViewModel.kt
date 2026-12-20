@@ -98,8 +98,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- App updates (GitHub releases) ----
     private val _update = MutableStateFlow<Release?>(null)
     val update: StateFlow<Release?> = _update.asStateFlow()
-    private val _updateProgress = MutableStateFlow<Float?>(null)
-    val updateProgress: StateFlow<Float?> = _updateProgress.asStateFlow()
+    /** Lives in [Updater], not here: leaving the app must not cancel or reset the download. */
+    val updateProgress: StateFlow<Float?> = Updater.progress
     private val _whatsNew = MutableStateFlow<Pair<String, String>?>(null)
     val whatsNew: StateFlow<Pair<String, String>?> = _whatsNew.asStateFlow()
 
@@ -112,6 +112,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val watching: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     init {
+        viewModelScope.launch {
+            Updater.error.collect { why ->
+                if (why != null) { show("Update failed: $why"); Updater.clearError() }
+            }
+        }
         playback.onError = { why -> show("Couldn't play it: ${why.take(100)}") }
         _whatsNew.value = runCatching { Updater.takeWhatsNew(app) }.getOrNull()
     }
@@ -121,7 +126,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * exists the update dialog blocks the app until it is installed.
      */
     fun checkOnResume() {
-        if (_updateProgress.value == null) checkForUpdate(quiet = true)
+        if (updateProgress.value == null) checkForUpdate(quiet = true)
     }
 
     /** The version the person chose "Later" for this session: not offered again until the app restarts. */
@@ -141,7 +146,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             r.onSuccess { checked ->
                 val found = checked?.takeIf { it.version != laterVersion }
                 previous.value = Updater.previous()
-                if (_updateProgress.value == null) _update.value = found
+                if (updateProgress.value == null) _update.value = found
                 if (found == null && !quiet) show("Ace ${Updater.current()} is the newest version")
             }.onFailure { if (!quiet) show("Couldn't check for updates. Check your connection.") }
         }
@@ -168,20 +173,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun installUpdate() {
         val r = _update.value ?: return
-        if (_updateProgress.value != null) return
-        _updateProgress.value = 0f
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val apk = Updater.download(getApplication(), r) { _updateProgress.value = it }
-                    Updater.install(getApplication(), apk, r)
-                }
-            }
-            _updateProgress.value = null
-            // On success the dialog stays: Android installs and restarts Ace, and if the person cancels
-            // the installer they are asked again.
-            result.onFailure { show("Update failed: ${it.message?.take(100) ?: "no connection"}") }
-        }
+        // Runs in Updater's application scope: leaving Ace does not cancel it, and an interrupted
+        // download resumes from the partial file instead of starting over. On success the dialog
+        // stays: Android installs and restarts Ace, and if the person cancels the installer they
+        // are asked again (the finished APK is reused, not downloaded again).
+        Updater.installInBackground(getApplication(), r)
     }
 
     fun analyze(text: String) {
