@@ -920,3 +920,40 @@ class TestShellConsistency(unittest.TestCase):
         # No unguarded top-level element binding that a stale shell breaks.
         self.assertNotIn('$("qualitySummary").addEventListener', app)
         self.assertIn('on("qualitySummary", "click"', app)
+
+
+class TestV163PrinciplesPass(unittest.TestCase):
+    """davila7/Jeffallan principles applied to Ace Web: OWASP headers,
+    secret-redactor logging, a11y focus, lightweight motion only."""
+
+    def test_redact_log_line_secrets(self):
+        cases = [
+            ("token=abc123 next", "abc123"),
+            ("Authorization: Bearer xyz789", "xyz789"),
+            ("Cookie: ace_session=deadbeef; x=1", "deadbeef"),
+            ("https://x.test/v?sig=signed123&y=1", "signed123"),
+            ("password=hunter2", "hunter2"),
+        ]
+        for raw, secret in cases:
+            self.assertNotIn(secret, server.redact_log_line(raw), raw)
+
+    def test_security_headers_source(self):
+        src = (Path(__file__).resolve().parent.parent
+               / "server.py").read_text()
+        for needle in ["object-src 'none'", "base-uri 'none'",
+                       "frame-ancestors 'none'", "form-action 'self'",
+                       "Permissions-Policy", "Cross-Origin-Opener-Policy",
+                       "redact_log_line(job.error)"]:
+            self.assertIn(needle, src)
+
+    def test_lightweight_motion_and_a11y_css(self):
+        css = (Path(__file__).resolve().parent.parent
+               / "static" / "style.css").read_text()
+        self.assertIn(":focus-visible", css)
+        self.assertIn(".chip{min-height:44px}", css)
+        self.assertIn("prefers-reduced-motion", css)
+        # No heavy 3D engine in the app shell.
+        index = (Path(__file__).resolve().parent.parent
+                 / "static" / "index.html").read_text().lower()
+        for heavy in ["three.js", "three.min", "babylon", "spline"]:
+            self.assertNotIn(heavy, index)

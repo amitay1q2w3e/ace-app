@@ -401,3 +401,24 @@ body[data-mode="simple"] .trip-btn,body[data-mode="simple"] #openLinkBtn{display
 .chip{transition:transform .18s var(--spring), background .18s var(--ease), color .18s var(--ease)}
 .chip:active{transform:scale(.96)}
 #searchResults li,#playlistTracks li{animation:card-in .35s var(--ease) both}
+
+/* v1.6.3 principles pass (davila7 frontend-design / Jeffallan fullstack /
+   iart motion / 3d-website anti-patterns / mobile-ui / web-skills):
+   lightweight depth only — no Three.js/WebGL in the app (performance
+   budget, mobile fallback = flat SVG), transform/opacity only,
+   reduced-motion honored above. */
+.mark{perspective:600px}
+.mark svg{filter:drop-shadow(0 6px 14px rgba(255,107,74,.28));
+  transition:transform .45s var(--spring)}
+#signatureY.y-working svg{transform:rotateX(8deg) rotateY(-6deg)}
+#signatureY.y-done svg{transform:rotateX(0) scale(1.04)}
+/* a11y: visible focus on every interactive element, not just buttons */
+:focus-visible{outline:3px solid var(--focus); outline-offset:2px}
+textarea:focus-visible,input:focus-visible,select:focus-visible{
+  outline:3px solid var(--focus); outline-offset:1px}
+/* thumb-zone comfort: chips meet 44pt target */
+.chip{min-height:44px}
+@media (prefers-reduced-motion: reduce){
+  .mark svg{transition:none}
+  #signatureY.y-working svg,#signatureY.y-done svg{transform:none}
+}

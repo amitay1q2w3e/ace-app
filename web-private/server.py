@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 import urllib.error
 import urllib.request
 
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.3"
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
@@ -795,7 +795,10 @@ def finished_media_files(job_dir: Path) -> list[Path]:
 
 
 def redact_log_line(line: str) -> str:
-    line = re.sub(r"(?i)(token|password|authorization)=\S+", r"\1=…", line)
+    # Secret-redactor mindset: never log tokens/passwords/cookies/signed URLs.
+    line = re.sub(r"(?i)(token|password|authorization|cookie)=\S+", r"\1=…", line)
+    line = re.sub(r"(?i)\bBearer\s+\S+", "Bearer …", line)
+    line = re.sub(r"(?i)ace_session=[^;\s]+", "ace_session=…", line)
     return re.sub(r"(?i)([?&](?:token|sig|signature)=)[^&\s]+", r"\1…", line)
 
 
@@ -1410,7 +1413,8 @@ class JobManager:
                     job.error = str(exc)[:600]
                     # Persist the yt-dlp tail to stdout (redacted) so a
                     # failure is diagnosable from container logs later.
-                    print(f"[ace] job {job.id} failed: {job.error}",
+                    print(f"[ace] job {job.id} failed: "
+                            f"{redact_log_line(job.error)[:300]}",
                           flush=True)
                     for line in tail[-6:]:
                         print(f"[ace] job {job.id} | "
@@ -1553,11 +1557,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        # No camera/mic/location/payment in Ace; clipboard-write only.
+        self.send_header(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=(), payment=(), "
+            "usb=(), clipboard-write=(self)",
+        )
         self.send_header(
             "Content-Security-Policy",
             # Thumbs/cover art are same-origin (/thumb proxy, /cover).
             "default-src 'self'; img-src 'self' data:; media-src 'self'; "
-            "style-src 'self'; script-src 'self'",
+            "style-src 'self'; script-src 'self'; connect-src 'self'; "
+            "object-src 'none'; base-uri 'none'; form-action 'self'; "
+            "frame-ancestors 'none'; worker-src 'self'",
         )
 
     def _authed(self) -> bool:
