@@ -221,3 +221,11 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Unit tests and release lint pass. Signed with the release key (cert SHA-256 242cfee1...).
 - Previous version in the manifest: 3.0.9 (commit b01efa1).
 - Not run on a phone yet.
+
+## Unreleased
+
+- Professional GitHub presentation (docs only, PR for Code review): rewritten root
+  README with logo, features, install/build/privacy/license sections; added
+  CONTRIBUTING.md, SECURITY.md, and .github issue/PR templates. No app code,
+  updates/, or APK changes. Markdown links verified against repo paths; no
+  Android tests needed for a docs-only change.
