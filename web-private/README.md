@@ -1,0 +1,138 @@
+# Ace Web (private iPhone prototype)
+
+A **private, single-user** Ace for iPhone. Not a public product.
+
+Share a link → **Save with Ace** Shortcut → Ace Web → pick
+**Best / Smaller / Audio only** → Safari saves the finished file into
+**Files** → open it from Files in **VLC**.
+
+- Video: MP4, preferring H.264 + AAC (remux when possible) so Files/VLC play it.
+- Audio: M4A.
+- **No artificial file-size limit in this code.** Real limits are the
+  server's disk and bandwidth, your connection, and iPhone storage.
+- No accounts (one private access token), no analytics, no ads.
+- Respect site terms: **no login cookies, no DRM bypass.** Links that need
+  a login or are DRM-protected will fail with a clear message.
+
+## Architecture
+
+```
+iPhone Share Sheet
+  └─ Shortcut "Save with Ace"  →  https://YOUR-HOST/?url=<encoded link>
+        └─ PWA (Add to Home Screen)  →  paste/pick quality
+              └─ Private backend (this folder, Python stdlib)
+                    ├─ yt-dlp  (extraction)
+                    └─ ffmpeg  (merge/remux to MP4, audio to M4A)
+                          └─ Safari download → Files → VLC
+```
+
+Why a backend? iOS Safari/PWAs cannot reliably run yt-dlp + ffmpeg,
+merge separate video/audio streams, or register as a share target.
+The Shortcut solves sharing; the backend does the heavy work;
+Safari/Files/VLC handle saving and playback with no size cap from us.
+
+## Run it
+
+### Docker (recommended)
+
+```bash
+cd web-private
+cp .env.example .env
+# edit .env: set ACE_TOKEN to a long random value, e.g. openssl rand -hex 32
+docker compose up -d --build
+curl http://127.0.0.1:8765/healthz
+```
+
+Compose binds to `127.0.0.1:8765` only. Put HTTPS in front (below);
+never expose plain HTTP or the token to the internet.
+
+### Without Docker
+
+Requires Python 3.10+, `yt-dlp`, and `ffmpeg` on PATH.
+
+```bash
+ACE_TOKEN='a-long-random-token' python3 server.py
+# http://127.0.0.1:8765
+```
+
+## Keep it private (pick one)
+
+1. **Small VPS + HTTPS reverse proxy** (Caddy/Nginx + Let's Encrypt).
+   Proxy to `127.0.0.1:8765`, set `ACE_COOKIE_SECURE=1`.
+   Example Caddyfile: `ace.example.com { reverse_proxy 127.0.0.1:8765 }`
+2. **Tailscale** on the server + iPhone: reach it over your tailnet,
+   nothing public. Use Tailscale Serve for HTTPS if you want a clean URL.
+3. **Cloudflare Tunnel** to `127.0.0.1:8765` with Cloudflare Access
+   in front, plus the Ace token as a second lock.
+4. **Home machine** (mini-PC / Raspberry Pi / always-on laptop) +
+   Tailscale. Cheapest; downloads use your home bandwidth/disk.
+
+In all cases: strong `ACE_TOKEN`, HTTPS (or tailnet-only), keep the
+host updated. This is for one person — do not share the token/URL
+as a public downloader.
+
+## iPhone setup (once)
+
+1. Open your Ace URL in **Safari**, enter the access token.
+2. Share → **Add to Home Screen** → name it **Ace**.
+3. Create the Shortcut **Save with Ace**:
+   - Shortcuts app → **+** → name it `Save with Ace`
+   - Shortcut settings (ⓘ): enable **Show in Share Sheet**,
+     accept **URLs** (and Text).
+   - Add action **URL Encode** → input: **Shortcut Input**
+   - Add action **Text**: `https://YOUR-HOST/?url=` followed by the
+     **URL Encoded Text** variable.
+   - Add action **Open URLs** → input: that Text.
+4. Use it: in any app, Share → **Save with Ace** → Ace opens with the
+   link filled in → pick quality → **Download with Ace** →
+   **Save file to Files** → in Files, open/share the file to **VLC**.
+
+Tip: in Safari Settings → Downloads, set the download location to a
+Files folder you like (e.g. Downloads). Large files are fine — Safari
+streams them to Files; keep enough free iPhone storage.
+
+## Configuration
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `ACE_TOKEN` | *(required)* | Private access token (login). |
+| `ACE_HOST` / `ACE_PORT` | `0.0.0.0` / `8765` | Listen address. |
+| `ACE_DOWNLOAD_DIR` | `./downloads` | Job files (auto-deleted). |
+| `ACE_TTL_HOURS` | `6` | Auto-delete finished files after this. |
+| `ACE_MAX_CONCURRENT` | `2` | Simultaneous downloads. |
+| `ACE_DISK_QUOTA_GB` | `0` (off) | Optional guard so downloads can't fill the disk. No per-file cap. |
+| `ACE_COOKIE_SECURE` | auto via HTTPS proxy | Force `Secure` session cookie. |
+| `ACE_YTDLP` / `ACE_FFMPEG` | `yt-dlp` / `ffmpeg` | Tool paths. |
+
+## Updating yt-dlp
+
+Sites change and extractors break; yt-dlp updates fix most failures.
+
+- Docker: `docker compose build --pull && docker compose up -d`
+  (the image installs the latest yt-dlp at build time).
+- Bare metal: `pip install --upgrade yt-dlp` (or your package manager).
+
+## Tests
+
+```bash
+cd web-private
+python3 -m unittest discover -s tests -v
+```
+
+Tests cover auth, filename sanitizing, yt-dlp argument construction,
+URL/SSRF validation, Range parsing, and an HTTP smoke test
+(health/UI/login/download + Range) using a locally generated file.
+No copyrighted media is downloaded in tests.
+
+## Honest limits
+
+- Server disk/bandwidth and iPhone storage are the real size limits.
+- Some sites/formats won't offer H.264+AAC; then Ace falls back to the
+  best MP4-compatible option it can merge/remux. VLC plays almost
+  anything, so this is rarely a problem.
+- Extractors break when sites change — update yt-dlp first.
+- Login-only, private, age-gated, or DRM content will not work, by design.
+- Only download content you have the right to save; respect site terms
+  and copyright law where you live.
+- Single-user prototype: no user management, no public hardening review.
+  Keep it private.

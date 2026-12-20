@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ace">
+<title>Ace — private</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <img src="/icon.svg" alt="" width="44" height="44">
+    <div><h1>Ace</h1><p>Private · save it, play it in VLC</p></div>
+  </header>
+
+  <section id="login" hidden>
+    <h2>Access token</h2>
+    <p class="muted">This Ace is private. Enter your token once on this iPhone.</p>
+    <input id="token" type="password" autocomplete="current-password"
+           placeholder="Access token" aria-label="Access token">
+    <button id="loginBtn" class="primary big">Unlock Ace</button>
+    <p id="loginError" class="error" role="alert"></p>
+  </section>
+
+  <section id="app" hidden>
+    <label for="url">Link</label>
+    <textarea id="url" rows="3" inputmode="url" autocomplete="off"
+      placeholder="Paste a link, or share one here with the “Save with Ace” Shortcut"></textarea>
+
+    <div class="choices" role="radiogroup" aria-label="Quality">
+      <button data-quality="best" class="choice selected" aria-checked="true">
+        <strong>Best quality</strong><span>MP4 for Files / VLC</span></button>
+      <button data-quality="smaller" class="choice" aria-checked="false">
+        <strong>Smaller file</strong><span>Up to 720p MP4</span></button>
+      <button data-quality="audio" class="choice" aria-checked="false">
+        <strong>Audio only</strong><span>M4A</span></button>
+    </div>
+
+    <button id="go" class="primary big">Download with Ace</button>
+
+    <div id="status" hidden>
+      <div class="bar"><div id="barFill"></div></div>
+      <p id="statusText" aria-live="polite"></p>
+      <a id="downloadBtn" class="primary big btnlink" hidden>Save file to Files</a>
+      <button id="retry" class="big" hidden>Try again</button>
+      <p class="muted small">After saving: open Files → tap the file → Share → VLC.
+        Files auto-delete from the server after a few hours.</p>
+    </div>
+    <p id="error" class="error" role="alert"></p>
+  </section>
+
+  <footer class="muted small">
+    No account, no analytics. Respect site terms; no DRM bypass, no login cookies.
+  </footer>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
