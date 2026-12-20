@@ -393,3 +393,11 @@ body[data-mode="simple"] .trip-btn,body[data-mode="simple"] #openLinkBtn{display
 .src-badge{font-size:11px; font-weight:800; letter-spacing:.3px; text-transform:uppercase;
   border:1px solid var(--line); border-radius:99px; padding:2px 8px; color:var(--accent2)}
 .type-label{color:var(--muted); font-size:13px}
+
+/* Motion language (iart-ai/motion-skills principles only, MIT):
+   one easing family — spring for touch/peak-end, ease for state;
+   150-200ms micro, 400-550ms sheets/Y-check; transform/opacity only;
+   reduced-motion already honored above. Y logo = peak-end moment. */
+.chip{transition:transform .18s var(--spring), background .18s var(--ease), color .18s var(--ease)}
+.chip:active{transform:scale(.96)}
+#searchResults li,#playlistTracks li{animation:card-in .35s var(--ease) both}
