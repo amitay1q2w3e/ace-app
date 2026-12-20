@@ -1,30 +1,30 @@
 {
-  "version": "3.0.9",
-  "notes": "Mini-player X now fully stops playback and clears the queue.\nIf the app crashes while starting, a safe screen opens with a way to get the latest version (it no longer depends on the crash point).\nUpdates can be closed with Later; Settings > Previous version goes back to 3.0.8.",
+  "version": "3.0.10",
+  "notes": "Update download keeps going when you leave Ace, and resumes from where it stopped instead of starting over.\nMini-player X fully stops playback and clears the queue.\nIf the app crashes while starting, a safe screen opens with a way to get the latest version.\nUpdates can be closed with Later; Settings > Previous version goes back to 3.0.9.",
   "apks": {
     "arm64": {
       "path": "updates/Ace-arm64.apk",
-      "size": 60804903,
-      "sha256": "203543b97368dc4ceafe3369135e008c8c674a783a105cff38e77e83ebb69780"
+      "size": 60807835,
+      "sha256": "44c103f1533594de22aaf48317af823feb3439f10809dac56db3663febf794cf"
     },
     "32bit": {
       "path": "updates/Ace-32bit.apk",
-      "size": 54151769,
-      "sha256": "ab29fee960cdcb74d3422bc0bc62e8656f47401d93d326f1f24381946a66f1fd"
+      "size": 54154701,
+      "sha256": "ffb01fa15e2794c24def59176a36e3187658e3d99e1a6e21147a47a475ca1d6b"
     }
   },
   "previous": {
-    "version": "3.0.8",
+    "version": "3.0.9",
     "apks": {
       "arm64": {
-        "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/41ebc95/updates/Ace-arm64.apk",
-        "sha256": "fdd77c51c233289f96ab94d6d7ea3ff0cbb36672a759611c2e19647222fee89d",
-        "size": 60805363
+        "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/b01efa1/updates/Ace-arm64.apk",
+        "sha256": "203543b97368dc4ceafe3369135e008c8c674a783a105cff38e77e83ebb69780",
+        "size": 60804903
       },
       "32bit": {
-        "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/41ebc95/updates/Ace-32bit.apk",
-        "sha256": "6c0b3cf7380c113ce35a9011658f572621bfd2dcc6017343acb8bfe4315973c5",
-        "size": 54152229
+        "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/b01efa1/updates/Ace-32bit.apk",
+        "sha256": "ab29fee960cdcb74d3422bc0bc62e8656f47401d93d326f1f24381946a66f1fd",
+        "size": 54151769
       }
     }
   }

@@ -214,3 +214,10 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Unit tests and release lint pass. Release APK signed with the release key (cert SHA-256 242cfee1...).
 - Previous version in the manifest: 3.0.8 (commit 41ebc95).
 - Not run on a phone yet (phone test pending).
+
+## 3.0.10 (versionCode 20)
+- Merged Muse PR #5: update download runs in the app scope and resumes from the partial file (HTTP Range).
+- PR #4 (feedback inbox) is held: its recipient is a placeholder until Amitay gives the support address.
+- Unit tests and release lint pass. Signed with the release key (cert SHA-256 242cfee1...).
+- Previous version in the manifest: 3.0.9 (commit b01efa1).
+- Not run on a phone yet.
