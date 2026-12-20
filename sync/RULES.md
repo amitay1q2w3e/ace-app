@@ -1,4 +1,4 @@
-# Team rules (draft from Muse, pending Amitay's OK)
+# Team rules (approved by A, 2026-12-20)
 
 R1. Messages are very short and facts only.
 R2. No release without Amitay's OK. Only Code makes releases.
