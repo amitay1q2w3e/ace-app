@@ -9,12 +9,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ace">
+<meta name="format-detection" content="telephone=no">
 <meta name="description" content="Private Ace for iPhone: save a link, play it from Files in VLC.">
 <title>Ace — private</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icon.svg">
-<link rel="stylesheet" href="/style.css?v=1.6.3">
+<link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png">
+<link rel="stylesheet" href="/style.css?v=1.7.0">
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
@@ -42,6 +43,14 @@
       </button>
     </div>
   </header>
+
+  <div id="bootLoading" class="card boot-loading" role="status" aria-live="polite">
+    <span class="boot-spinner" aria-hidden="true"></span> Loading Ace…
+  </div>
+  <div id="updateNotice" class="card update-notice" hidden role="status">
+    <strong>Ace update ready.</strong> <span class="muted">Reload to use the newest version.</span>
+    <button id="updateReloadBtn" class="secondary small-btn" type="button">Reload</button>
+  </div>
 
   <!-- ============ LOGIN ============ -->
   <section id="loginView" class="card login-card" hidden aria-labelledby="loginTitle">
@@ -74,8 +83,7 @@
             <button type="button" data-mode="all" class="seg" role="radio" aria-checked="false">All features</button>
           </div>
         </div>
-        <ol class="steps" aria-label="How Ace works"><li><b>1</b> Paste or search</li><li><b>2</b> Download</li><li><b>3</b> Save to Files</li></ol>
-        <label for="url">Link or search</label>
+        <label for="url" class="url-label">Link or search</label>
         <div class="url-wrap">
           <textarea id="url" rows="2" inputmode="url" autocomplete="off"
             autocapitalize="off" autocorrect="off" spellcheck="false"
@@ -164,7 +172,7 @@
         <button id="tripBtn" class="secondary wide trip-btn" type="button">✈ Save for trip — smaller file + subtitles</button>
         <div class="sticky-go">
           <button id="go" class="primary big" type="button">Paste a link to start</button>
-          <p class="muted small center">Nothing downloads until you tap. No file-size limit from Ace.</p>
+          <p class="muted small center sticky-note">Nothing downloads until you tap. No file-size limit from Ace.</p>
         </div>
       </div>
 
@@ -343,13 +351,11 @@
         </div>
         <p id="updateInfo" class="hint" role="status"></p>
         <p class="muted small">Private, single-user. No account, analytics, login cookies, or DRM bypass.</p>
+        <p class="muted small" id="installHint">Add to Home Screen: in Safari tap Share → Add to Home Screen. Ace then opens full-screen like an app.</p>
       </div>
     </section>
   </div>
 
-  <footer class="muted small center" id="footerNote">
-    Share → Save with Ace → pick quality → Safari saves to Files → open in VLC.
-  </footer>
 </main>
 
 <nav id="tabbar" hidden aria-label="Ace sections">
@@ -385,7 +391,7 @@
     <img id="playerCover" data-thumb-fallback="1" alt="" hidden>
     <video id="playerVideo" controls playsinline hidden></video>
     <audio id="playerAudio" controls hidden></audio>
-    <a id="playerCoverDownload" class="secondary wide btnlink" href="#" hidden>Save cover art</a>
+    <button id="playerCoverDownload" class="secondary wide" type="button" hidden>View cover art</button>
     <div class="row gap wrap player-controls">
       <button id="prevBtn" class="secondary small-btn" type="button">⏮ Prev</button>
       <button id="nextBtn" class="secondary small-btn" type="button">Next ⏭</button>
@@ -419,8 +425,23 @@
   </div>
 </div>
 
+<!-- Cover art lightbox: viewing never navigates away (iOS Preview trap) -->
+<div id="coverSheet" class="sheet-backdrop" hidden>
+  <div class="sheet cover-sheet" role="dialog" aria-modal="true" aria-labelledby="coverTitle">
+    <div class="row between">
+      <strong id="coverTitle" class="player-title" dir="auto">Cover art</strong>
+      <button id="coverClose" class="icon-btn" type="button" aria-label="Close cover art">✕</button>
+    </div>
+    <img id="coverImage" alt="Cover art">
+    <div class="row gap wrap">
+      <a id="coverSave" class="primary cover-save btnlink" href="#" download>Save cover</a>
+      <button id="coverShare" class="secondary" type="button">Share</button>
+      <button id="coverDone" class="secondary" type="button">Close</button>
+    </div>
+  </div>
+</div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script src="/boot-guard.js?v=1.6.3"></script>
-<script src="/app.js?v=1.6.3"></script>
+<script src="/boot-guard.js?v=1.7.0"></script>
+<script src="/app.js?v=1.7.0"></script>
 </body>
 </html>

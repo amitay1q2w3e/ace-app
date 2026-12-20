@@ -20,6 +20,8 @@ import subprocess
 import threading
 import time
 import unicodedata
+import struct
+import zlib
 from contextlib import contextmanager
 import uuid
 from http import HTTPStatus
@@ -30,9 +32,53 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 import urllib.error
 import urllib.request
 
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.7.0"
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
+
+
+# ---------------------------------------------------------------- PWA icons
+# PNG icons generated in code (no binary assets in repo): navy rounded
+# square + coral/amber Y, same geometry as static/icon.svg (512 grid).
+_ICON_CACHE: dict[int, bytes] = {}
+_Y_ARMS = [(112,104),(256,304),(400,104),(336,104),(256,216),(176,104)]
+_Y_STEM = [(224,272),(288,272),(256,416)]
+
+def _in_poly(x: float, y: float, poly) -> bool:
+    inside = False
+    j = len(poly) - 1
+    for i in range(len(poly)):
+        xi, yi = poly[i]; xj, yj = poly[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+def icon_png(size: int) -> bytes:
+    """Valid RGB PNG at exact size (180/192/512 for iOS/manifest)."""
+    if size in _ICON_CACHE:
+        return _ICON_CACHE[size]
+    k = size / 512.0
+    raw = bytearray()
+    for yy in range(size):
+        raw.append(0)
+        for xx in range(size):
+            x, y = xx / k, yy / k
+            if _in_poly(x, y, _Y_ARMS):
+                raw += bytes((255, 107, 74))
+            elif _in_poly(x, y, _Y_STEM):
+                raw += bytes((255, 176, 32))
+            else:
+                raw += bytes((13, 21, 48))
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff))
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+           + chunk(b"IEND", b""))
+    _ICON_CACHE[size] = png
+    return png
 
 # ---------------------------------------------------------------- config
 def _env_float(name: str, default: float) -> float:
@@ -106,6 +152,30 @@ def sanitize_filename(name: str, fallback: str = "ace-download") -> str:
         else:
             name = name[:180].rstrip(" .")
     return name or fallback
+
+
+def ascii_filename(name: str, fallback: str = "ace-download") -> str:
+    """ASCII-safe download name (iOS bidi-mangles Hebrew/Latin mixes:
+    extension lands mid-name). Latin words survive, other scripts drop,
+    extension always last. UTF-8 original rides in filename*."""
+    name = sanitize_filename(name, fallback)
+    stem, dot, ext = name.rpartition(".")
+    if not (dot and 1 <= len(ext) <= 5 and ext.isascii()):
+        stem, ext = name, ""
+    stem = unicodedata.normalize("NFKD", stem).encode("ascii", "ignore").decode()
+    stem = re.sub(r"[^A-Za-z0-9 _-]+", " ", stem)
+    stem = re.sub(r"\s+", " ", stem).strip(" .-_")
+    if not stem:
+        stem = fallback
+    return stem[:120].rstrip(" .-_") + ("." + ext.lower() if ext else "")
+
+
+def content_disposition(filename: str, disposition: str = "attachment",
+                        fallback: str = "ace-download") -> str:
+    """RFC 6266: ASCII filename= for iOS + filename*=UTF-8 original."""
+    safe = sanitize_filename(filename, fallback)
+    return (f'{disposition}; filename="{ascii_filename(safe, fallback)}"; '
+            f"filename*=UTF-8''{quote(safe)}")
 
 
 def _host_is_private(host: str) -> bool:
@@ -2038,6 +2108,17 @@ class Handler(BaseHTTPRequestHandler):
         return self._send_json(404, {"error": "Not found."})
 
     def _static(self, path: str) -> None:
+        icon = re.fullmatch(r"/icon-(180|192|512)\.png", path)
+        if icon:
+            data = icon_png(int(icon.group(1)))
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self._security_headers()
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if path in ("/", ""):
             path = "/index.html"
         rel = unquote(path).lstrip("/")
@@ -2112,11 +2193,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "private, max-age=86400")
         if download:
-            filename = sanitize_filename(job.cover_filename or path.name)
-            self.send_header(
-                "Content-Disposition",
-                f"attachment; filename=\"{filename.encode('ascii', 'replace').decode()}\"; "
-                f"filename*=UTF-8''{quote(filename)}")
+            self.send_header("Content-Disposition", content_disposition(
+                job.cover_filename or path.name, fallback="ace-cover"))
         self._security_headers()
         self.end_headers()
         self.wfile.write(data)
@@ -2145,13 +2223,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         if rng:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        filename = sanitize_filename(job.filename or path.name)
         disposition = "inline" if inline else "attachment"
-        self.send_header(
-            "Content-Disposition",
-            f"{disposition}; filename=\"{filename.encode('ascii', 'replace').decode()}\"; "
-            f"filename*=UTF-8''{quote(filename)}",
-        )
+        self.send_header("Content-Disposition", content_disposition(
+            job.filename or path.name, disposition))
         self._security_headers()
         self.end_headers()
         with path.open("rb") as fh:  # stream; never load whole file in RAM

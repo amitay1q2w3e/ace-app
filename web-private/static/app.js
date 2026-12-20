@@ -111,9 +111,14 @@ function confetti() {
   }
 }
 function toast(msg) {
-  const t = $("toast"); t.textContent = msg; t.hidden = false;
+  const t = $("toast"); if (!t) return;
+  t.textContent = msg; t.hidden = false;
+  requestAnimationFrame(() => t.classList.add("show"));
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 3400);
+  toastTimer = setTimeout(() => {
+    t.classList.remove("show");
+    setTimeout(() => { t.hidden = true; }, 220);
+  }, 2600);
 }
 
 /* ---------------- API ---------------- */
@@ -138,7 +143,9 @@ function sessionExpired() {
 }
 
 /* ---------------- Views / tabs ---------------- */
+function hideBootLoading() { if ($("bootLoading")) $("bootLoading").hidden = true; }
 function showLogin(message) {
+  hideBootLoading();
   if ($("loginView")) $("loginView").hidden = false;
   if ($("appView")) $("appView").hidden = true;
   if ($("tabbar")) $("tabbar").hidden = true;
@@ -146,6 +153,7 @@ function showLogin(message) {
   if (message && $("loginIntro")) $("loginIntro").textContent = message;
 }
 function showApp() {
+  hideBootLoading();
   if ($("loginView")) $("loginView").hidden = true;
   if ($("appView")) $("appView").hidden = false;
   if ($("tabbar")) $("tabbar").hidden = false;
@@ -225,8 +233,7 @@ function applyMode(next) {
 }
 document.querySelectorAll("[data-mode]").forEach((b) =>
   b.addEventListener("click", () => {
-    applyMode(b.dataset.mode);
-    toast(mode === "simple" ? "Simple: paste, download, save" : "All features shown");
+    applyMode(b.dataset.mode);  // no toast: it overlapped the sticky button
   }));
 on("qualitySummary", "click", () => {
   const open = document.body.classList.toggle("quality-open");
@@ -603,7 +610,7 @@ function jobCard(job, context) {
         ${context === "library" || context === "music" ? `
         <button type="button" class="secondary small-btn" data-act="keep" data-id="${job.id}">${job.kept ? "Kept ✓" : "Keep"}</button>
         <button type="button" class="secondary small-btn" data-act="addPlaylist" data-id="${job.id}">+ Playlist</button>
-        ${job.cover_url ? `<a class="secondary small-btn btnlink" href="${esc(job.cover_url)}?download=1">Cover art</a>` : ""}
+        ${job.cover_url ? `<button type="button" class="secondary small-btn" data-act="cover" data-id="${job.id}">Cover art</button>` : ""}
         <button type="button" class="secondary small-btn" data-act="rename" data-id="${job.id}">Rename</button>
         <button type="button" class="secondary small-btn" data-act="delete" data-id="${job.id}">Delete</button>` : `
         <button type="button" class="secondary small-btn" data-act="keep" data-id="${job.id}">${job.kept ? "Kept ✓" : "Keep in Library"}</button>`}
@@ -618,9 +625,11 @@ function jobCard(job, context) {
   }
   const jobThumb = thumbSrc(job.cover_url || job.thumbnail);
   const icon = job.media_type === "audio" ? "♪" : "▶";
-  const thumb = jobThumb
-    ? `<span class="thumb-wrap"><img class="job-thumb" data-thumb-fallback="1" src="${esc(jobThumb)}" alt="" loading="lazy"><span class="job-icon" aria-hidden="true" hidden>${icon}</span></span>`
-    : `<span class="job-icon" aria-hidden="true">${icon}</span>`;
+  const thumbImg = jobThumb
+    ? `<span class="thumb-wrap"><img class="job-thumb" data-thumb-fallback="1" src="${esc(jobThumb)}" alt="" loading="lazy"><span class="job-icon" aria-hidden="true" hidden>${icon}</span></span>` : "";
+  const thumb = job.cover_url && jobThumb
+    ? `<button type="button" class="thumb-btn" data-act="cover" data-id="${job.id}" aria-label="View cover art">${thumbImg}</button>`
+    : thumbImg || `<span class="job-icon" aria-hidden="true">${icon}</span>`;
   return `<li>${context === "queue" || job.status !== "done" ? "" : ""}
     <div class="job-head">${thumb}
       <div class="job-main">
@@ -677,6 +686,9 @@ async function jobAction(act, id) {
       await api(`/api/library/${id}`, { method: "DELETE" });
       toast("Deleted");
       await refreshLibrary(); await refreshJobs(false);
+      return;
+    } else if (act === "cover" && job) {
+      openCover(job);
       return;
     } else if (act === "play" && job) {
       openPlayer(job);
@@ -801,8 +813,7 @@ function openPlayer(job, queue) {
     cover.src = coverSrc; cover.hidden = false;
   } else cover.hidden = true;
   const coverDl = $("playerCoverDownload");
-  if (job.cover_url) { coverDl.href = job.cover_url + "?download=1"; coverDl.hidden = false; }
-  else coverDl.hidden = true;
+  if (coverDl) coverDl.hidden = !job.cover_url;
   const video = $("playerVideo"), audio = $("playerAudio");
   const el = job.media_type === "audio" ? audio : video;
   const other = job.media_type === "audio" ? video : audio;
@@ -1262,6 +1273,74 @@ async function addToPlaylistFlow(job) {
   }
 }
 
+
+/* ---------------- Cover art lightbox (never navigates away) ---------------- */
+let coverJob = null;
+function openCover(job) {
+  if (!job || !job.cover_url || !$("coverSheet")) return;
+  coverJob = job;
+  $("coverTitle").textContent = job.title || job.filename || "Cover art";
+  $("coverImage").src = job.cover_url;  // inline view, no ?download=1
+  const save = $("coverSave");
+  save.href = job.cover_url + "?download=1";  // explicit Save only
+  $("coverSheet").hidden = false;
+  if ($("coverClose")) $("coverClose").focus();
+}
+function closeCover() { if ($("coverSheet")) $("coverSheet").hidden = true; }
+on("coverClose", "click", closeCover);
+on("coverDone", "click", closeCover);
+on("coverSheet", "click", (e) => { if (e.target === e.currentTarget) closeCover(); });
+on("playerCoverDownload", "click", () => { if (playerJob) openCover(playerJob); });
+on("playerCover", "click", () => { if (playerJob) openCover(playerJob); });
+on("coverShare", "click", async () => {
+  const url = coverJob ? location.origin + coverJob.cover_url : location.href;
+  const title = coverJob ? (coverJob.title || "Ace cover art") : "Ace";
+  try {
+    if (navigator.share) await navigator.share({ title, url });
+    else if (navigator.clipboard) { await navigator.clipboard.writeText(url); toast("Cover link copied"); }
+    else toast("Share is not available here — use Save cover");
+  } catch { /* user cancelled share sheet */ }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeCover(); }
+});
+
+/* ---------------- PWA lifecycle / standalone / updates ---------------- */
+const isStandalone = () =>
+  matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+function syncInstallHint() {
+  const hint = $("installHint");
+  if (hint) hint.textContent = isStandalone()
+    ? "Ace is installed on your Home Screen and opens full-screen."
+    : "Add to Home Screen: in Safari tap Share → Add to Home Screen. Ace then opens full-screen like an app.";
+}
+window.addEventListener("online", () => {
+  toast("Back online");
+  if ($("appView") && !$("appView").hidden) refreshJobs(false);
+});
+window.addEventListener("offline", () =>
+  toast("Offline — downloads keep running on your server"));
+window.addEventListener("pageshow", () => {
+  syncInstallHint();
+  if ($("appView") && !$("appView").hidden) refreshJobs(false);
+});
+on("updateReloadBtn", "click", () => location.reload());
+async function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.register("/sw.js");
+    const notify = () => { if ($("updateNotice")) $("updateNotice").hidden = false; };
+    if (reg.waiting && navigator.serviceWorker.controller) notify();
+    reg.addEventListener("updatefound", () => {
+      const worker = reg.installing;
+      if (!worker) return;
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "installed" && navigator.serviceWorker.controller) notify();
+      });
+    });
+  } catch { /* shell still works online without SW */ }
+}
+
 /* ---------------- Boot ---------------- */
 async function enterApp() {
   showApp();
@@ -1298,7 +1377,7 @@ function bootSetup() {
 let sharedParam = null;
 async function bootAuth() {
   const shared = sharedParam;
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  registerServiceWorker(); syncInstallHint();
   try {
     const me = await api("/api/me");
     if ($("versionInfo")) $("versionInfo").textContent = "Ace Web " + me.version;
@@ -1315,6 +1394,9 @@ async function bootAuth() {
   }
 }
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !$("appView").hidden) { refreshJobs(false); offerClipboard(); }
+  if (document.hidden) { stopPolling(); return; }
+  if ($("appView") && !$("appView").hidden) {
+    refreshJobs(false); offerClipboard(); startPolling();
+  }
 });
 boot();

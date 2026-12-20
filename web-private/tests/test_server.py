@@ -957,3 +957,82 @@ class TestV163PrinciplesPass(unittest.TestCase):
                  / "static" / "index.html").read_text().lower()
         for heavy in ["three.js", "three.min", "babylon", "spline"]:
             self.assertNotIn(heavy, index)
+
+
+class TestV17CoverSimplePwa(unittest.TestCase):
+    """v1.7: cover lightbox, Simple really simple, iOS PWA protocols."""
+
+    def setUp(self):
+        self.static = Path(__file__).resolve().parent.parent / "static"
+        self.index = (self.static / "index.html").read_text()
+        self.app = (self.static / "app.js").read_text()
+        self.css = (self.static / "style.css").read_text()
+        self.sw = (self.static / "sw.js").read_text()
+
+    def test_ascii_filename_bidi_safe(self):
+        name = "אייל גולן - באתי אלייך Eyal Golan.jpg"
+        self.assertEqual(server.ascii_filename(name), "Eyal Golan.jpg")
+        self.assertEqual(server.ascii_filename("באתי אלייך.jpg", "ace-cover"),
+                         "ace-cover.jpg")
+        cd = server.content_disposition(name, fallback="ace-cover")
+        self.assertIn('filename="Eyal Golan.jpg"', cd)
+        self.assertIn("filename*=UTF-8''", cd)
+        self.assertNotIn("אייל", cd.split("filename*")[0])
+
+    def test_cover_opens_in_app_never_navigates(self):
+        self.assertIn('id="coverSheet"', self.index)
+        self.assertIn('id="coverSave"', self.index)
+        self.assertIn('data-act="cover"', self.app)
+        self.assertIn("function openCover", self.app)
+        self.assertNotIn('href="${esc(job.cover_url)}?download=1">Cover art', self.app)
+        self.assertNotIn('id="playerCoverDownload" class="secondary wide btnlink"', self.index)
+
+    def test_simple_really_simple(self):
+        self.assertNotIn('class="steps"', self.index)
+        self.assertNotIn("footerNote", self.index)
+        self.assertNotIn("Share → Save with Ace → pick quality", self.index)
+        self.assertNotIn('toast(mode === "simple"', self.app)
+        self.assertIn('body[data-mode="simple"] .brand p', self.css)
+        self.assertIn("scroll-padding-bottom", self.css)
+        self.assertIn(".hero-card{padding-bottom:", self.css)
+
+    def test_toast_navy_glass_above_tabbar(self):
+        self.assertIn("#toast{bottom:calc(92px", self.css)
+        self.assertIn("backdrop-filter:blur(18px)", self.css)
+        self.assertNotIn("background:var(--text); color:var(--bg); font-weight:700; font-size:15px;\n  padding:13px 18px; border-radius:99px", self.css)
+
+    def test_pwa_manifest_icons_meta(self):
+        manifest = json.loads((self.static / "manifest.webmanifest").read_text())
+        self.assertEqual(manifest["name"], "Ace (private)")
+        self.assertEqual(manifest["short_name"], "Ace")
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(manifest["start_url"], "/")
+        self.assertEqual(manifest["scope"], "/")
+        sizes = {i["sizes"] for i in manifest["icons"]}
+        self.assertIn("192x192", sizes); self.assertIn("512x512", sizes)
+        for size in (180, 192, 512):
+            data = server.icon_png(size)
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(int.from_bytes(data[16:20], "big"), size)
+        self.assertIn('apple-touch-icon" sizes="180x180" href="/icon-180.png"', self.index)
+        self.assertIn("apple-mobile-web-app-capable", self.index)
+        self.assertIn("viewport-fit=cover", self.index)
+        self.assertIn("100dvh", self.css)
+        self.assertIn("env(safe-area-inset-bottom)", self.css)
+
+    def test_sw_offline_fallback_and_lifecycle(self):
+        self.assertIn('const CACHE = "ace-web-v9"', self.sw)
+        self.assertIn('caches.match("/index.html")', self.sw)
+        self.assertIn("Ace is offline", self.sw)
+        self.assertIn("skipWaiting", self.sw)
+        self.assertIn("clients.claim", self.sw)
+        for needle in ["visibilitychange", "stopPolling()", '"online"',
+                       '"offline"', "pageshow", "navigator.share",
+                       "display-mode: standalone", "updateNotice",
+                       "bootLoading", "Add to Home Screen"]:
+            self.assertIn(needle, self.app + self.index)
+        # Push dropped by Amitay: never built.
+        self.assertNotIn("PushManager", self.app)
+        self.assertNotIn("pushManager", self.app)
+        # No secrets in localStorage: token never stored client-side.
+        self.assertNotIn('store.set("token"', self.app)

@@ -240,12 +240,7 @@ button{font-family:inherit; cursor:pointer; -webkit-tap-highlight-color:transpar
 #playerAudio{width:100%; margin-top:16px}
 .player-controls{margin-top:14px}
 .guide-steps{padding-left:22px; display:grid; gap:13px; margin:14px 0}
-#toast{position:fixed; left:50%; transform:translateX(-50%);
-  bottom:calc(104px + env(safe-area-inset-bottom)); z-index:60;
-  background:var(--text); color:var(--bg); font-weight:700; font-size:15px;
-  padding:13px 18px; border-radius:99px; box-shadow:var(--shadow);
-  max-width:calc(100vw - 32px); text-align:center}
-footer{margin:4px 0 10px}
+#toast{position:fixed; left:50%; text-align:center; box-shadow:var(--shadow)}
 
 @media (max-width:360px){
   main{padding:14px 12px 8px}
@@ -421,4 +416,51 @@ textarea:focus-visible,input:focus-visible,select:focus-visible{
 @media (prefers-reduced-motion: reduce){
   .mark svg{transition:none}
   #signatureY.y-working svg,#signatureY.y-done svg{transform:none}
+}
+
+/* --- v1.7: Simple really simple, cover lightbox, toast, PWA polish --- */
+html{min-height:100dvh}
+body{min-height:100dvh; scroll-padding-bottom:calc(190px + env(safe-area-inset-bottom))}
+main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.topbar{margin:4px 0 10px}
+.brand .mark svg{width:36px; height:36px}
+h1{font-size:24px}
+.brand p{font-size:13px}
+body[data-mode="simple"] .brand p,
+body[data-mode="simple"] .url-label,
+body[data-mode="simple"] .sticky-note{display:none !important}
+body[data-mode="simple"] .hero-head h2{font-size:20px}
+body[data-mode="simple"] .hero-card{padding:16px}
+body[data-mode="simple"] textarea{min-height:56px}
+.hero-card{padding-bottom:calc(118px + env(safe-area-inset-bottom))}
+.sticky-go{bottom:calc(78px + env(safe-area-inset-bottom));
+  scroll-margin-bottom:calc(190px + env(safe-area-inset-bottom))}
+.choices,.choice{scroll-margin-bottom:calc(190px + env(safe-area-inset-bottom))}
+#toast{bottom:calc(92px + env(safe-area-inset-bottom)); z-index:80;
+  background:color-mix(in srgb, var(--card) 92%, transparent); color:var(--text);
+  border:1px solid var(--line); border-radius:16px; padding:12px 16px;
+  backdrop-filter:blur(18px) saturate(1.5); -webkit-backdrop-filter:blur(18px) saturate(1.5);
+  opacity:0; transform:translate(-50%,8px);
+  transition:opacity .2s var(--ease), transform .2s var(--ease);
+  pointer-events:none; max-width:min(92vw,480px)}
+#toast.show{opacity:1; transform:translate(-50%,0)}
+.boot-loading{display:flex; gap:12px; align-items:center; color:var(--muted); font-weight:700}
+.boot-spinner{width:22px; height:22px; flex:none; border-radius:50%;
+  border:3px solid var(--line); border-top-color:var(--accent);
+  animation:boot-spin .8s linear infinite}
+@keyframes boot-spin{to{transform:rotate(360deg)}}
+.update-notice{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+.thumb-btn{border:0; background:none; padding:0; min-width:44px; min-height:44px;
+  display:grid; place-items:center; border-radius:12px; flex:none}
+.cover-sheet{text-align:center}
+.cover-sheet .row.between{text-align:left}
+#coverImage{width:min(420px,88vw); max-height:62dvh; object-fit:contain;
+  border-radius:20px; background:var(--bg2); margin:16px auto; display:block;
+  box-shadow:0 18px 40px rgba(0,0,0,.38)}
+.cover-save{flex:1; min-height:52px; display:grid; place-items:center;
+  padding:13px; font-size:16.5px; border-radius:15px}
+#playerCover{cursor:pointer}
+@media (prefers-reduced-motion: reduce){
+  .boot-spinner{animation:none}
+  #toast{transition:none}
 }
