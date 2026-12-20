@@ -80,6 +80,7 @@ fun AnalyzeSheet(
     onClassic: (String) -> Unit = {},
     onOpenResult: (String) -> Unit = {},
     onSearch: (String, String) -> Unit = { _, _ -> },
+    onOpenInBrowse: (String) -> Unit = {},
     canGoBack: Boolean = false,
     onBack: () -> Unit = {},
 ) {
@@ -107,7 +108,7 @@ fun AnalyzeSheet(
                 is Analysis.Playlist -> PlaylistChoice(analysis.info, prefs, onDownloadPlaylist)
                 is Analysis.Page -> PageChoice(analysis.media, prefs, onDownloadPage, onClassic)
                 is Analysis.Search -> SearchChoice(analysis, prefs, onOpenResult, onSearch, onDownloadPlaylist)
-                is Analysis.Failed -> Failed(analysis, onRetry, onUpdateEngine)
+                is Analysis.Failed -> Failed(analysis, onRetry, onUpdateEngine, onOpenInBrowse)
             }
         }
     }
@@ -169,19 +170,44 @@ private fun MediaChoice(info: MediaInfo, prefs: Prefs, onDownload: (MediaInfo, Q
         }
     }
     if (info.url.startsWith("http://", ignoreCase = true)) NotEncrypted()
-    if (hasBoth) {
-        SegmentedControl(
-            listOf("Video", "Audio only"), tab,
-            onSelect = { tab = it; chosenId = (if (it == 0) defaultVideo else defaultAudio)?.id },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-        )
-    } else {
-        Spacer(Modifier.height(8.dp))
-    }
+    // Plain choices first; every exact quality stays one tap away under More options.
+    val quick = MediaOptions.quickChoices(info.options, prefs.audioFormat)
+    var more by rememberSaveable(info.url) { mutableStateOf(false) }
+    Spacer(Modifier.height(8.dp))
     GroupCard {
-        shown.forEachIndexed { i, option ->
-            OptionRow(option, selected = option.id == chosen?.id, onClick = { chosenId = option.id })
-            if (i < shown.lastIndex) RowDivider(inset = 52.dp)
+        quick.forEachIndexed { i, (label, option) ->
+            OptionRow(option, selected = option.id == chosen?.id, title = label, onClick = {
+                tab = if (option.kind == Kind.AUDIO) 1 else 0
+                chosenId = option.id
+            })
+            if (i < quick.lastIndex) RowDivider(inset = 52.dp)
+        }
+    }
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp)).clickable { more = !more }
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (more) "Fewer options" else "More options", style = PrismType.body, color = Prism.colors.accent, modifier = Modifier.weight(1f))
+        Icon(
+            if (more) AceIcons.KeyboardArrowDown else AceIcons.KeyboardArrowRight, null,
+            tint = Prism.colors.accent, modifier = Modifier.size(20.dp),
+        )
+    }
+    if (more) {
+        if (hasBoth) {
+            SegmentedControl(
+                listOf("Video", "Audio only"), tab,
+                onSelect = { tab = it; chosenId = (if (it == 0) defaultVideo else defaultAudio)?.id },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+        GroupCard {
+            shown.forEachIndexed { i, option ->
+                OptionRow(option, selected = option.id == chosen?.id, onClick = { chosenId = option.id })
+                if (i < shown.lastIndex) RowDivider(inset = 52.dp)
+            }
         }
     }
     Spacer(Modifier.height(16.dp))
@@ -202,7 +228,7 @@ private fun MediaChoice(info: MediaInfo, prefs: Prefs, onDownload: (MediaInfo, Q
 }
 
 @Composable
-private fun OptionRow(option: QualityOption, selected: Boolean, onClick: () -> Unit) {
+private fun OptionRow(option: QualityOption, selected: Boolean, title: String = option.label, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(24.dp).clip(CircleShape)
@@ -213,8 +239,11 @@ private fun OptionRow(option: QualityOption, selected: Boolean, onClick: () -> U
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(option.label, style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
-            Text(option.detail, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
+            Text(
+                if (title == option.label) option.detail else "${option.label} · ${option.detail}",
+                style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
         Text(if (option.sizeBytes > 0) Format.bytes(option.sizeBytes) else "", style = PrismType.subhead, color = Prism.colors.secondaryLabel)
     }
@@ -260,7 +289,7 @@ private fun FileChoice(a: Analysis.File, onDownloadFile: (Analysis.File) -> Unit
 }
 
 @Composable
-private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine: () -> Unit) {
+private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine: () -> Unit, onOpenInBrowse: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(AceIcons.ErrorOutline, null, tint = Prism.colors.red, modifier = Modifier.size(44.dp))
         Spacer(Modifier.height(12.dp))
@@ -277,6 +306,15 @@ private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PillButton("Try again", onClick = { onRetry(a.url) }, icon = AceIcons.Refresh, filled = false)
             if ("Update the video engine" in a.message) PillButton("Update engine", onClick = onUpdateEngine, icon = AceIcons.SystemUpdate)
+        }
+        if (a.url.startsWith("http://", ignoreCase = true) || a.url.startsWith("https://", ignoreCase = true)) {
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Or open the page in Browse, play the video there, then save it.",
+                style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+            PillButton("Open in Browse", onClick = { onOpenInBrowse(a.url) }, icon = AceIcons.Explore, filled = false)
         }
     }
 }
