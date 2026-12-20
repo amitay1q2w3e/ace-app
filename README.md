@@ -6,14 +6,21 @@
 
 **Download video, audio, and files on Android — share a link, pick a quality, save it.**
 
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](android/LICENSE)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Platform: Android 10+](https://img.shields.io/badge/platform-Android%2010%2B-green.svg)](android/BUILDING.md)
 [![Language: Kotlin](https://img.shields.io/badge/language-Kotlin-purple.svg)](android/README.md)
+
+[Features](#features) · [Install](#install) · [Privacy](#privacy-and-security) ·
+[Build](#build-from-source) · [Contributing](#contributing) · [License](#license)
+
+**No account · No server · No analytics · Everything runs on your phone**
 
 </div>
 
 Ace is a native Android video and file downloader written in Kotlin with Jetpack Compose
-and Material 3. Everything runs on the phone: no account, no server, no analytics.
+and Material 3. Share or paste a link, see exactly what you are getting — title,
+thumbnail, site, duration, and the real size of every quality — then save it, including
+**audio only** as MP3 or M4A.
 
 ## Three easy ways to download
 
@@ -22,30 +29,21 @@ and Material 3. Everything runs on the phone: no account, no server, no analytic
 3. **Browse, play it, then save it** — use the built-in browser; when a video or song
    starts playing, a "Video found" card offers the download.
 
-Before anything downloads, Ace shows the title, thumbnail, site, and duration, plus a
-quality list with the real size of each option — including **audio only** as MP3 or M4A.
+Nothing downloads until you tap.
 
 ## Features
 
-- **Video engine:** yt-dlp for hundreds of sites, with fragment parallelism and FFmpeg
-  merging/conversion. H.264 is preferred by default for wide player compatibility.
-  The engine updates itself at most once a day, on Wi-Fi only.
-- **File engine:** multi-connection downloads for direct links, with pause/resume that
-  continues where it stopped and checks the server file is unchanged before resuming.
-- **Queue:** parallel downloads (1–4), pause/resume/retry, pause all, Wi-Fi-only mode,
-  and a foreground service so downloads continue with the screen off.
-- **Watch while it downloads:** a single video download can start playing right away.
-- **Browse tab:** built-in browser with bookmarks, saved start-page sites, tabs, and an
-  ad/pop-up blocker. Nothing downloads until you tap.
-- **Library and music:** grid of finished downloads with search and filters, a built-in
-  player (Media3), playlists, background audio, a mini-player, and picture-in-picture.
-- **Subtitles:** captions can be saved inside the video, in chosen languages.
-- **Saving:** finished files go to `Movies/Ace`, `Music/Ace`, or `Download/Ace` through
-  MediaStore — no storage permission needed. A custom save folder is also supported.
-- **In-app updates:** Ace checks this repository's update manifest, verifies the APK
-  size and SHA-256, and installs over the old app, keeping downloads and settings.
-- **Crash safety:** a startup crash guard opens a safe screen that can install the
-  latest version.
+| Area | What Ace does |
+| --- | --- |
+| **Video engine** | yt-dlp for hundreds of sites, fragment parallelism, FFmpeg merging/conversion, H.264 preferred for wide player compatibility. The engine updates itself at most once a day, on Wi-Fi only. |
+| **File engine** | Multi-connection downloads for direct links, with pause/resume that continues where it stopped and checks the server file is unchanged before resuming. |
+| **Queue** | Parallel downloads (1–4), pause/resume/retry, pause all, Wi-Fi-only mode, and a foreground service so downloads continue with the screen off. A single video download can start playing right away. |
+| **Browse** | Built-in browser with bookmarks, saved start-page sites, tabs, and an ad/pop-up blocker. |
+| **Library & music** | Grid of finished downloads with search and filters, a built-in player (Media3), playlists, background audio, a mini-player, and picture-in-picture. |
+| **Subtitles** | Captions saved inside the video, in chosen languages. |
+| **Saving** | Finished files go to `Movies/Ace`, `Music/Ace`, or `Download/Ace` through MediaStore — no storage permission needed. A custom save folder is also supported. |
+| **Updates** | In-app updates from this repository's manifest, verified by size and SHA-256, installed over the old app with downloads and settings kept. |
+| **Crash safety** | A startup crash guard opens a safe screen that can install the latest version. |
 
 ## Install
 
@@ -53,7 +51,7 @@ quality list with the real size of each option — including **audio only** as M
   32-bit build for older phones.
 - **Updates:** installed copies update in-app from the manifest in
   [`updates/`](updates/README.md), with size and SHA-256 verification before install.
-- **Build it yourself:** see [Build from source](#build-from-source) below and
+- **Build it yourself:** see [Build from source](#build-from-source) and
   [`android/BUILDING.md`](android/BUILDING.md).
 
 ## Privacy and security
@@ -117,14 +115,31 @@ releases are published only with the owner's approval after the launch test pass
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow and rules, and
 [`SECURITY.md`](SECURITY.md) for reporting security issues.
 
+## Support
+
+Found a bug or have an idea? Open an issue with the
+[bug report](https://github.com/amitay1q2w3e/ace-app/issues/new?template=bug_report.yml)
+or
+[feature request](https://github.com/amitay1q2w3e/ace-app/issues/new?template=feature_request.yml)
+template. For security issues, follow [`SECURITY.md`](SECURITY.md) instead of filing
+a public issue.
+
 ## License
 
 Ace is free software under the **GNU General Public License v3.0** — see
-[`android/LICENSE`](android/LICENSE). Third-party components (including yt-dlp,
-FFmpeg, and youtubedl-android) are listed in
+[`LICENSE`](LICENSE). Third-party components (including yt-dlp, FFmpeg, and
+youtubedl-android) are listed in
 [`android/THIRD_PARTY_NOTICES.md`](android/THIRD_PARTY_NOTICES.md).
 
 ## Legal note
 
 Download only content you have the right to download, and respect each site's terms
 of service. Ace does not bypass DRM, logins, or platform restrictions.
+
+---
+
+<div align="center">
+
+**Ace** — share a link, pick a quality, save it.
+
+</div>
