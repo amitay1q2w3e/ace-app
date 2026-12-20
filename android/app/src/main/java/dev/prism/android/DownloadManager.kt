@@ -408,7 +408,7 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
             if (task.kind != Kind.FILE) {
                 // A finished request is not a finished download: the file must really be media.
                 val probe = MediaCheck.requireMedia(file, wantVideo = task.kind == Kind.VIDEO && !now.audioOnly, wantAudio = task.kind == Kind.AUDIO || now.audioOnly)
-                val short = probe?.let { minOf(it.width, it.height) } ?: 0
+                val short = minOf(probe.width, probe.height)
                 if (task.kind == Kind.VIDEO && !now.audioOnly && short > 0) {
                     set(id, persist = true) { it.copy(qualityLabel = MediaCheck.actualLabel(it.qualityLabel, short)) }
                 }
