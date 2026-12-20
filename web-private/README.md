@@ -207,7 +207,7 @@ cd web-private
 python3 -m unittest discover -s tests -v
 ```
 
-34 tests cover auth, filename sanitizing, yt-dlp argument construction
+38 tests cover auth, filename sanitizing, yt-dlp argument construction
 (incl. exact formats/subtitles/MP3), Analyze parsing, stage parsing,
 URL/SSRF validation, Range parsing, Library keep/rename/delete/stream,
 settings clamping, cancel/retry, kept-files-survive-cleanup, ffmpeg absolute-path,
@@ -236,3 +236,13 @@ service-worker v4 (no stale CSS mix). Queue: one title + one meta line
 (MP3 · duration · size · expiry), Ready = one line + big Save button,
 Clear failed (AriaNg pattern), plain short errors (no yt-dlp jargon).
 All features unchanged in All features mode.
+
+## v1.6.0 unified bar + playlists (2026-12-21)
+One bar: paste link / Spotify or YouTube playlist link / type song or
+artist (Hebrew+English). Search = YouTube+SoundCloud together with
+source badges, category chips Top/Songs/Artists/Playlists/Albums +
+source filter chips. Playlist import: public Spotify embed metadata or
+YouTube flat playlist, tracks matched to YouTube/SoundCloud by
+title+artist+duration with confidence, unmatched shown honestly,
+per-track Download + Download all matched (audio) into an Ace playlist.
+No DRM bypass, no login cookies.

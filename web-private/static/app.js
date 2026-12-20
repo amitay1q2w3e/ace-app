@@ -54,6 +54,17 @@ const extractUrls = (text) =>
   (String(text || "").match(/https?:\/\/[^\s<>"']+/gi) || [])
     .map((u) => u.replace(/[),.;]+$/, ""));
 
+const classifyInput = (text) => {
+  const t = String(text || "").trim();
+  if (/open\.spotify\.com\/(intl-[a-z-]+\/)?(playlist|album)\//i.test(t) ||
+      /(youtube\.com|music\.youtube\.com)\/playlist\?[^#]*\blist=/i.test(t) ||
+      (/list=/i.test(t) && /youtube\.com|youtu\.be/i.test(t)))
+    return { kind: "playlist", url: extractUrls(t)[0] || t };
+  const urls = extractUrls(t);
+  if (urls.length) return { kind: "url", urls };
+  return { kind: "query", query: t.replace(/\s+/g, " ") };
+};
+
 let quality = store.get("quality", "best");
 let audioFormat = store.get("audioFormat", "m4a");
 let subLang = store.get("subLang", "en");
@@ -223,8 +234,11 @@ $("qualitySummary").addEventListener("click", () => {
 function syncGoLabel() {
   const btn = $("go");
   if (!btn || btn.disabled) return;
-  const urls = extractUrls($("url").value);
-  if (!urls.length) btn.textContent = "Paste a link to start";
+  const input = classifyInput($("url").value);
+  const urls = input.urls || [];
+  if (input.kind === "playlist") btn.textContent = "Load playlist";
+  else if (input.kind === "query") btn.textContent = input.query ? "Search" : "Paste a link or search";
+  else if (!urls.length) btn.textContent = "Paste a link or search";
   else if (urls.length > 1) btn.textContent = `Download ${urls.length} links`;
   else if (quality === "audio") btn.textContent = "Download audio";
   else if (quality === "smaller") btn.textContent = "Download · Smaller file";
@@ -254,7 +268,11 @@ function syncUrlUi() {
     hint.textContent = `${urls.length} links — Ace will queue them all, one by one.`;
     hint.hidden = false;
   } else if (urls.length === 1) {
-    hint.textContent = `Link from ${hostOf(urls[0])}`;
+    hint.textContent = classifyInput($("url").value).kind === "playlist"
+      ? "Playlist link — tap Load playlist" : `Link from ${hostOf(urls[0])}`;
+    hint.hidden = false;
+  } else if ($("url").value.trim().length >= 2) {
+    hint.textContent = "Search YouTube + SoundCloud";
     hint.hidden = false;
   } else hint.hidden = true;
   if (analyzed && analyzed.url !== urls[0]) {
@@ -446,7 +464,10 @@ $("clearRecent").addEventListener("click", () => { store.del("recents"); renderR
 
 /* ---------------- Submit / queue ---------------- */
 async function submit() {
-  const urls = extractUrls($("url").value);
+  const input = classifyInput($("url").value);
+  if (input.kind === "playlist") return loadPlaylist(input.url);
+  if (input.kind === "query") return runSearch();
+  const urls = input.urls;
   $("urlError").textContent = "";
   if (!urls.length) {
     $("urlError").textContent = $("url").value.trim()
@@ -914,84 +935,173 @@ $("resetBtn").addEventListener("click", async () => {
   renderRecents(); renderPresets();
 });
 
-/* ---------------- Search / discovery ---------------- */
-function setSearchSource(source) {
-  searchSource = source;
-  store.set("searchSource", source);
-  setSeg("[data-search-source]", "searchSource", source);
-}
-document.querySelectorAll("[data-search-source]").forEach((b) =>
-  b.addEventListener("click", () => setSearchSource(b.dataset.searchSource)));
-async function runSearch() {
-  const query = $("searchQuery").value.trim();
-  $("searchError").textContent = "";
-  if (query.length < 2) {
-    $("searchError").textContent = "Type a song, artist, or video name first.";
-    $("searchQuery").focus();
+/* ---------------- Unified bar: link / playlist / search ---------------- */
+let searchCategory = "top", sourceFilter = "all", searchArtists = [];
+let currentPlaylist = null;
+
+function renderSearch() {
+  const list = $("searchResults");
+  if (searchCategory === "artists") {
+    list.innerHTML = searchArtists.map((a, i) => `
+      <li><div class="search-result">
+        ${a.thumbnail ? `<span class="thumb-wrap"><img class="search-thumb" data-thumb-fallback="1" src="${esc(thumbSrc(a.thumbnail))}" alt="" loading="lazy"><span class="job-icon" aria-hidden="true" hidden>♪</span></span>` : `<span class="job-icon" aria-hidden="true">♪</span>`}
+        <div class="search-main">
+          <div class="search-title" dir="auto">${esc(a.name)}</div>
+          <div class="type-label">Artist · ${esc(a.site)}</div>
+          <div class="job-actions"><button type="button" class="secondary small-btn" data-artist="${i}">Top tracks</button></div>
+        </div></div></li>`).join("");
+    list.querySelectorAll("[data-artist]").forEach((b) =>
+      b.addEventListener("click", () => {
+        $("url").value = searchArtists[Number(b.dataset.artist)].name;
+        searchCategory = "songs"; syncChips(); syncUrlUi(); runSearch();
+      }));
     return;
   }
-  const btn = $("searchBtn");
-  btn.disabled = true; btn.textContent = "Searching…";
-  $("searchStatus").textContent = "";
+  const rows = searchResults.filter((r) =>
+    sourceFilter === "all" || r.site === sourceFilter);
+  const type = searchCategory === "playlists" ? "Playlist"
+    : searchCategory === "albums" ? "Album" : "Song";
+  list.innerHTML = rows.map((r) => {
+    const i = searchResults.indexOf(r);
+    return `<li><div class="search-result">
+      ${r.thumbnail ? `<span class="thumb-wrap"><img class="search-thumb" data-thumb-fallback="1" src="${esc(thumbSrc(r.thumbnail))}" alt="" loading="lazy"><span class="job-icon" aria-hidden="true" hidden>♪</span></span>` : `<span class="job-icon" aria-hidden="true">♪</span>`}
+      <div class="search-main">
+        <div class="search-title" dir="auto">${esc(r.title)}</div>
+        <div class="type-label">${type}${r.uploader ? " · " + esc(r.uploader) : ""}${r.duration ? " · " + fmtDuration(r.duration) : ""} <span class="src-badge">${esc(r.site)}</span></div>
+        <div class="job-actions">
+          <button type="button" class="secondary small-btn" data-search-download="${i}">Download</button>
+          <button type="button" class="secondary small-btn" data-search-check="${i}">Check</button>
+        </div>
+      </div></div></li>`;
+  }).join("");
+  list.querySelectorAll("[data-search-check]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const r = searchResults[Number(b.dataset.searchCheck)];
+      $("url").value = r.url; syncUrlUi(); analyze();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }));
+  list.querySelectorAll("[data-search-download]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const r = searchResults[Number(b.dataset.searchDownload)];
+      b.disabled = true; b.textContent = "Queueing…";
+      try {
+        await api("/api/jobs", { method: "POST", body: JSON.stringify({
+          url: r.url, quality, audio_format: audioFormat,
+          subtitles: $("subtitlesToggle").checked, subtitle_langs: subLang,
+          title: r.title, thumbnail: r.thumbnail, duration: r.duration,
+          uploader: r.uploader }) });
+        pushRecent(r.url); setY("working");
+        toast("Download started: " + r.title);
+        switchTab("queue"); startPolling();
+      } catch (e) {
+        if (e.status === 401) return sessionExpired();
+        $("searchError").textContent = e.message;
+        b.disabled = false; b.textContent = "Download";
+      }
+    }));
+}
+function syncChips() {
+  document.querySelectorAll("[data-category]").forEach((b) =>
+    b.setAttribute("aria-checked", String(b.dataset.category === searchCategory)));
+  document.querySelectorAll("[data-source-filter]").forEach((b) =>
+    b.setAttribute("aria-checked", String(b.dataset.sourceFilter === sourceFilter)));
+}
+document.querySelectorAll("[data-category]").forEach((b) =>
+  b.addEventListener("click", () => {
+    searchCategory = b.dataset.category; syncChips();
+    if (searchCategory === "playlists" || searchCategory === "albums") runSearch();
+    else renderSearch();
+  }));
+document.querySelectorAll("[data-source-filter]").forEach((b) =>
+  b.addEventListener("click", () => {
+    sourceFilter = b.dataset.sourceFilter; syncChips(); renderSearch();
+  }));
+
+async function runSearch() {
+  const query = $("url").value.trim();
+  $("searchError").textContent = "";
+  if (query.length < 2) { $("urlError").textContent = "Type a song, artist, or paste a link first."; return; }
+  $("searchCard").hidden = false;
+  $("searchStatus").textContent = "Searching YouTube + SoundCloud…";
+  const btn = $("go"); btn.disabled = true; btn.textContent = "Searching…";
   try {
     const data = await api("/api/search", { method: "POST",
-      body: JSON.stringify({ query, source: searchSource }) });
+      body: JSON.stringify({ query, source: "all", category: searchCategory }) });
     searchResults = data.results || [];
+    searchArtists = data.artists || [];
+    const errs = Object.keys(data.errors || {});
     $("searchStatus").textContent = searchResults.length
-      ? `${searchResults.length} results on ${searchSource === "youtube" ? "YouTube" : "SoundCloud"} — tap Check to see formats, or Download with your quality above.`
-      : "No results. Try different words, or paste a link above.";
-    $("searchResults").innerHTML = searchResults.map((r, i) => `
-      <li><div class="search-result">
-        ${r.thumbnail ? `<span class="thumb-wrap"><img class="search-thumb" data-thumb-fallback="1" src="${esc(thumbSrc(r.thumbnail))}" alt="" loading="lazy"><span class="job-icon" aria-hidden="true" hidden>♪</span></span>`
-                      : `<span class="job-icon" aria-hidden="true">♪</span>`}
-        <div class="search-main">
-          <div class="search-title" dir="auto">${esc(r.title)}</div>
-          <div class="job-sub">${esc([r.uploader, r.duration ? fmtDuration(r.duration) : "", r.site].filter(Boolean).join(" · "))}</div>
-          <div class="job-actions">
-            <button type="button" class="secondary small-btn" data-search-check="${i}">Check</button>
-            <button type="button" class="secondary small-btn" data-search-download="${i}">Download</button>
-          </div>
-        </div>
-      </div></li>`).join("");
-    document.querySelectorAll("[data-search-check]").forEach((b) =>
-      b.addEventListener("click", () => {
-        const r = searchResults[Number(b.dataset.searchCheck)];
-        $("url").value = r.url;
-        syncUrlUi(); analyze();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }));
-    document.querySelectorAll("[data-search-download]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        const r = searchResults[Number(b.dataset.searchDownload)];
-        b.disabled = true; b.textContent = "Queueing…";
-        try {
-          await api("/api/jobs", { method: "POST", body: JSON.stringify({
-            url: r.url, quality, audio_format: audioFormat,
-            subtitles: $("subtitlesToggle").checked,
-            subtitle_langs: subLang, title: r.title,
-            thumbnail: r.thumbnail, duration: r.duration,
-            uploader: r.uploader }) });
-          pushRecent(r.url);
-          setY("working");
-          toast("Download started: " + r.title);
-          switchTab("queue");
-          startPolling();
-        } catch (e) {
-          if (e.status === 401) return sessionExpired();
-          $("searchError").textContent = e.message;
-          b.disabled = false; b.textContent = "Download";
-        }
-      }));
+      ? `${searchResults.length} results${errs.length ? " (" + errs.join(", ") + " didn’t answer)" : ""} — tap Download, or Check for formats.`
+      : "No results. Try different words, or paste a link.";
+    renderSearch();
+    $("searchCard").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (e) {
     if (e.status === 401) return sessionExpired();
     $("searchError").textContent = e.message;
-  } finally {
-    btn.disabled = false; btn.textContent = "Search";
-  }
+  } finally { btn.disabled = false; syncGoLabel(); }
 }
-$("searchBtn").addEventListener("click", runSearch);
-$("searchQuery").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") runSearch();
+
+async function loadPlaylist(url) {
+  $("playlistCard").hidden = false;
+  $("playlistName").textContent = "Loading playlist…";
+  $("playlistStatus").textContent = "Reading tracks and matching them to YouTube / SoundCloud. This can take a bit.";
+  $("playlistTracks").innerHTML = "";
+  const btn = $("go"); btn.disabled = true; btn.textContent = "Loading playlist…";
+  try {
+    const data = await api("/api/playlist", { method: "POST",
+      body: JSON.stringify({ url }) });
+    currentPlaylist = data;
+    const matched = data.tracks.filter((t) => t.matched).length;
+    $("playlistName").textContent = data.name;
+    $("playlistStatus").textContent =
+      `${matched} of ${data.tracks.length} tracks matched to a downloadable source. Unmatched tracks are shown honestly — no fake downloads.`;
+    $("playlistDownloadAll").disabled = !matched;
+    $("playlistTracks").innerHTML = data.tracks.map((t, i) => `
+      <li><div class="search-main">
+        <div class="search-title" dir="auto">${esc(t.title)}</div>
+        <div class="type-label">${esc(t.artist || "")}${t.duration ? " · " + fmtDuration(t.duration) : ""} ·
+          ${t.matched ? `Matched ${esc(t.match.site)} · ${Math.round(t.confidence * 100)}%` : "No match found"}</div>
+        ${t.matched ? `<div class="job-actions"><button type="button" class="secondary small-btn" data-pl-track="${i}">Download</button></div>` : ""}
+      </div></li>`).join("");
+    $("playlistTracks").querySelectorAll("[data-pl-track]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const t = currentPlaylist.tracks[Number(b.dataset.plTrack)];
+        b.disabled = true; b.textContent = "Queueing…";
+        try {
+          await api("/api/jobs", { method: "POST", body: JSON.stringify({
+            url: t.match.url, quality: "audio", audio_format: audioFormat,
+            title: t.title, thumbnail: t.match.thumbnail || "",
+            duration: t.duration, uploader: t.artist }) });
+          toast("Download started: " + t.title); startPolling();
+        } catch (e) {
+          if (e.status === 401) return sessionExpired();
+          toast(e.message); b.disabled = false; b.textContent = "Download";
+        }
+      }));
+    $("playlistCard").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) {
+    if (e.status === 401) return sessionExpired();
+    $("playlistName").textContent = "Playlist";
+    $("playlistStatus").textContent = e.message;
+  } finally { btn.disabled = false; syncGoLabel(); }
+}
+$("playlistDownloadAll").addEventListener("click", async () => {
+  if (!currentPlaylist) return;
+  const tracks = currentPlaylist.tracks.filter((t) => t.matched).map((t) => ({
+    url: t.match.url, title: t.title, artist: t.artist,
+    duration: t.duration, thumbnail: t.match.thumbnail || "" }));
+  const btn = $("playlistDownloadAll");
+  btn.disabled = true; btn.textContent = "Queueing…";
+  try {
+    const r = await api("/api/playlist/download", { method: "POST",
+      body: JSON.stringify({ name: currentPlaylist.name, tracks,
+        quality: "audio", audio_format: audioFormat }) });
+    toast(`${r.queued} tracks queued into “${r.playlist}”`);
+    switchTab("queue"); startPolling();
+  } catch (e) {
+    if (e.status === 401) return sessionExpired();
+    toast(e.message);
+  } finally { btn.disabled = false; btn.textContent = "Download all matched"; }
 });
 
 /* ---------------- Queue bulk pause/resume ---------------- */

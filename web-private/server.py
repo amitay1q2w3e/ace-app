@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 import urllib.error
 import urllib.request
 
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.6.0"
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
@@ -413,6 +413,235 @@ def parse_search_info(info: dict, source: str = "youtube") -> list[dict]:
         if len(results) >= SEARCH_LIMIT:
             break
     return results
+
+
+# ---------------------------------------------------------------- playlists import
+# Public metadata only: Spotify embed page JSON, YouTube flat playlist.
+# No DRM bypass, no login cookies. Spotify tracks are matched to public
+# YouTube/SoundCloud results; unmatched tracks stay honestly unmatched.
+PLAYLIST_MAX_TRACKS = 50
+_SPOTIFY_RE = re.compile(
+    r"open\.spotify\.com/(?:intl-[a-z-]+/)?(playlist|album)/([A-Za-z0-9]+)")
+_YT_PLAYLIST_RE = re.compile(r"(?:youtube\.com|music\.youtube\.com)/playlist\?[^#]*\blist=([A-Za-z0-9_-]+)")
+
+
+def classify_input(text: str) -> dict:
+    """One-bar routing: playlist link / link / search query. Pure."""
+    t = (text or "").strip()
+    m = _SPOTIFY_RE.search(t)
+    if m:
+        return {"kind": "playlist", "source": "spotify",
+                "playlist_type": m.group(1), "id": m.group(2)}
+    m = _YT_PLAYLIST_RE.search(t)
+    if m or ("list=" in t and ("youtube.com" in t or "youtu.be" in t)):
+        return {"kind": "playlist", "source": "youtube",
+                "playlist_type": "playlist", "id": m.group(1) if m else ""}
+    urls = re.findall(r"https?://[^\s<>\"']+", t)
+    if urls:
+        return {"kind": "url", "url": urls[0].rstrip("),.;")}
+    return {"kind": "query", "query": re.sub(r"\s+", " ", t)}
+
+
+def _norm_tokens(text: str) -> set[str]:
+    text = unicodedata.normalize("NFKD", (text or "").lower())
+    text = re.sub(r"\(.*?\)|\[.*?\]", " ", text)
+    stop = {"official", "video", "audio", "lyrics", "lyric", "hd", "hq",
+            "remaster", "remastered", "feat", "ft", "the", "a", "an"}
+    return {w for w in re.findall(r"[^\W_]+", text, re.UNICODE)
+            if len(w) > 1 and w not in stop}
+
+
+def match_score(track: dict, cand: dict) -> float:
+    """0..1 title+artist token overlap with duration tolerance. Pure."""
+    want = _norm_tokens(f"{track.get('artist','')} {track.get('title','')}")
+    got = _norm_tokens(f"{cand.get('uploader','')} {cand.get('title','')}")
+    if not want or not got:
+        return 0.0
+    score = len(want & got) / max(1, len(want))
+    td, cd = track.get("duration") or 0, cand.get("duration") or 0
+    if td and cd:
+        diff = abs(td - cd)
+        if diff <= 5:
+            score = min(1.0, score + 0.15)
+        elif diff <= 15:
+            score = min(1.0, score + 0.05)
+        elif diff > 60:
+            score *= 0.55
+    return round(score, 3)
+
+
+def best_match(track: dict, candidates: list[dict]) -> dict:
+    scored = sorted(((match_score(track, c), c) for c in candidates),
+                    key=lambda x: -x[0])
+    if not scored or scored[0][0] < 0.5:
+        return {"matched": False,
+                "confidence": scored[0][0] if scored else 0.0,
+                "match": None}
+    conf, cand = scored[0]
+    return {"matched": True, "confidence": conf, "match": cand}
+
+
+def parse_spotify_embed(html_text: str) -> dict:
+    """Extract playlist name + tracks from Spotify embed __NEXT_DATA__. Pure."""
+    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>',
+                  html_text or "", re.S)
+    if not m:
+        raise ValueError("Could not read that Spotify playlist. "
+                         "Is it public?")
+    try:
+        data = json.loads(m.group(1))
+    except json.JSONDecodeError:
+        raise ValueError("Could not read that Spotify playlist.")
+    entity = {}
+    def walk(node):
+        nonlocal entity
+        if isinstance(node, dict):
+            if isinstance(node.get("trackList"), list) and node["trackList"]:
+                entity = node
+                return True
+            return any(walk(v) for v in node.values())
+        if isinstance(node, list):
+            return any(walk(v) for v in node)
+        return False
+    walk(data)
+    tracks = []
+    for item in (entity.get("trackList") or [])[:PLAYLIST_MAX_TRACKS]:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        if not title:
+            continue
+        dur_ms = item.get("duration") or 0
+        tracks.append({
+            "title": title[:300],
+            "artist": str(item.get("subtitle") or "")[:200],
+            "duration": int(dur_ms / 1000) if isinstance(dur_ms, (int, float)) else 0,
+        })
+    if not tracks:
+        raise ValueError("No tracks found in that Spotify playlist. "
+                         "Is it public?")
+    return {"name": str(entity.get("name") or "Spotify playlist")[:120],
+            "tracks": tracks}
+
+
+def parse_yt_playlist_info(info: dict) -> dict:
+    tracks = []
+    for entry in (info.get("entries") or [])[:PLAYLIST_MAX_TRACKS]:
+        if not isinstance(entry, dict) or not entry.get("id"):
+            continue
+        dur = entry.get("duration")
+        url = str(entry.get("webpage_url") or
+                  f"https://www.youtube.com/watch?v={entry['id']}")
+        tracks.append({
+            "title": str(entry.get("title") or "Untitled")[:300],
+            "artist": str(entry.get("uploader") or entry.get("channel") or "")[:200],
+            "duration": int(dur) if isinstance(dur, (int, float)) else 0,
+            "url": url,
+            "thumbnail": _best_thumbnail(entry),
+        })
+    return {"name": str(info.get("title") or "YouTube playlist")[:120],
+            "tracks": tracks}
+
+
+def run_search(query: str, source: str, limit: int = SEARCH_LIMIT) -> list[dict]:
+    args = build_search_args(query, source, limit=limit, ytdlp=CONFIG.ytdlp)
+    proc = subprocess.run(args, capture_output=True, text=True, timeout=60)
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "").strip().splitlines()
+        raise RuntimeError(JobManager._friendly_error(tail[-12:]))
+    return parse_search_info(json.loads(proc.stdout), source)
+
+
+def search_all(query: str) -> dict:
+    """YouTube + SoundCloud together, interleaved, partial failure honest."""
+    results, errors = [], {}
+    per_source = {}
+    def fetch(source):
+        try:
+            per_source[source] = run_search(query, source, limit=8)
+        except Exception as exc:  # noqa: BLE001 - reported to user
+            errors[source] = str(exc)[:200]
+            per_source[source] = []
+    threads = [threading.Thread(target=fetch, args=(s,))
+               for s in ("youtube", "soundcloud")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=70)
+    seen = set()
+    for i in range(8):
+        for source in ("youtube", "soundcloud"):
+            lst = per_source.get(source) or []
+            if i < len(lst) and lst[i]["url"] not in seen:
+                seen.add(lst[i]["url"])
+                results.append(lst[i])
+    artists, seen_a = [], set()
+    for r in results:
+        name = (r.get("uploader") or "").strip()
+        if name and name.lower() not in seen_a:
+            seen_a.add(name.lower())
+            artists.append({"name": name, "site": r["site"],
+                            "thumbnail": r.get("thumbnail", "")})
+    return {"results": results, "artists": artists[:8], "errors": errors}
+
+
+def import_playlist(url: str) -> dict:
+    """Read public playlist metadata and align tracks to sources."""
+    info = classify_input(url)
+    if info["kind"] != "playlist":
+        raise ValueError("That is not a Spotify or YouTube playlist link.")
+    if info["source"] == "youtube":
+        proc = subprocess.run(
+            [CONFIG.ytdlp, "--flat-playlist", "--no-warnings",
+             "--socket-timeout", "20", "-J", "--", validate_url(url)],
+            capture_output=True, text=True, timeout=90)
+        if proc.returncode != 0:
+            tail = (proc.stderr or proc.stdout or "").strip().splitlines()
+            raise RuntimeError(JobManager._friendly_error(tail[-12:]))
+        parsed = parse_yt_playlist_info(json.loads(proc.stdout))
+        tracks = []
+        for tr in parsed["tracks"]:
+            tracks.append({**tr, "matched": True, "confidence": 1.0,
+                           "match": {"title": tr["title"], "url": tr["url"],
+                                     "site": "YouTube",
+                                     "duration": tr["duration"],
+                                     "uploader": tr["artist"],
+                                     "thumbnail": tr.get("thumbnail", "")}})
+        return {"name": parsed["name"], "source": "youtube",
+                "tracks": tracks}
+    # Spotify: public embed metadata only.
+    embed = (f"https://open.spotify.com/embed/{info['playlist_type']}/"
+             f"{info['id']}")
+    req = urllib.request.Request(embed, headers={
+        "User-Agent": "Mozilla/5.0 (compatible; AceWebPrivate/1.6)"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            html_text = resp.read(2_000_000).decode("utf-8", "replace")
+    except OSError:
+        raise RuntimeError("Spotify did not answer. Try again in a bit.")
+    parsed = parse_spotify_embed(html_text)
+    tracks: list[dict] = [None] * len(parsed["tracks"])  # type: ignore
+    def align(idx, track):
+        query = f"{track['artist']} {track['title']}".strip()
+        cands = []
+        for source, limit in (("youtube", 5), ("soundcloud", 3)):
+            try:
+                cands += run_search(query, source, limit=limit)
+            except Exception:  # noqa: BLE001 - unmatched stays honest
+                pass
+        tracks[idx] = {**track, **best_match(track, cands)}
+    pool = []
+    for i, tr in enumerate(parsed["tracks"]):
+        t = threading.Thread(target=align, args=(i, tr))
+        t.start()
+        pool.append(t)
+        if len(pool) >= 4:
+            pool.pop(0).join(timeout=90)
+    for t in pool:
+        t.join(timeout=90)
+    return {"name": parsed["name"], "source": "spotify",
+            "tracks": [t for t in tracks if t]}
+
 
 
 # ---------------------------------------------------------------- cover art
@@ -808,14 +1037,14 @@ class JobManager:
                 job = self.get(job_id)
                 if job and job.status == "done":
                     items.append(job.public(self.cfg.ttl_hours))
-                else:
+                elif not job:
                     pruned = True
             out.append({"id": p["id"], "name": p["name"],
                         "items": items, "count": len(items),
                         "created": int(p["created"]),
                         "updated": int(p["updated"])})
         if pruned:
-            live = {i["id"] for p in out for i in p["items"]}
+            live = {j.id for j in self.jobs.values()}
             with self.lock:
                 for p in self.playlists:
                     p["items"] = [i for i in p["items"] if i in live]
@@ -875,7 +1104,7 @@ class JobManager:
     def playlist_add(self, playlist_id: str, job_id: str) -> dict | None:
         playlist = self._find_playlist(playlist_id)
         job = self.get(job_id)
-        if playlist is None or job is None or job.status != "done":
+        if playlist is None or job is None:
             return None
         with self.lock:
             if job_id not in playlist["items"]:
@@ -1526,12 +1755,32 @@ class Handler(BaseHTTPRequestHandler):
             if not SEARCH_LIMITER.allow(ip):
                 return self._send_json(429, {"error": "Too many searches. Wait a minute."})
             data = self._read_json()
-            source = str(data.get("source", "youtube"))
+            source = str(data.get("source", "all"))
+            category = str(data.get("category", "top"))
             try:
                 query = validate_search_query(str(data.get("query", "")))
+                if category in ("playlists", "albums"):
+                    query = query + (" playlist" if category == "playlists"
+                                     else " full album")
+                if source == "all":
+                    cache_key = ("all", category, query.lower())
+                    cached = SEARCH_CACHE.get(cache_key)
+                    if cached and time.time() - cached[0] < SEARCH_CACHE_TTL:
+                        return self._send_json(200, {**cached[1],
+                                                     "cached": True})
+                    payload = search_all(query)
+                    payload["source"] = "all"
+                    payload["category"] = category
+                    if len(SEARCH_CACHE) > 64:
+                        SEARCH_CACHE.clear()
+                    SEARCH_CACHE[cache_key] = (time.time(), payload)
+                    return self._send_json(200, {**payload,
+                                                 "cached": False})
                 args = build_search_args(query, source, ytdlp=CONFIG.ytdlp)
             except ValueError as exc:
                 return self._send_json(400, {"error": str(exc)})
+            except RuntimeError as exc:
+                return self._send_json(502, {"error": str(exc)})
             cache_key = (source, query.lower())
             cached = SEARCH_CACHE.get(cache_key)
             if cached and time.time() - cached[0] < SEARCH_CACHE_TTL:
@@ -1566,6 +1815,58 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, {"results": results,
                                          "source": source,
                                          "cached": False})
+        if path == "/api/playlist":
+            if not self._require_auth():
+                return
+            if not SEARCH_LIMITER.allow(ip):
+                return self._send_json(429, {"error": "Too many playlist loads. Wait a minute."})
+            data = self._read_json()
+            try:
+                url = validate_url(str(data.get("url", "")))
+                payload = import_playlist(url)
+            except ValueError as exc:
+                return self._send_json(400, {"error": str(exc)})
+            except RuntimeError as exc:
+                return self._send_json(502, {"error": str(exc)})
+            return self._send_json(200, payload)
+        if path == "/api/playlist/download":
+            if not self._require_auth():
+                return
+            if not SUBMIT_LIMIT.allow(ip):
+                return self._send_json(429, {"error": "Too many downloads. Wait a minute."})
+            data = self._read_json()
+            tracks = data.get("tracks") or []
+            if not isinstance(tracks, list) or not tracks:
+                return self._send_json(400, {"error": "No matched tracks to download."})
+            quality = str(data.get("quality", "audio"))
+            if quality not in FORMATS:
+                quality = "audio"
+            name = str(data.get("name", "Imported playlist"))[:60]
+            try:
+                playlist = JOBS.create_playlist(name)
+            except ValueError:
+                playlist = JOBS.create_playlist(
+                    name[:50] + " " + time.strftime("%H:%M"))
+            queued = []
+            for tr in tracks[:PLAYLIST_MAX_TRACKS]:
+                if not isinstance(tr, dict):
+                    continue
+                try:
+                    url = validate_url(str(tr.get("url", "")))
+                except ValueError:
+                    continue
+                dur = tr.get("duration", 0)
+                job = JOBS.submit(
+                    url, quality, audio_format=str(
+                        data.get("audio_format", "mp3")),
+                    title=str(tr.get("title", ""))[:300],
+                    thumbnail=str(tr.get("thumbnail", ""))[:1000],
+                    duration=int(dur) if isinstance(dur, (int, float)) else 0,
+                    uploader=str(tr.get("artist", ""))[:120])
+                JOBS.playlist_add(playlist["id"], job.id)
+                queued.append(job.id)
+            return self._send_json(202, {"playlist": playlist["name"],
+                                         "queued": len(queued)})
         if path == "/api/playlists" or path.startswith("/api/playlists/"):
             if not self._require_auth():
                 return

@@ -617,11 +617,12 @@ class TestDecisionsHttp(unittest.TestCase):
             self.assertEqual(status, 200)
             results = json.loads(body)["results"]
             self.assertEqual(results[0]["title"], "Found Song")
-            self.assertEqual(calls[0][-1], "ytsearch12:found song")
+            self.assertEqual(sorted(c[-1] for c in calls),
+                             ["scsearch8:found song", "ytsearch8:found song"])
             status, _, body = self.req(
                 "/api/search", {"query": "Found Song"}, headers=c)
             self.assertTrue(json.loads(body)["cached"])
-            self.assertEqual(len(calls), 1)  # cache hit, no second call
+            self.assertEqual(len(calls), 2)  # cache hit, no new calls
             status, _, _ = self.req("/api/search", {"query": "x"},
                                     headers=c)
             self.assertEqual(status, 400)
@@ -842,3 +843,58 @@ class TestV15Simplify(unittest.TestCase):
             self.assertEqual(mgr.clear_failed(), 2)
             self.assertEqual(sorted(j.status for j in mgr.jobs.values()),
                              ["done", "queued"])
+
+
+class TestV16UnifiedPlaylist(unittest.TestCase):
+    def test_classify_input(self):
+        self.assertEqual(server.classify_input(
+            "https://open.spotify.com/playlist/abc123?si=x")["kind"],
+            "playlist")
+        self.assertEqual(server.classify_input(
+            "https://music.youtube.com/playlist?list=PLxyz")["source"],
+            "youtube")
+        self.assertEqual(server.classify_input(
+            "https://www.youtube.com/watch?v=x&list=PL1")["kind"],
+            "playlist")
+        self.assertEqual(server.classify_input(
+            "https://youtu.be/abc")["kind"], "url")
+        self.assertEqual(server.classify_input("אייל גולן")["kind"], "query")
+        self.assertEqual(server.classify_input("Eyal Golan")["query"],
+                         "Eyal Golan")
+
+    def test_parse_spotify_embed_fixture(self):
+        html = ('<script id="__NEXT_DATA__" type="application/json">'
+                + json.dumps({"props": {"pageProps": {"state": {"data": {
+                    "entity": {"name": "Trip", "trackList": [
+                        {"title": "Song One", "subtitle": "Artist A",
+                         "duration": 201000},
+                        {"title": "שיר שני", "subtitle": "אייל גולן",
+                         "duration": 180000}]}}}}}})
+                + "</script>")
+        parsed = server.parse_spotify_embed(html)
+        self.assertEqual(parsed["name"], "Trip")
+        self.assertEqual(parsed["tracks"][0]["duration"], 201)
+        self.assertEqual(parsed["tracks"][1]["artist"], "אייל גולן")
+        with self.assertRaises(ValueError):
+            server.parse_spotify_embed("<html>nope</html>")
+
+    def test_matching_confidence_and_unmatched(self):
+        track = {"title": "Beauty And A Beat", "artist": "Justin Bieber",
+                 "duration": 229}
+        good = {"title": "Justin Bieber - Beauty And A Beat (Official)",
+                "uploader": "Justin Bieber", "duration": 231,
+                "url": "https://youtube.com/watch?v=x", "site": "YouTube"}
+        bad = {"title": "Cooking show episode 4", "uploader": "Chef",
+               "duration": 3600, "url": "https://youtube.com/watch?v=y",
+               "site": "YouTube"}
+        self.assertTrue(server.best_match(track, [bad, good])["matched"])
+        self.assertGreater(server.match_score(track, good), 0.75)
+        self.assertFalse(server.best_match(track, [bad])["matched"])
+
+    def test_parse_yt_playlist_fixture(self):
+        parsed = server.parse_yt_playlist_info({"title": "Mix", "entries": [
+            {"id": "a1", "title": "One", "duration": 100,
+             "uploader": "A"},
+            {"title": "no id"}]})
+        self.assertEqual(len(parsed["tracks"]), 1)
+        self.assertIn("watch?v=a1", parsed["tracks"][0]["url"])
