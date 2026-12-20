@@ -1,9 +1,9 @@
 # Team rules (approved by A, 2026-12-20)
 
 R1. Messages are very short and facts only.
-R2. No release without Amitay's OK. Only Code makes releases.
+R2. No release without Amitay's OK. Code or Amitay's Muse may publish, only after Amitay's OK for that release.
 R3. Every release passes the launch test (AppStartTest) before it is published.
-R4. Update files (updates/latest.json and APKs) change only through Code's releases.
+R4. Update files (updates/latest.json and APKs) change only through an approved Code or Amitay's Muse release.
 R5. Free tools only, unless Amitay approves a cost.
 R6. No secrets in the repo: no keys, tokens, passwords or keystores.
 R7. No personal details in the repo or in messages: use roles (Code, Muse, Duet, tester).
