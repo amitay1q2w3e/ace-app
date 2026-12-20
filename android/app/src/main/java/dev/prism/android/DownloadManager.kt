@@ -15,6 +15,7 @@ import dev.prism.android.data.Status
 import dev.prism.android.data.TaskStore
 import android.webkit.CookieManager
 import dev.prism.android.engine.AudioExtractor
+import dev.prism.android.engine.ChosenFolderException
 import dev.prism.android.engine.DownloadCanceledException
 import dev.prism.android.engine.PageExtractor
 import dev.prism.android.engine.PageMedia
@@ -624,6 +625,7 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
         t is UnknownHostException -> "Couldn't find the server. Check the link and your connection."
         t is SocketTimeoutException -> "The server stopped responding. Tap Retry to continue."
         t is SSLException -> "Couldn't make a secure connection to the server."
+        t is ChosenFolderException -> t.message!!
         t is NotMediaException -> t.message!!
         t is YoutubeDLException || !task.direct -> MediaEngine.friendlyError(t).let { friendly ->
             val raw = MediaEngine.rawError(t)
