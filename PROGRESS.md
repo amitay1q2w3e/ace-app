@@ -5,19 +5,19 @@ table and the phase's notes, update `HANDOFF.md`, commit and push.
 
 | Phase | What | Status |
 |---|---|---|
-| 1 | Audit the existing project, write the technical report | Not started |
-| 2 | Critical bugs: Instagram (A), YouTube (B), 68-byte files (C), download states (D) | Not started |
-| 3 | Modular downloader architecture | Not started (plan needs the owner's OK) |
+| 1 | Audit the existing project, write the technical report | Done: `docs/AUDIT.md` |
+| 2 | Critical bugs: Instagram (A), YouTube (B), 68-byte files (C), download states (D) | Done in 2.3.0; see phase notes below |
+| 3 | Modular downloader architecture | Core work done in 2.4.0; remaining limits are recorded below |
 | 4 | Snaptube-inspired features (browser, batch, share, management) | Done in 2.0.0 (owner approved the plan) |
 | 5 | Music player (library, playback service, playlists, queue, Now Playing) | Done in 2.0.0 (owner approved the plan) |
-| 6 | UI polish and navigation | Not started (plan needs the owner's OK) |
-| 7 | QA: the full acceptance tests | Not started |
-| 8 | Final APK | Not started |
+| 6 | UI polish and navigation | Core polish shipped; see 2.4.0 and 3.0.x notes |
+| 7 | QA: the full acceptance tests | Automated tests and lint recorded as passing; phone/emulator acceptance remains unverified |
+| 8 | Final APK | Done: 3.0.0 final build; current release is 3.0.10 (versionCode 20) |
 
 ## Starting point (2026-12-17)
 
-- Ace 1.1.0 (versionCode 2) is the build the owner and a tester have. What it does, what was
-  verified and the known issues are in `HANDOFF.md`.
+- Historical baseline: Ace 1.1.0 (versionCode 2). The current release and later changes are
+  recorded below; 3.0.10 is the latest version in `updates/latest.json`.
 - The release signing key is not in the repo. See "Signing key" in `HANDOFF.md` before building
   an update for the tester's phone.
 
@@ -220,7 +220,9 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - PR #4 (feedback inbox) is held: its recipient is a placeholder until Amitay gives the support address.
 - Unit tests and release lint pass. Signed with the release key (cert SHA-256 242cfee1...).
 - Previous version in the manifest: 3.0.9 (commit b01efa1).
-- Not run on a phone yet.
+- Not run on a phone or emulator. The 2026-12-20 emulator attempt was blocked because this
+  environment has no Android SDK, `adb`, or emulator; Gradle could not resolve Android Gradle
+  Plugin 8.10.1 from the configured repositories.
 
 ## Unreleased
 
@@ -229,3 +231,6 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
   CONTRIBUTING.md, SECURITY.md, and .github issue/PR templates. No app code,
   updates/, or APK changes. Markdown links verified against repo paths; no
   Android tests needed for a docs-only change.
+- Release and developer docs aligned with the build script and current 3.0.10 state.
+  Android runtime checks remain blocked by the missing SDK/emulator and unavailable
+  Gradle plugin resolution in this environment.

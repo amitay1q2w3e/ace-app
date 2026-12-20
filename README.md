@@ -39,7 +39,9 @@ Nothing downloads until you tap.
 | **File engine** | Multi-connection downloads for direct links, with pause/resume that continues where it stopped and checks the server file is unchanged before resuming. |
 | **Queue** | Parallel downloads (1–4), pause/resume/retry, pause all, Wi-Fi-only mode, and a foreground service so downloads continue with the screen off. A single video download can start playing right away. |
 | **Browse** | Built-in browser with bookmarks, saved start-page sites, tabs, and an ad/pop-up blocker. |
-| **Library & music** | Grid of finished downloads with search and filters, a built-in player (Media3), playlists, background audio, a mini-player, and picture-in-picture. |
+| **Music** | On-device library, playlists, liked and recently played songs, background playback, lock-screen controls, lyrics, and streamed or downloaded music from YouTube Music. |
+| **Search & discovery** | Recent searches, browser suggestions, online music search, public music home rows, and batch analysis of up to 50 links. |
+| **Library** | Search, filters, sorting, multi-select actions, built-in playback, and a storage check that lists large, duplicate, old, unfinished, or missing downloads without deleting anything automatically. |
 | **Subtitles** | Captions saved inside the video, in chosen languages. |
 | **Saving** | Finished files go to `Movies/Ace`, `Music/Ace`, or `Download/Ace` through MediaStore — no storage permission needed. A custom save folder is also supported. |
 | **Updates** | In-app updates from this repository's manifest, verified by size and SHA-256, installed over the old app with downloads and settings kept. |
@@ -49,6 +51,7 @@ Nothing downloads until you tap.
 
 - **Requirements:** Android 10 or newer. Current builds target arm64 phones, with a
   32-bit build for older phones.
+- **Current release:** 3.0.10 (versionCode 20); see [`PROGRESS.md`](PROGRESS.md) for release history.
 - **Updates:** installed copies update in-app from the manifest in
   [`updates/`](updates/README.md), with size and SHA-256 verification before install.
 - **Build it yourself:** see [Build from source](#build-from-source) and
@@ -72,7 +75,9 @@ Details: [`android/README.md`](android/README.md#security-and-privacy).
 
 ## Known limits
 
-- Private videos and pages that need a login are not supported.
+- Ace cannot bypass login requirements or platform restrictions. Some supported page-reader
+  flows can use content visible in the in-app browser session; browser cookies are not passed to
+  yt-dlp.
 - Some players are invisible to the browser's detection; the toolbar download button
   still tries the page.
 - Some networks trigger bot checks on some sites.

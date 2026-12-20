@@ -29,8 +29,9 @@ following it keeps reviews fast.
 - **No personal details** in commits, issues, or PRs. Refer to people by role.
 - **No copied code, images, or text** from other apps. Borrow ideas, build Ace's
   own version.
-- **Respect site terms.** No login-cookie handling, no DRM circumvention, no
-  bypassing platform restrictions. Download only what you have the right to.
+- **Respect site terms.** Never extract or pass browser login cookies to the
+  downloader. Do not bypass authentication, DRM, or platform restrictions.
+  Download only what you have the right to.
 - **Licenses:** Ace is GPL-3.0. If you add or update a third-party component, keep
   `android/THIRD_PARTY_NOTICES.md` accurate. Prefer no new dependencies.
 - **Free tools only** unless the owner approves a cost in advance.

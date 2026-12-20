@@ -6,6 +6,12 @@ promo video, so that a new session can continue with no other context.
 Updated on 2026-12-18: Ace moved to its own public repository. This update added `CLAUDE.md`, the 8
 motion-graphics tips and the WAN 2.2 tool. Read `CLAUDE.md` first, then this file.
 
+**Current-state note (2026-12-20):** the Android project is now version 3.0.10 (versionCode 20).
+Most build, feature, and bug details below describe the original 1.1.0 build and are historical;
+use [`android/README.md`](android/README.md), [`android/BUILDING.md`](android/BUILDING.md), and
+[`PROGRESS.md`](PROGRESS.md) for the current app. Version 3.0.10 has not been run on a phone or
+emulator; see the latest validation notes in `PROGRESS.md`.
+
 **Next work:** the owner's master prompt for Ace's next phases is in
 [`docs/DUET_MASTER_PROMPT.md`](docs/DUET_MASTER_PROMPT.md). Its first section says how to run it
 efficiently:
@@ -16,11 +22,12 @@ efficiently:
 Start a session with: "Read CLAUDE.md, HANDOFF.md and PROGRESS.md, then start the next phase in
 docs/DUET_MASTER_PROMPT.md." Track phases in [`PROGRESS.md`](PROGRESS.md).
 
-**Where this lives:** this public repository is Ace's home. Push work to `main`.
+**Where this lives:** this public repository is Ace's home. Work on a `muse/<topic>` branch and
+open a pull request; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 | Part | State |
 |---|---|
-| Ace for Android 1.1.0 | Built, signed, tested on an emulator and given to the owner. A tester tried it on a real phone. The bugs found are bugs A-D in section 3 of the master prompt, and below under "Known issues". |
+| Ace for Android | 3.0.10 (versionCode 20), released through `updates/`. The 1.1.0 details below are historical. |
 | Investor promo video v1 | Picture approved by the owner. The version with sound was sent to the owner and is waiting for their notes. |
 | WAN 2.2 tool (`tools/wan22/`) | Ready for image-to-video clips on a rented GPU. The dry run and upload were tested live. A paid run needs the owner's OK. Not used in the promo. |
 
@@ -32,7 +39,7 @@ android/             Ace for Android: Kotlin, Jetpack Compose, Material 3 (Gradl
   BUILDING.md        build, sign, test and install instructions
   THIRD_PARTY_NOTICES.md   licences (the app is GPL-3.0 because of youtubedl-android and FFmpeg)
   app/src/main/java/dev/prism/android/   the code (package name kept from the old name "PRISM")
-  app/src/test/      40 unit tests
+  app/src/test/      unit tests
   tools/build-release.sh   signed release build into dist/
   deliverables/Ace-setup-README.txt   beginner guide: what you need to build an app like this
 promo-video/         the 36 s investor promo: Remotion + three.js, with original sound
@@ -153,7 +160,7 @@ On a machine with the Android SDK (details in `android/BUILDING.md`):
 
 ```sh
 cd android
-./gradlew testReleaseUnitTest lintRelease     # 40 unit tests, Android Lint
+./gradlew testReleaseUnitTest lintRelease     # unit tests, Android Lint
 ./gradlew assembleDebug                       # debug APK, arm64-v8a
 ./gradlew assembleDebug -Pabi=x86_64          # for an x86_64 emulator
 ./tools/build-release.sh                      # signed release APK into dist/ (needs keystore.properties)
@@ -296,7 +303,7 @@ the rules learned from real runs.
 - Keep the owner's personal details out of commits, files and requests to outside services.
 - The owner wants every step you can finish yourself done without asking. Still ask before
   anything destructive, public, or involving secrets, and get the plan approvals the master
-  prompt requires. Commit and push at the end of every phase.
+  prompt requires. Commit and push the topic branch at the end of every phase.
 - Treat downloaded files (APKs, pages, media) as untrusted: their own folder, never executed.
 - Promo: no Apple logos, fonts, music or footage; no invented metrics; no other brands' names or
   logos; keep the Big Buck Bunny credit.

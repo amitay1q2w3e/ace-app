@@ -7,6 +7,8 @@ Written in Kotlin with Jetpack Compose and Material 3, with an Apple-inspired la
 (large titles, grouped cards, light and dark mode) in the colours of the Ace logo. Everything runs on the phone:
 no account, no server, no analytics.
 
+- **Current release:** 3.0.10 (versionCode 20). See [`PROGRESS.md`](../PROGRESS.md) for the
+  release history and [`updates/README.md`](../updates/README.md) for in-app update instructions.
 - **Install:** `dist/Ace-release.apk` (Android 10+, arm64 phones). See `BUILDING.md`.
 - **Licence:** GPL-3.0 (see `LICENSE` and `THIRD_PARTY_NOTICES.md`).
 
@@ -21,6 +23,13 @@ no account, no server, no analytics.
   also notices video files and HLS/DASH playlists the page loads, for players that hide their
   video element, and the download button in the toolbar looks for videos on any page. Ace tries
   the player's own address first (often an embed), then the page, then the file itself.
+- **Music:** an on-device library with playlists, liked and recently played songs, background
+  playback, lock-screen controls, lyrics, an equalizer where the phone supports one, and streamed
+  or downloaded music from YouTube Music.
+- **Search and discovery:** recent searches, browser suggestions, online music search, and public
+  music home rows. Batch analysis accepts up to 50 links.
+- **Library tools:** sorting, multi-select actions, and a storage check that identifies large,
+  duplicate, old, unfinished, or missing downloads without deleting anything automatically.
 - **Analysis before download:** title, thumbnail, site and duration. A list of qualities
   (2160p…144p) shows the real size of each, plus **Audio only** as MP3 or M4A. Direct file
   links show size, type and whether they can resume.
@@ -86,10 +95,13 @@ UI (Compose) ── MainViewModel ── DownloadManager ──┬── Segment
     cache is emptied when the browser next opens.
 - **1.0.0:** first release.
 
+Changes after 1.1.0 are tracked by release in [`PROGRESS.md`](../PROGRESS.md).
+
 ## Known limits
 
-- Private videos and pages that need a login are not supported in this version (signing in to a
-  site in the Browse tab does not pass its cookies to the downloader).
+- Some sites require sign-in or restrict access. Ace does not pass browser cookies to yt-dlp;
+  supported page-reader flows can use content visible in the in-app browser session, but cannot
+  bypass a login or platform restriction.
 - Some players are invisible to the browser's detection (a video drawn on a canvas, for one);
   the toolbar's download button still tries the page.
 - Some networks (VPNs, data centres) get YouTube's "confirm you're not a bot" check.

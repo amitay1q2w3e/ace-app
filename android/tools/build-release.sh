@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds signed release APKs into dist/.
 #   ./tools/build-release.sh               -> dist/Ace-release.apk (arm64-v8a, for phones)
+#   ./tools/build-release.sh armeabi-v7a   -> dist/Ace-release-armeabi-v7a.apk (32-bit phones)
 #   ./tools/build-release.sh x86_64        -> dist/Ace-release-x86_64.apk (emulators)
 # Needs: ANDROID_HOME, JDK 17+, and keystore.properties (see BUILDING.md).
 set -euo pipefail

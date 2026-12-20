@@ -21,7 +21,7 @@ A good first prompt: "Read CLAUDE.md, HANDOFF.md and PROGRESS.md, then start the
 
 ## Layout
 ```
-android/            the app (Gradle). README.md, BUILDING.md, THIRD_PARTY_NOTICES.md, 40 unit tests
+android/            the app (Gradle). README.md, BUILDING.md, THIRD_PARTY_NOTICES.md, unit tests
 promo-video/        Remotion project. src/cues.json is the one timeline for picture and sound
   sound/            build_audio.py (music + effects from cues), master.py (-14 LUFS, -1.2 dBTP)
 tools/wan22/        lium.py (GPU rent/watch/delete), decode_logs.py, job/ (runs on the GPU)

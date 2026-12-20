@@ -40,6 +40,7 @@ The APK is written to `app/build/outputs/apk/debug/`.
 
    ```sh
    ./tools/build-release.sh              # dist/Ace-release.apk        (phones, arm64-v8a)
+   ./tools/build-release.sh armeabi-v7a  # dist/Ace-release-armeabi-v7a.apk (older 32-bit phones)
    ./tools/build-release.sh x86_64       # dist/Ace-release-x86_64.apk (emulator)
    ```
 
@@ -56,17 +57,17 @@ The APK is written to `app/build/outputs/apk/debug/`.
 ## Tests and checks
 
 ```sh
-./gradlew testReleaseUnitTest   # 40 unit tests: segmented downloader, yt-dlp option/progress parsing, browser link logic, cut-off conversions
+./gradlew testReleaseUnitTest   # unit tests for download, media parsing/validation, music, updates and startup safety
 ./gradlew lintRelease           # Android Lint (0 errors at release)
 ```
 
 ## Installing
 
-- **Copy and tap:** copy `Ace-release.apk` to the phone (USB, cloud drive or a chat app), tap
+- **Copy and tap:** copy `dist/Ace-release.apk` to the phone (USB, cloud drive or a chat app), tap
   it, and allow "Install unknown apps" for the app you opened it from.
 - **adb:** enable Developer options and USB debugging, then `adb install -r dist/Ace-release.apk`.
-- Check the file: `sha256sum Ace-release.apk` (macOS: `shasum -a 256`, Windows:
-  `certutil -hashfile Ace-release.apk SHA256`) must match the value the build printed.
+- Check the file: `sha256sum dist/Ace-release.apk` (macOS: `shasum -a 256`, Windows:
+  `certutil -hashfile dist\Ace-release.apk SHA256`) must match the value the build printed.
 
 ## Updating the video engine
 
