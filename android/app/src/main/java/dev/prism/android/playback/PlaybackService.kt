@@ -26,6 +26,8 @@ class PlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        // Safe mode: the full init was skipped, so there are no settings to read. Stop instead of crashing.
+        if (prism.safeMode) { stopSelf(); return }
         val prefs = prism.settings.prefs.value
         // Streamed songs: their ace-stream: address becomes the real link only when the player opens it.
         val app = applicationContext

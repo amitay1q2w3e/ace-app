@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+        // After a safe-screen launch the heavy init was skipped; run it now, before anything uses it.
+        prism.ensureInitialized()
         window.isNavigationBarContrastEnforced = false
         browser = BrowserController(this).apply {
             onDownloadRequest = vm::analyze

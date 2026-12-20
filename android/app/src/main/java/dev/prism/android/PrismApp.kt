@@ -28,11 +28,41 @@ class PrismApp : Application() {
     /** True while the video plays in the small floating window: leaving Ace must not pause it then. */
     @Volatile var inPictureInPicture = false
 
+    /**
+     * True when the last launch closed while starting. Heavy init is skipped in that case, so
+     * [dev.prism.android.safe.SafeModeActivity] can open even when the crash is in the init below
+     * (settings, downloads, playback, music, engine). [ensureInitialized] runs it later, once the
+     * person chooses to open the full app again.
+     */
+    @Volatile var safeMode = false
+        private set
+
+    @Volatile private var initialized = false
+
     private val scope = MainScope()
 
     override fun onCreate() {
         super.onCreate()
         dev.prism.android.safe.CrashGuard.install(this)
+        if (dev.prism.android.safe.CrashGuard.crashedLastTime(this)) {
+            safeMode = true
+            return
+        }
+        ensureInitialized()
+    }
+
+    /** Runs the full app init once. Safe to call again; later calls do nothing. */
+    fun ensureInitialized() {
+        if (initialized) return
+        synchronized(this) {
+            if (initialized) return
+            init()
+            initialized = true
+            safeMode = false
+        }
+    }
+
+    private fun init() {
         settings = Settings(this)
         Notifications.ensureChannels(this)
         runCatching { dev.prism.android.appicon.AppIcons.apply(this) } // ends a special icon whose days are over

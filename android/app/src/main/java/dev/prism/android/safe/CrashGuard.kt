@@ -44,6 +44,16 @@ object CrashGuard {
     /** True when the last launch closed while starting. */
     fun crashedLastTime(context: Context) = prefs(context).getBoolean(STARTUP_CRASH, false)
 
+    /**
+     * Starts the startup-crash window again. Used when the person leaves the safe screen and the
+     * full app init runs in the same process, long after this process started: a crash in that
+     * init must still count as a startup crash, or the safe screen would not come back.
+     */
+    fun rearm() {
+        startedAt = SystemClock.elapsedRealtime()
+        healthy = false
+    }
+
     fun lastError(context: Context): String = prefs(context).getString(ERROR, null).orEmpty()
 
     fun clear(context: Context) { prefs(context).edit().remove(STARTUP_CRASH).remove(ERROR).commit() }

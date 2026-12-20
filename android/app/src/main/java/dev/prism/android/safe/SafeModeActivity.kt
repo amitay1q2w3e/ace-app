@@ -63,6 +63,8 @@ class SafeModeActivity : ComponentActivity() {
 
     private fun openAce() {
         CrashGuard.clear(this)
+        // The full init runs now, in this process: a crash in it is a startup crash again.
+        CrashGuard.rearm()
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         finish()
     }

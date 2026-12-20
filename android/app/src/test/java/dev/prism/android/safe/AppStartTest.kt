@@ -64,6 +64,16 @@ class AppStartTest {
         assertFalse(CrashGuard.crashedLastTime(app))
     }
 
+    @Test fun ensureInitializedIsIdempotent() {
+        // Normal launch already ran the init; running it again (the safe-screen path) must not
+        // rebuild settings/downloads/playback or crash.
+        val settings = app.settings
+        app.ensureInitialized()
+        app.ensureInitialized()
+        assertFalse(app.safeMode)
+        assertTrue(settings === app.settings)
+    }
+
     @Test fun healthyRunClearsTheFlag() {
         app.getSharedPreferences("ace_crash_guard", 0).edit().putBoolean("startupCrash", true).commit()
         CrashGuard.markHealthy(app)

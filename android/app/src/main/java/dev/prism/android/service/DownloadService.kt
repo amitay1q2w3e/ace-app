@@ -29,6 +29,8 @@ class DownloadService : Service() {
     @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
+        // Safe mode: the full init was skipped, so there is no download manager. Stop instead of crashing.
+        if ((application as PrismApp).safeMode) { stopSelf(); return }
         if (!goForeground()) return
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Ace:downloads")
@@ -50,6 +52,7 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if ((application as PrismApp).safeMode) { stopSelf(); return START_NOT_STICKY }
         if (!goForeground()) return START_NOT_STICKY
         if (intent?.action == ACTION_PAUSE_ALL) manager.pauseAll()
         return START_NOT_STICKY
