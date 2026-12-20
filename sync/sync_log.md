@@ -6,3 +6,4 @@
 2026-12-20 18:00 Bangkok | Duet | Added sync/RULES.md and sync/STATE.md | Cost: 0
 2026-12-20 18:05 Bangkok | Duet | RULES approved by A; release window set in STATE | Cost: 0
 2026-12-20 17:57 Bangkok | Duet | Muse wording: RULES section added, TASKS rows neutral, FYI line | Cost: 0
+2026-12-20 18:10 Bangkok | Duet | TEAM_FLOW.md added (flow, fastest loop, possible uses) | Cost: 0
