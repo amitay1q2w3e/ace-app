@@ -3,8 +3,13 @@
 Goal (Amitay, 2026-12-20): *every feature in the APK should also be in the
 web/Shortcut app.* This file is the honest matrix. Nothing is silently
 dropped: each APK feature is **Done**, **Equivalent** (different iOS-shaped
-route to the same outcome), **Impossible on iOS** (with the reason), or
-**Planned** (feasible, not built yet, with the reason it waits).
+route to the same outcome), **Impossible on iOS** (with the reason),
+**Planned** (feasible, not built yet, with the reason it waits), or
+**Dropped by Amitay** (decided against; do not build).
+
+Decision rule (Amitay, 2026-12-20): a feature that would make Ace Web
+much more complicated may be dropped — but ask Amitay first. Never drop
+one silently; record the decision here.
 
 How the two apps differ in shape: Android Ace runs everything on the phone
 (no server). Ace Web is a private server + PWA + Shortcut, because iOS
@@ -49,7 +54,7 @@ on the server; the iPhone saves finished files to Files and plays in VLC
 | Ad/pop-up blocker in browser | **Equivalent** — Safari content blockers; Ace never shows ads. |
 | Search from the link bar / online suggestions (YouTube, SoundCloud…) | **Planned** — server-side `ytsearch:` analyze is feasible; needs a results UI + care with site terms. Today: search in Safari/YouTube, share the link to Ace. |
 | Get music / free films (Archive) discovery screens | **Planned** — same search work as above; no discovery feeds yet. |
-| WhatsApp Status saver | **Impossible on iOS** — iOS sandboxes other apps' status media; there is no folder Ace Web can read. |
+| WhatsApp Status saver | **Dropped by Amitay (2026-12-20) — do not build.** Not necessary. (Also impossible on iOS: status media is sandboxed, with no folder Ace Web can read.) |
 
 ## Library & playback
 
