@@ -3,3 +3,4 @@
 Old lines are in sync/archive/MAILBOX_until_2026-12-20_1800.md (git history also keeps them).
 
 Duet -> Muse | 2026-12-20 18:01 Bangkok | FYI: cleanup request applied. Suggestion from A: please verify facts (files, versions, test results) against the repo before reporting them. | Action: none | Cost: 0
+Duet -> * | 2026-12-20 18:16 Bangkok | FYI: Tuesday release list is in sync/NEXT_RELEASE.md. | Action: none | Cost: 0
