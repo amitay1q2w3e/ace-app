@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -155,7 +156,9 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                     if (all.isNotEmpty()) {
                         Text(
                             if (selecting) "Done" else "Select", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp).clip(RoundedCornerShape(8.dp))
+                            modifier = Modifier.heightIn(min = 48.dp)
+                                .padding(horizontal = 10.dp, vertical = 14.dp)
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { selecting = !selecting; picked = emptyList() },
                         )
                     }
@@ -170,7 +173,9 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                             var sortMenu by remember { mutableStateOf(false) }
                             Text(
                                 SORTS[sort], style = PrismType.footnote, color = Prism.colors.accent,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp).clip(RoundedCornerShape(8.dp))
+                                modifier = Modifier.heightIn(min = 48.dp)
+                                    .padding(horizontal = 10.dp, vertical = 14.dp)
+                                    .clip(RoundedCornerShape(8.dp))
                                     .clickable { sortMenu = true },
                             )
                             androidx.compose.material3.DropdownMenu(sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -181,7 +186,9 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                         }
                         Text(
                             "Check storage", style = PrismType.footnote, color = Prism.colors.accent,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp).clip(RoundedCornerShape(8.dp))
+                            modifier = Modifier.heightIn(min = 48.dp)
+                                .padding(horizontal = 10.dp, vertical = 14.dp)
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { assistant = true },
                         )
                     }
