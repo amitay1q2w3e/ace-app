@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
     private val tabRequests = MutableStateFlow<Tab?>(null)
     private val playerRequests = MutableStateFlow(false)
+    /** True when Ace was opened from outside (a shared link, a notification): the first-run guide waits. */
+    private val externalLaunch = MutableStateFlow(false)
     private val inPip = MutableStateFlow(false)
     private var lastClipStamp = -1L
     /** The Browse tab's WebView lives as long as this activity, so switching tabs keeps the page. */
@@ -87,6 +89,7 @@ class MainActivity : ComponentActivity() {
                 PrismRoot(
                     vm, browser, tabRequests, onTabHandled = { tabRequests.value = null },
                     pip = inPip, playerRequests = playerRequests, onPlayerHandled = { playerRequests.value = false },
+                    externalLaunch = externalLaunch,
                 )
             }
         }
@@ -130,6 +133,11 @@ class MainActivity : ComponentActivity() {
 
     /** A link shared from another app opens its analysis. Nothing downloads until the person taps Download. */
     private fun handle(intent: Intent?) {
+        if (intent?.action in setOf(
+                Intent.ACTION_SEND, PlaybackService.ACTION_SHOW_PLAYER,
+                Notifications.ACTION_SHOW_LIBRARY, Notifications.ACTION_SHOW_DOWNLOADS,
+            )
+        ) externalLaunch.value = true
         when (intent?.action) {
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return

@@ -221,3 +221,11 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Unit tests and release lint pass. Signed with the release key (cert SHA-256 242cfee1...).
 - Previous version in the manifest: 3.0.9 (commit b01efa1).
 - Not run on a phone yet.
+
+## Unreleased
+- First-run guide (branch muse/first-run-guide, PR for Code review): three cards shown once on a
+  normal first launch (Share to Ace; Paste a link; Browse, play it, then save it), with Skip and
+  Back/Next/Get started. Seen flag in the existing settings. A share or other outside launch
+  defers the guide instead of blocking the link. No new dependencies.
+- Tests not run by the author (no local Android toolchain): Code/CI to run unit tests, lint and
+  AppStartTest before any publish.

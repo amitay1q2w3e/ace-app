@@ -55,6 +55,8 @@ import dev.prism.android.data.Status
 import dev.prism.android.engine.Publisher
 import dev.prism.android.service.Notifications
 import dev.prism.android.ui.components.Banner
+import dev.prism.android.ui.components.FirstRunGuide
+import dev.prism.android.ui.components.FirstRunGuideLogic
 import dev.prism.android.ui.components.Tab
 import dev.prism.android.ui.components.TabBar
 import dev.prism.android.ui.components.TabBarHeight
@@ -82,6 +84,7 @@ private val MiniPlayerHeight = 66.dp
 fun PrismRoot(
     vm: MainViewModel, browser: BrowserController, tabRequests: StateFlow<Tab?>, onTabHandled: () -> Unit,
     pip: StateFlow<Boolean>, playerRequests: StateFlow<Boolean>, onPlayerHandled: () -> Unit,
+    externalLaunch: StateFlow<Boolean>,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -307,6 +310,14 @@ fun PrismRoot(
     if (!started) {
         LaunchedEffect(Unit) { kotlinx.coroutines.delay(800); started = true }
         StartScreen(onTap = { started = true })
+    }
+    // The first-run guide: three cards, once, after the start screen. A share or other outside
+    // launch defers it (not marked seen), so it never blocks a shared link.
+    val fromOutside by externalLaunch.collectAsStateWithLifecycle()
+    if (started && analysis == null && update == null && whatsNew == null && !playerOpen && fullscreen == null &&
+        FirstRunGuideLogic.shouldShow(prefs.firstRunGuideSeen, fromOutside)
+    ) {
+        FirstRunGuide(onDone = { vm.updatePrefs { it.copy(firstRunGuideSeen = true) } })
     }
     whatsNew?.let { (title, body) ->
         AlertDialog(

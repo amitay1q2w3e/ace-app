@@ -45,6 +45,7 @@ data class Prefs(
     val reduceMotion: Boolean = false,   // no entrance animations
     val blockAds: Boolean = true,        // the browser's ad and pop-up blocker
     val watchWhileSaving: Boolean = true, // a single video starts playing as soon as its download starts
+    val firstRunGuideSeen: Boolean = false, // the three-card first-run guide has been shown (or skipped)
 )
 
 class Settings(context: Context) {
@@ -92,6 +93,7 @@ class Settings(context: Context) {
         reduceMotion = sp.getBoolean("reduceMotion", false),
         blockAds = sp.getBoolean("blockAds", true),
         watchWhileSaving = sp.getBoolean("watchWhileSaving", true),
+        firstRunGuideSeen = sp.getBoolean("firstRunGuideSeen", false),
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -136,6 +138,7 @@ class Settings(context: Context) {
             putBoolean("reduceMotion", p.reduceMotion)
             putBoolean("blockAds", p.blockAds)
             putBoolean("watchWhileSaving", p.watchWhileSaving)
+            putBoolean("firstRunGuideSeen", p.firstRunGuideSeen)
         }
         _prefs.value = read()
     }
