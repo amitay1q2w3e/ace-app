@@ -42,6 +42,9 @@ let subLang = store.get("subLang", "en");
 let analyzed = null;          // last /api/analyze result for current link
 let jobs = [];
 let libraryItems = [];
+let playlists = [];
+let searchSource = store.get("searchSource", "youtube");
+let searchResults = [];
 let settings = null;
 let pollTimer = null;
 let toastTimer = null;
@@ -132,7 +135,7 @@ function switchTabNow(name) {
   ["download", "queue", "library", "music", "settings"].forEach((t) =>
     { $("tab-" + t).hidden = t !== name; });
   if (name === "queue") refreshJobs();
-  if (name === "library" || name === "music") refreshLibrary();
+  if (name === "library" || name === "music") { refreshLibrary(); refreshPlaylists(); }
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll(".tab").forEach((b) =>
@@ -389,6 +392,7 @@ async function submit() {
         title: useAnalyzed ? analyzed.title : "",
         thumbnail: useAnalyzed ? analyzed.thumbnail : "",
         duration: useAnalyzed ? analyzed.duration : 0,
+        uploader: useAnalyzed ? analyzed.uploader : "",
       }) });
       started++;
       pushRecent(url);
@@ -431,6 +435,7 @@ function jobCard(job, context) {
   const title = job.title || job.filename || hostOf(job.url || "") || "Download";
   const active = job.status === "queued" || job.status === "running";
   const chip = job.status === "done" ? "Ready"
+    : job.status === "paused" ? "Paused"
     : job.status === "queued" ? "Waiting"
     : job.status === "running" ? (STAGE_LABELS[STAGE_KEYS.indexOf(job.stage)] || "Working")
     : job.status === "cancelled" ? "Cancelled" : "Failed";
@@ -442,7 +447,19 @@ function jobCard(job, context) {
     job.status === "done" ? (job.kept ? "Kept — never auto-deletes" : fmtLeft(job.expires_at)) : "",
   ].filter(Boolean).join(" · ");
   let body = "";
-  if (active) {
+  if (job.status === "paused") {
+    const known = job.progress > 0;
+    body = stepperHtml(job) +
+      `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+         ${known ? `aria-valuenow="${Math.round(job.progress)}"` : ""}>
+         <div class="bar-fill" style="width:${known ? job.progress : 4}%"></div></div>
+       <div class="progress-line"><span>Paused — what downloaded so far is kept.</span>
+       <span>${known ? Math.round(job.progress) + "%" : ""}</span></div>
+       <div class="job-actions">
+         <button type="button" class="secondary small-btn" data-act="resume" data-id="${job.id}">Resume</button>
+         <button type="button" class="secondary small-btn" data-act="cancel" data-id="${job.id}">Cancel</button>
+       </div>`;
+  } else if (active) {
     const known = job.stage === "downloading" && job.progress > 0;
     body = stepperHtml(job) +
       `<div class="bar${known ? "" : " indeterminate"}" role="progressbar"
@@ -452,6 +469,7 @@ function jobCard(job, context) {
          ? "Waiting for a free slot…" : STAGE_LABELS[STAGE_KEYS.indexOf(job.stage)] + "…"}</span>
        <span>${known ? Math.round(job.progress) + "%" : ""}</span></div>
        <div class="job-actions">
+         <button type="button" class="secondary small-btn" data-act="pause" data-id="${job.id}">Pause</button>
          <button type="button" class="secondary small-btn" data-act="cancel" data-id="${job.id}">Cancel</button>
        </div>`;
   } else if (job.status === "done") {
@@ -464,6 +482,8 @@ function jobCard(job, context) {
         <button type="button" class="secondary small-btn" data-act="play" data-id="${job.id}">▶ Play here</button>
         ${context === "library" || context === "music" ? `
         <button type="button" class="secondary small-btn" data-act="keep" data-id="${job.id}">${job.kept ? "Kept ✓" : "Keep"}</button>
+        <button type="button" class="secondary small-btn" data-act="addPlaylist" data-id="${job.id}">+ Playlist</button>
+        ${job.cover_url ? `<a class="secondary small-btn btnlink" href="${esc(job.cover_url)}?download=1">Cover art</a>` : ""}
         <button type="button" class="secondary small-btn" data-act="rename" data-id="${job.id}">Rename</button>
         <button type="button" class="secondary small-btn" data-act="delete" data-id="${job.id}">Delete</button>` : `
         <button type="button" class="secondary small-btn" data-act="keep" data-id="${job.id}">${job.kept ? "Kept ✓" : "Keep in Library"}</button>`}
@@ -476,8 +496,9 @@ function jobCard(job, context) {
         <button type="button" class="secondary small-btn" data-act="edit" data-id="${job.id}">Edit link</button>
       </div>`;
   }
-  const thumb = job.thumbnail
-    ? `<img class="job-thumb" src="${esc(job.thumbnail)}" alt="" loading="lazy">`
+  const thumbSrc = job.cover_url || job.thumbnail;
+  const thumb = thumbSrc
+    ? `<img class="job-thumb" src="${esc(thumbSrc)}" alt="" loading="lazy">`
     : `<span class="job-icon" aria-hidden="true">${job.media_type === "audio" ? "♪" : "▶"}</span>`;
   return `<li>${context === "queue" || job.status !== "done" ? "" : ""}
     <div class="job-head">${thumb}
@@ -495,7 +516,17 @@ function bindJobActions(root) {
 async function jobAction(act, id) {
   const job = jobs.find((j) => j.id === id) || libraryItems.find((j) => j.id === id);
   try {
-    if (act === "cancel") {
+    if (act === "pause") {
+      await api(`/api/jobs/${id}/pause`, { method: "POST", body: "{}" });
+      toast("Paused — progress kept");
+    } else if (act === "resume") {
+      await api(`/api/jobs/${id}/resume`, { method: "POST", body: "{}" });
+      toast("Resuming download");
+      startPolling();
+    } else if (act === "addPlaylist" && job) {
+      await addToPlaylistFlow(job);
+      return;
+    } else if (act === "cancel") {
       await api(`/api/jobs/${id}/cancel`, { method: "POST", body: "{}" });
       toast("Download cancelled");
     } else if (act === "retry") {
@@ -553,10 +584,14 @@ async function refreshJobs(render = true) {
       }
     }
     const active = jobs.filter((j) => j.status === "queued" || j.status === "running").length;
+    const paused = jobs.filter((j) => j.status === "paused").length;
     if (active) setY("working");
     const badge = $("queueBadge");
-    badge.hidden = !active;
-    badge.textContent = active;
+    badge.hidden = !(active + paused);
+    badge.textContent = active + paused;
+    $("queueBulk").hidden = !(active + paused);
+    $("pauseAllBtn").disabled = !active;
+    $("resumeAllBtn").disabled = !paused;
     if (render || currentTab === "queue") {
       const visible = jobs.filter((j) => j.status !== "done" ||
         Date.now() / 1000 - j.created_at < 3600);
@@ -621,11 +656,20 @@ let playerQueue = [];
 let playerJob = null;
 let shuffle = false, repeat = false;
 function mediaEl() { return playerJob && playerJob.media_type === "audio" ? $("playerAudio") : $("playerVideo"); }
-function openPlayer(job) {
+function openPlayer(job, queue) {
   playerJob = job;
-  if (!playerQueue.some((j) => j.id === job.id)) playerQueue = [job];
+  if (queue && queue.length) playerQueue = queue;
+  else if (!playerQueue.some((j) => j.id === job.id)) playerQueue = [job];
   $("playerTitle").textContent = job.title || job.filename;
   $("playerDownload").href = job.download_url;
+  const cover = $("playerCover");
+  const coverSrc = job.cover_url || job.thumbnail;
+  if (coverSrc && job.media_type === "audio") {
+    cover.src = coverSrc; cover.hidden = false;
+  } else cover.hidden = true;
+  const coverDl = $("playerCoverDownload");
+  if (job.cover_url) { coverDl.href = job.cover_url + "?download=1"; coverDl.hidden = false; }
+  else coverDl.hidden = true;
   const video = $("playerVideo"), audio = $("playerAudio");
   const el = job.media_type === "audio" ? audio : video;
   const other = job.media_type === "audio" ? video : audio;
@@ -689,6 +733,7 @@ async function loadSettings() {
     $("setConcurrent").value = String(settings.max_concurrent);
     $("setTtl").value = String(Math.round(settings.ttl_hours));
     $("setSubtitles").checked = !!settings.subtitles_default;
+    $("setCoverArt").checked = settings.cover_art !== false;
     if (!store.get("qualityTouched", false)) setQuality(settings.default_quality);
     $("subtitlesToggle").checked = !!settings.subtitles_default;
     $("subtitleLangRow").hidden = !settings.subtitles_default;
@@ -705,6 +750,7 @@ function saveSettings() {
         max_concurrent: Number($("setConcurrent").value),
         ttl_hours: Number($("setTtl").value),
         subtitles_default: $("setSubtitles").checked,
+        cover_art: $("setCoverArt").checked,
       }) });
       $("settingsSaved").textContent = "Saved ✓";
       setTimeout(() => { $("settingsSaved").textContent = ""; }, 2200);
@@ -714,7 +760,7 @@ function saveSettings() {
     }
   }, 350);
 }
-["setQuality", "setConcurrent", "setTtl", "setSubtitles"].forEach((id) =>
+["setQuality", "setConcurrent", "setTtl", "setSubtitles", "setCoverArt"].forEach((id) =>
   $(id).addEventListener("change", saveSettings));
 $("setClipboard").addEventListener("change", (e) =>
   store.set("offerClipboard", e.target.checked));
@@ -761,6 +807,239 @@ $("resetBtn").addEventListener("click", async () => {
   renderRecents(); renderPresets();
 });
 
+/* ---------------- Search / discovery ---------------- */
+function setSearchSource(source) {
+  searchSource = source;
+  store.set("searchSource", source);
+  setSeg("[data-search-source]", "searchSource", source);
+}
+document.querySelectorAll("[data-search-source]").forEach((b) =>
+  b.addEventListener("click", () => setSearchSource(b.dataset.searchSource)));
+async function runSearch() {
+  const query = $("searchQuery").value.trim();
+  $("searchError").textContent = "";
+  if (query.length < 2) {
+    $("searchError").textContent = "Type a song, artist, or video name first.";
+    $("searchQuery").focus();
+    return;
+  }
+  const btn = $("searchBtn");
+  btn.disabled = true; btn.textContent = "Searching…";
+  $("searchStatus").textContent = "";
+  try {
+    const data = await api("/api/search", { method: "POST",
+      body: JSON.stringify({ query, source: searchSource }) });
+    searchResults = data.results || [];
+    $("searchStatus").textContent = searchResults.length
+      ? `${searchResults.length} results on ${searchSource === "youtube" ? "YouTube" : "SoundCloud"} — tap Check to see formats, or Download with your quality above.`
+      : "No results. Try different words, or paste a link above.";
+    $("searchResults").innerHTML = searchResults.map((r, i) => `
+      <li><div class="search-result">
+        ${r.thumbnail ? `<img src="${esc(r.thumbnail)}" alt="" loading="lazy">`
+                      : `<span class="job-icon" aria-hidden="true">♪</span>`}
+        <div class="search-main">
+          <div class="search-title">${esc(r.title)}</div>
+          <div class="job-sub">${esc([r.uploader, r.duration ? fmtDuration(r.duration) : "", r.site].filter(Boolean).join(" · "))}</div>
+          <div class="job-actions">
+            <button type="button" class="secondary small-btn" data-search-check="${i}">Check</button>
+            <button type="button" class="secondary small-btn" data-search-download="${i}">Download</button>
+          </div>
+        </div>
+      </div></li>`).join("");
+    document.querySelectorAll("[data-search-check]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const r = searchResults[Number(b.dataset.searchCheck)];
+        $("url").value = r.url;
+        syncUrlUi(); analyze();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }));
+    document.querySelectorAll("[data-search-download]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const r = searchResults[Number(b.dataset.searchDownload)];
+        b.disabled = true; b.textContent = "Queueing…";
+        try {
+          await api("/api/jobs", { method: "POST", body: JSON.stringify({
+            url: r.url, quality, audio_format: audioFormat,
+            subtitles: $("subtitlesToggle").checked,
+            subtitle_langs: subLang, title: r.title,
+            thumbnail: r.thumbnail, duration: r.duration,
+            uploader: r.uploader }) });
+          pushRecent(r.url);
+          setY("working");
+          toast("Download started: " + r.title);
+          switchTab("queue");
+          startPolling();
+        } catch (e) {
+          if (e.status === 401) return sessionExpired();
+          $("searchError").textContent = e.message;
+          b.disabled = false; b.textContent = "Download";
+        }
+      }));
+  } catch (e) {
+    if (e.status === 401) return sessionExpired();
+    $("searchError").textContent = e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = "Search";
+  }
+}
+$("searchBtn").addEventListener("click", runSearch);
+$("searchQuery").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") runSearch();
+});
+
+/* ---------------- Queue bulk pause/resume ---------------- */
+$("pauseAllBtn").addEventListener("click", async () => {
+  try {
+    const data = await api("/api/jobs/pause-all", { method: "POST", body: "{}" });
+    toast(data.changed ? `Paused ${data.changed} download${data.changed > 1 ? "s" : ""}` : "Nothing to pause");
+    await refreshJobs();
+  } catch (e) { if (e.status === 401) sessionExpired(); else toast(e.message); }
+});
+$("resumeAllBtn").addEventListener("click", async () => {
+  try {
+    const data = await api("/api/jobs/resume-all", { method: "POST", body: "{}" });
+    toast(data.changed ? `Resumed ${data.changed} download${data.changed > 1 ? "s" : ""}` : "Nothing paused");
+    await refreshJobs();
+    startPolling();
+  } catch (e) { if (e.status === 401) sessionExpired(); else toast(e.message); }
+});
+
+/* ---------------- Playlists ---------------- */
+async function refreshPlaylists() {
+  try {
+    const data = await api("/api/playlists");
+    playlists = data.playlists || [];
+    renderPlaylists();
+  } catch (e) {
+    if (e.status === 401) sessionExpired();
+  }
+}
+function renderPlaylists() {
+  $("playlistsEmpty").hidden = playlists.length > 0;
+  $("playlistList").innerHTML = playlists.map((p) => `
+    <li>
+      <div class="playlist-head">
+        <div>
+          <span class="playlist-name">${esc(p.name)}</span>
+          <span class="muted small"> · ${p.count} file${p.count === 1 ? "" : "s"}</span>
+        </div>
+        <span class="status-chip ready">Kept</span>
+      </div>
+      <div class="job-actions">
+        <button type="button" class="secondary small-btn" data-pl-play="${p.id}" ${p.count ? "" : "disabled"}>▶ Play all</button>
+        <button type="button" class="secondary small-btn" data-pl-rename="${p.id}">Rename</button>
+        <button type="button" class="secondary small-btn" data-pl-delete="${p.id}">Delete playlist</button>
+      </div>
+      ${p.count ? `<ol class="playlist-items">${p.items.map((item, i) => `
+        <li>
+          ${item.cover_url || item.thumbnail
+            ? `<img class="job-thumb" src="${esc(item.cover_url || item.thumbnail)}" alt="" loading="lazy">`
+            : `<span class="job-icon" aria-hidden="true">${item.media_type === "audio" ? "♪" : "▶"}</span>`}
+          <div class="playlist-item-main">
+            <div class="job-title">${esc(item.title || item.filename)}</div>
+            <div class="job-sub">${esc([item.uploader, item.duration ? fmtDuration(item.duration) : "", item.size_bytes ? fmtBytes(item.size_bytes) : ""].filter(Boolean).join(" · "))}</div>
+          </div>
+          <button type="button" class="mini-btn" data-pl-item-play="${p.id}:${item.id}" aria-label="Play ${esc(item.title || item.filename)}">▶</button>
+          <button type="button" class="mini-btn" data-pl-up="${p.id}:${item.id}" aria-label="Move up" ${i === 0 ? "disabled" : ""}>↑</button>
+          <button type="button" class="mini-btn" data-pl-down="${p.id}:${item.id}" aria-label="Move down" ${i === p.items.length - 1 ? "disabled" : ""}>↓</button>
+          <button type="button" class="mini-btn" data-pl-remove="${p.id}:${item.id}" aria-label="Remove from playlist">✕</button>
+        </li>`).join("")}</ol>`
+      : `<p class="muted small">Empty — use “+ Playlist” on a library file to add it here.</p>`}
+    </li>`).join("");
+  const bind = (selector, fn) => document.querySelectorAll(selector)
+    .forEach((b) => b.addEventListener("click", () => fn(b)));
+  bind("[data-pl-play]", (b) => {
+    const p = playlists.find((x) => x.id === b.dataset.plPlay);
+    if (p && p.items.length) openPlayer(p.items[0], p.items);
+  });
+  bind("[data-pl-item-play]", (b) => {
+    const [pid, jobId] = b.dataset.plItemPlay.split(":");
+    const p = playlists.find((x) => x.id === pid);
+    const item = p && p.items.find((x) => x.id === jobId);
+    if (item) openPlayer(item, p.items);
+  });
+  bind("[data-pl-rename]", async (b) => {
+    const p = playlists.find((x) => x.id === b.dataset.plRename);
+    const name = prompt("Playlist name", p ? p.name : "");
+    if (!name) return;
+    await playlistApi(`/api/playlists/${b.dataset.plRename}/rename`, { name });
+  });
+  bind("[data-pl-delete]", async (b) => {
+    const p = playlists.find((x) => x.id === b.dataset.plDelete);
+    if (!confirm(`Delete playlist “${p ? p.name : ""}”? Files stay in Library.`)) return;
+    try {
+      await api(`/api/playlists/${b.dataset.plDelete}`, { method: "DELETE" });
+      toast("Playlist deleted");
+      await refreshPlaylists();
+    } catch (e) { if (e.status === 401) sessionExpired(); else toast(e.message); }
+  });
+  const move = async (b, direction) => {
+    const [pid, jobId] = b.split(":");
+    await playlistApi(`/api/playlists/${pid}/move`,
+                      { job_id: jobId, direction });
+  };
+  bind("[data-pl-up]", (b) => move(b.dataset.plUp, "up"));
+  bind("[data-pl-down]", (b) => move(b.dataset.plDown, "down"));
+  bind("[data-pl-remove]", async (b) => {
+    const [pid, jobId] = b.dataset.plRemove.split(":");
+    await playlistApi(`/api/playlists/${pid}/remove`, { job_id: jobId });
+    toast("Removed from playlist");
+  });
+}
+async function playlistApi(path, body) {
+  try {
+    const data = await api(path, { method: "POST", body: JSON.stringify(body) });
+    playlists = data.playlists || playlists;
+    renderPlaylists();
+    return true;
+  } catch (e) {
+    if (e.status === 401) sessionExpired();
+    else $("playlistError").textContent = e.message;
+    return false;
+  }
+}
+$("createPlaylistBtn").addEventListener("click", async () => {
+  $("playlistError").textContent = "";
+  const name = $("newPlaylistName").value.trim();
+  if (!name) { $("playlistError").textContent = "Give the playlist a name first."; return; }
+  if (await playlistApi("/api/playlists", { name })) {
+    $("newPlaylistName").value = "";
+    toast(`Playlist “${name}” created`);
+  }
+});
+$("newPlaylistName").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("createPlaylistBtn").click();
+});
+async function addToPlaylistFlow(job) {
+  if (!playlists.length) await refreshPlaylists();
+  let playlist = null;
+  if (playlists.length) {
+    const list = playlists.map((p, i) => `${i + 1}. ${p.name} (${p.count})`).join("\n");
+    const choice = prompt(
+      `Add “${job.title || job.filename}” to which playlist?\n${list}\n\nType a number, or a new playlist name:`, "1");
+    if (!choice) return;
+    const idx = Number(choice) - 1;
+    if (Number.isInteger(idx) && playlists[idx]) playlist = playlists[idx];
+    else {
+      const ok = await playlistApi("/api/playlists",
+                                   { name: choice.trim(), job_id: job.id });
+      if (ok) toast(`Added to “${choice.trim()}”`);
+      return;
+    }
+  } else {
+    const name = prompt("New playlist name", "My playlist");
+    if (!name) return;
+    const ok = await playlistApi("/api/playlists",
+                                 { name: name.trim(), job_id: job.id });
+    if (ok) toast(`Added to “${name.trim()}”`);
+    return;
+  }
+  if (await playlistApi(`/api/playlists/${playlist.id}/add`,
+                        { job_id: job.id })) {
+    toast(`Added to “${playlist.name}”`);
+  }
+}
+
 /* ---------------- Boot ---------------- */
 async function enterApp() {
   showApp();
@@ -769,12 +1048,14 @@ async function enterApp() {
   renderPresets();
   await refreshJobs();
   await refreshLibrary();
+  await refreshPlaylists();
   startPolling();
   if (!store.get("guideSeen", false)) $("guideSheet").hidden = false;
   offerClipboard();
 }
 async function boot() {
   setQuality(quality);
+  setSearchSource(searchSource);
   setSeg("[data-audio-format]", "audioFormat", audioFormat);
   setSeg("[data-sub-lang]", "subLang", subLang);
   // Shortcut flow: https://HOST/?url=<encoded shared link or text>

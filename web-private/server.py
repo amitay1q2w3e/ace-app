@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
@@ -58,6 +58,8 @@ class Config:
         )
         self.default_quality = "best"
         self.subtitles_default = False
+        # Download cover art alongside media and embed it into audio.
+        self.cover_art = True
 
 
 CONFIG = Config()
@@ -146,7 +148,8 @@ def build_ytdlp_args(url: str, quality: str, out_template: str,
                      ytdlp: str = "yt-dlp", ffmpeg: str = "ffmpeg",
                      format_id: str = "", subtitles: bool = False,
                      subtitle_langs: str = "en",
-                     audio_format: str = "m4a") -> list[str]:
+                     audio_format: str = "m4a",
+                     cover_art: bool = False) -> list[str]:
     """Construct yt-dlp argv safely (list form, never a shell string)."""
     if quality not in FORMATS:
         raise ValueError("Unknown quality choice.")
@@ -169,12 +172,22 @@ def build_ytdlp_args(url: str, quality: str, out_template: str,
         "--socket-timeout", "30",
         "--retries", "3",
         "--fragment-retries", "3",
+        # Pause/resume: a paused job keeps its .part files; resuming
+        # re-runs yt-dlp in the same folder and --continue picks up
+        # where it left off instead of starting over.
+        "--continue",
         # No --cookies / --cookies-from-browser: no login sessions, ever.
         "-f", selector,
         "-o", out_template,
     ]
     if ffmpeg:
         args += ["--ffmpeg-location", ffmpeg]
+    if cover_art:
+        # Saved next to the media as <title>.jpg/.webp/...; Ace then
+        # embeds it into audio files itself (see embed_cover_art) and
+        # offers it as its own download. --embed-thumbnail is avoided:
+        # it needs extra Python packages on some formats.
+        args += ["--write-thumbnail"]
     if quality == "audio":
         args += ["--extract-audio", "--audio-format", audio_format]
     else:
@@ -226,6 +239,149 @@ def parse_analyze_info(info: dict) -> dict:
         "site": str(info.get("extractor_key") or info.get("extractor") or "")[:60],
         "formats": formats[:40],
     }
+
+
+# ---------------------------------------------------------------- search
+# Discovery search goes through yt-dlp's own search extractors only
+# (YouTube / SoundCloud). No piracy indexes, no login cookies, no DRM
+# bypass: a result is just a normal public link fed into Analyze.
+SEARCH_SOURCES = {"youtube": "ytsearch", "soundcloud": "scsearch"}
+SEARCH_LIMIT = 12
+
+
+def validate_search_query(query: str) -> str:
+    query = re.sub(r"\s+", " ", (query or "")).strip()
+    if len(query) < 2:
+        raise ValueError("Type at least 2 characters to search.")
+    if len(query) > 120:
+        raise ValueError("That search is too long.")
+    if "://" in query:
+        raise ValueError("That looks like a link — paste it in the link box "
+                         "above and tap Check link.")
+    return query
+
+
+def build_search_args(query: str, source: str = "youtube",
+                      limit: int = SEARCH_LIMIT,
+                      ytdlp: str = "yt-dlp") -> list[str]:
+    if source not in SEARCH_SOURCES:
+        raise ValueError("Search YouTube or SoundCloud.")
+    limit = min(20, max(1, int(limit)))
+    # The whole "ytsearch12:<query>" is one argv after "--", so a query
+    # starting with "-" can never become a yt-dlp option.
+    target = f"{SEARCH_SOURCES[source]}{limit}:{query}"
+    return [ytdlp, "--flat-playlist", "--no-warnings",
+            "--socket-timeout", "20", "-J", "--", target]
+
+
+def _best_thumbnail(entry: dict) -> str:
+    thumb = str(entry.get("thumbnail") or "")
+    if thumb:
+        return thumb[:1000]
+    thumbs = [t for t in (entry.get("thumbnails") or [])
+              if isinstance(t, dict) and t.get("url")]
+    if not thumbs:
+        return ""
+    # Prefer a mid-size thumb: big enough for a card, not the huge one.
+    thumbs.sort(key=lambda t: (t.get("width") or 0))
+    pick = next((t for t in thumbs if (t.get("width") or 0) >= 320),
+                thumbs[-1])
+    return str(pick["url"])[:1000]
+
+
+def parse_search_info(info: dict, source: str = "youtube") -> list[dict]:
+    """Trim yt-dlp search -J output to result cards. Pure."""
+    results, seen = [], set()
+    for entry in info.get("entries") or []:
+        if not isinstance(entry, dict):
+            continue
+        url = str(entry.get("webpage_url") or entry.get("url") or "")
+        if source == "youtube" and not url.startswith("http") \
+                and entry.get("id"):
+            url = f"https://www.youtube.com/watch?v={entry['id']}"
+        try:
+            url = validate_url(url, resolve=False)
+        except ValueError:
+            continue
+        if url in seen:
+            continue
+        seen.add(url)
+        duration = entry.get("duration")
+        results.append({
+            "title": str(entry.get("title") or "Untitled")[:300],
+            "url": url,
+            "thumbnail": _best_thumbnail(entry),
+            "duration": int(duration) if isinstance(duration, (int, float)) else 0,
+            "uploader": str(entry.get("uploader") or entry.get("channel")
+                            or "")[:120],
+            "site": "YouTube" if source == "youtube" else "SoundCloud",
+        })
+        if len(results) >= SEARCH_LIMIT:
+            break
+    return results
+
+
+# ---------------------------------------------------------------- cover art
+COVER_EXTS = (".jpg", ".jpeg", ".png", ".webp")
+COVER_MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+              ".png": "image/png", ".webp": "image/webp"}
+
+
+def find_cover_file(job_dir: Path, media_name: str = "") -> Path | None:
+    """The thumbnail yt-dlp wrote next to the media, if any."""
+    if not job_dir.is_dir():
+        return None
+    images = [p for p in job_dir.iterdir()
+              if p.is_file() and p.suffix.lower() in COVER_EXTS]
+    if not images:
+        return None
+    stem = Path(media_name).stem
+    for p in images:
+        if stem and p.stem == stem:
+            return p
+    return max(images, key=lambda p: p.stat().st_size)
+
+
+def build_cover_embed_args(ffmpeg: str, audio: Path, cover: Path,
+                           out: Path, title: str = "",
+                           artist: str = "") -> list[str]:
+    """ffmpeg argv: copy audio + attach cover as album art. Pure."""
+    args = [ffmpeg, "-y", "-i", str(audio), "-i", str(cover),
+            "-map", "0:a", "-map", "1:v", "-c", "copy",
+            "-disposition:v", "attached_pic"]
+    if audio.suffix.lower() == ".mp3":
+        args += ["-id3v2_version", "3"]
+    if title:
+        args += ["-metadata", f"title={title[:200]}"]
+    if artist:
+        args += ["-metadata", f"artist={artist[:120]}"]
+    args += [str(out)]
+    return args
+
+
+def embed_cover_art(ffmpeg: str, audio: Path, cover: Path,
+                    title: str = "", artist: str = "") -> bool:
+    """Embed cover into an M4A/MP3 in place. False = kept original.
+
+    Never destroys the download: the embedded copy is built beside it
+    and only replaces it after ffmpeg succeeds with a sane size.
+    """
+    if audio.suffix.lower() not in (".m4a", ".mp3") or not ffmpeg:
+        return False
+    tmp = audio.with_name(audio.stem + ".cover-tmp" + audio.suffix)
+    try:
+        proc = subprocess.run(
+            build_cover_embed_args(ffmpeg, audio, cover, tmp, title, artist),
+            capture_output=True, timeout=120)
+        if proc.returncode != 0 or not tmp.is_file() \
+                or tmp.stat().st_size < audio.stat().st_size // 2:
+            tmp.unlink(missing_ok=True)
+            return False
+        tmp.replace(audio)
+        return True
+    except (OSError, subprocess.TimeoutExpired):
+        tmp.unlink(missing_ok=True)
+        return False
 
 
 def session_cookie_value(token: str) -> str:
@@ -288,11 +444,13 @@ class Job:
     def __init__(self, url: str, quality: str, format_id: str = "",
                  subtitles: bool = False, subtitle_langs: str = "en",
                  audio_format: str = "m4a", title: str = "",
-                 thumbnail: str = "", duration: int = 0) -> None:
+                 thumbnail: str = "", duration: int = 0,
+                 uploader: str = "", cover_art: bool = True) -> None:
         self.id = uuid.uuid4().hex[:16]
         self.url = url
         self.quality = quality
-        self.status = "queued"  # queued|running|done|error|cancelled
+        # queued|running|paused|done|error|cancelled
+        self.status = "queued"
         self.stage = "checking"  # checking|downloading|preparing|ready
         self.progress = 0.0
         self.error = ""
@@ -301,6 +459,12 @@ class Job:
         self.file_path: Path | None = None
         self.created = time.time()
         self.cancelled = False
+        self.paused = False
+        # Pause/resume bookkeeping: generation invalidates a worker that
+        # was paused/cancelled mid-flight; resume_pending respawns it.
+        self.generation = 0
+        self.worker_active = False
+        self.resume_pending = False
         self.proc: subprocess.Popen | None = None
         self.format_id = format_id
         self.subtitles = subtitles
@@ -309,6 +473,10 @@ class Job:
         self.title = title[:300]
         self.thumbnail = thumbnail[:1000]
         self.duration = duration
+        self.uploader = uploader[:120]
+        self.cover_art = cover_art
+        self.cover_filename = ""
+        self.cover_path: Path | None = None
         self.kept = False  # kept Library items never auto-expire
 
     @property
@@ -328,6 +496,10 @@ class Job:
             "filename": self.filename, "size_bytes": self.size_bytes,
             "title": self.title, "thumbnail": self.thumbnail,
             "duration": self.duration, "kept": self.kept,
+            "uploader": self.uploader,
+            "cover_url": f"/cover/{self.id}"
+                if self.status == "done" and self.cover_filename else "",
+            "paused": self.status == "paused",
             "media_type": self.media_type, "format_id": self.format_id,
             "created_at": int(self.created),
             "expires_at": int(self.created + ttl_hours * 3600),
@@ -339,6 +511,10 @@ class JobManager:
     def __init__(self, cfg: Config) -> None:
         self.cfg = cfg
         self.jobs: dict[str, Job] = {}
+        # Playlists: [{id, name, items: [job_id...], created, updated}]
+        # Items in a playlist are protected from TTL auto-delete, like
+        # Keep pins, for as long as they stay in the playlist.
+        self.playlists: list[dict] = []
         self.lock = threading.Lock()
         self._gate = threading.Condition()
         self._active = 0
@@ -349,6 +525,18 @@ class JobManager:
 
     def _settings_file(self) -> Path:
         return self.cfg.download_dir / ".ace-settings.json"
+
+    def _playlists_file(self) -> Path:
+        return self.cfg.download_dir / ".ace-playlists.json"
+
+    def _write_json(self, path: Path, data) -> None:
+        try:
+            self.cfg.download_dir.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data))
+            tmp.replace(path)
+        except OSError:
+            pass
 
     def save_library(self) -> None:
         items = []
@@ -361,14 +549,11 @@ class JobManager:
                 "title": j.title, "thumbnail": j.thumbnail,
                 "duration": j.duration, "kept": j.kept,
                 "created": j.created, "format_id": j.format_id,
+                "uploader": j.uploader,
+                "cover_filename": j.cover_filename,
+                "audio_format": j.audio_format,
             })
-        try:
-            self.cfg.download_dir.mkdir(parents=True, exist_ok=True)
-            tmp = self._library_file().with_suffix(".tmp")
-            tmp.write_text(json.dumps(items))
-            tmp.replace(self._library_file())
-        except OSError:
-            pass
+        self._write_json(self._library_file(), items)
 
     def load_library(self) -> None:
         try:
@@ -381,12 +566,21 @@ class JobManager:
                           format_id=str(it.get("format_id", "")),
                           title=str(it.get("title", "")),
                           thumbnail=str(it.get("thumbnail", "")),
-                          duration=int(it.get("duration", 0)))
+                          duration=int(it.get("duration", 0)),
+                          uploader=str(it.get("uploader", "")),
+                          audio_format=str(it.get("audio_format", "m4a")))
                 job.id = str(it["id"])
                 job.filename = sanitize_filename(str(it["filename"]))
                 job.file_path = self.cfg.download_dir / job.id / job.filename
                 if not job.file_path.is_file():
                     continue
+                cover_name = sanitize_filename(
+                    str(it.get("cover_filename", "")))
+                cover = self.cfg.download_dir / job.id / cover_name
+                if cover_name and cover.is_file() \
+                        and cover.suffix.lower() in COVER_EXTS:
+                    job.cover_filename = cover_name
+                    job.cover_path = cover
                 job.size_bytes = job.file_path.stat().st_size
                 job.kept = bool(it.get("kept"))
                 job.created = float(it.get("created", time.time()))
@@ -418,6 +612,8 @@ class JobManager:
             pass
         if isinstance(data.get("subtitles_default"), bool):
             self.cfg.subtitles_default = data["subtitles_default"]
+        if isinstance(data.get("cover_art"), bool):
+            self.cfg.cover_art = data["cover_art"]
         settings = self.settings()
         if save:
             try:
@@ -435,14 +631,181 @@ class JobManager:
         return {"default_quality": self.cfg.default_quality,
                 "ttl_hours": self.cfg.ttl_hours,
                 "max_concurrent": self.cfg.max_concurrent,
-                "subtitles_default": self.cfg.subtitles_default}
+                "subtitles_default": self.cfg.subtitles_default,
+                "cover_art": self.cfg.cover_art}
+
+    # -- playlists (persisted beside the Library index)
+    def save_playlists(self) -> None:
+        with self.lock:
+            data = [dict(p, items=list(p["items"])) for p in self.playlists]
+        self._write_json(self._playlists_file(), data)
+
+    def load_playlists(self) -> None:
+        try:
+            data = json.loads(self._playlists_file().read_text())
+        except (OSError, json.JSONDecodeError):
+            return
+        playlists = []
+        for p in data if isinstance(data, list) else []:
+            try:
+                items = [str(i) for i in p.get("items", [])]
+                playlists.append({
+                    "id": str(p["id"]),
+                    "name": str(p["name"])[:60],
+                    "items": list(dict.fromkeys(items)),
+                    "created": float(p.get("created", time.time())),
+                    "updated": float(p.get("updated", time.time())),
+                })
+            except (KeyError, TypeError, ValueError):
+                continue
+        with self.lock:
+            self.playlists = playlists
+
+    def playlist_job_ids(self) -> set[str]:
+        with self.lock:
+            return {i for p in self.playlists for i in p["items"]}
+
+    def list_playlists(self) -> list[dict]:
+        """Playlists with live item details; dead ids are pruned."""
+        out, pruned = [], False
+        with self.lock:
+            playlists = [dict(p, items=list(p["items"]))
+                         for p in self.playlists]
+        for p in playlists:
+            items = []
+            for job_id in p["items"]:
+                job = self.get(job_id)
+                if job and job.status == "done":
+                    items.append(job.public(self.cfg.ttl_hours))
+                else:
+                    pruned = True
+            out.append({"id": p["id"], "name": p["name"],
+                        "items": items, "count": len(items),
+                        "created": int(p["created"]),
+                        "updated": int(p["updated"])})
+        if pruned:
+            live = {i["id"] for p in out for i in p["items"]}
+            with self.lock:
+                for p in self.playlists:
+                    p["items"] = [i for i in p["items"] if i in live]
+            self.save_playlists()
+        return out
+
+    @staticmethod
+    def _clean_playlist_name(name: str) -> str:
+        name = re.sub(r"\s+", " ", (name or "")).strip()[:60]
+        if not name:
+            raise ValueError("Give the playlist a name.")
+        return name
+
+    def create_playlist(self, name: str) -> dict:
+        playlist = {"id": uuid.uuid4().hex[:12],
+                    "name": self._clean_playlist_name(name),
+                    "items": [], "created": time.time(),
+                    "updated": time.time()}
+        with self.lock:
+            if any(p["name"].lower() == playlist["name"].lower()
+                   for p in self.playlists):
+                raise ValueError("A playlist with that name already exists.")
+            self.playlists.append(playlist)
+        self.save_playlists()
+        return playlist
+
+    def _find_playlist(self, playlist_id: str) -> dict | None:
+        with self.lock:
+            return next((p for p in self.playlists
+                         if p["id"] == playlist_id), None)
+
+    def rename_playlist(self, playlist_id: str, name: str) -> dict | None:
+        playlist = self._find_playlist(playlist_id)
+        if playlist is None:
+            return None
+        name = self._clean_playlist_name(name)
+        with self.lock:
+            if any(p is not playlist
+                   and p["name"].lower() == name.lower()
+                   for p in self.playlists):
+                raise ValueError("A playlist with that name already exists.")
+            playlist["name"] = name
+            playlist["updated"] = time.time()
+        self.save_playlists()
+        return playlist
+
+    def delete_playlist(self, playlist_id: str) -> bool:
+        with self.lock:
+            before = len(self.playlists)
+            self.playlists = [p for p in self.playlists
+                              if p["id"] != playlist_id]
+            removed = len(self.playlists) != before
+        if removed:
+            self.save_playlists()
+        return removed
+
+    def playlist_add(self, playlist_id: str, job_id: str) -> dict | None:
+        playlist = self._find_playlist(playlist_id)
+        job = self.get(job_id)
+        if playlist is None or job is None or job.status != "done":
+            return None
+        with self.lock:
+            if job_id not in playlist["items"]:
+                playlist["items"].append(job_id)
+                playlist["updated"] = time.time()
+        self.save_playlists()
+        return playlist
+
+    def playlist_remove(self, playlist_id: str,
+                        job_id: str) -> dict | None:
+        playlist = self._find_playlist(playlist_id)
+        if playlist is None:
+            return None
+        with self.lock:
+            playlist["items"] = [i for i in playlist["items"]
+                                 if i != job_id]
+            playlist["updated"] = time.time()
+        self.save_playlists()
+        return playlist
+
+    def playlist_reorder(self, playlist_id: str,
+                         item_ids: list[str]) -> dict | None:
+        """Set exact order; ids not in the playlist are ignored,
+        items missing from the list keep their place at the end."""
+        playlist = self._find_playlist(playlist_id)
+        if playlist is None:
+            return None
+        with self.lock:
+            current = list(playlist["items"])
+            ordered = [i for i in dict.fromkeys(item_ids) if i in current]
+            ordered += [i for i in current if i not in ordered]
+            playlist["items"] = ordered
+            playlist["updated"] = time.time()
+        self.save_playlists()
+        return playlist
+
+    def playlist_move(self, playlist_id: str, job_id: str,
+                      direction: int) -> dict | None:
+        playlist = self._find_playlist(playlist_id)
+        if playlist is None:
+            return None
+        with self.lock:
+            items = playlist["items"]
+            if job_id in items:
+                i = items.index(job_id)
+                j = min(len(items) - 1, max(0, i + direction))
+                items[i], items[j] = items[j], items[i]
+                playlist["updated"] = time.time()
+        self.save_playlists()
+        return playlist
 
     def submit(self, url: str, quality: str, **kw) -> Job:
         job = Job(url, quality, **kw)
         with self.lock:
             self.jobs[job.id] = job
-        threading.Thread(target=self._run, args=(job,), daemon=True).start()
+        self._spawn(job)
         return job
+
+    def _spawn(self, job: Job) -> None:
+        job.worker_active = True
+        threading.Thread(target=self._run, args=(job,), daemon=True).start()
 
     def list_jobs(self) -> list[Job]:
         with self.lock:
@@ -469,21 +832,89 @@ class JobManager:
         with self.lock:
             return self.jobs.get(job_id)
 
-    def cancel(self, job_id: str) -> Job | None:
-        """Cancel a queued/running job. Returns None if unknown.
+    def pause(self, job_id: str) -> Job | None:
+        """Pause a queued/running job, keeping partial files.
 
-        Finished jobs are returned unchanged (caller maps to 409).
+        Queued: the worker waits at the gate. Running: yt-dlp is
+        terminated; its .part files stay in the job folder and resume
+        continues them with --continue. Finished jobs return unchanged
+        (caller maps to 409); unknown returns None.
         """
         job = self.get(job_id)
         if job is None:
             return None
         if job.status in ("queued", "running"):
+            job.paused = True
+            job.generation += 1
+            job.status = "paused"
+            job.error = ""
+            proc = job.proc
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+            with self._gate:
+                self._gate.notify_all()
+        return job
+
+    def resume(self, job_id: str) -> Job | None:
+        """Resume a paused job. None if unknown; unchanged if not paused."""
+        job = self.get(job_id)
+        if job is None or job.status != "paused":
+            return job
+        job.paused = False
+        job.status = "queued"
+        job.error = ""
+        if job.worker_active and job.proc is not None:
+            # Old worker is still unwinding after terminate(); it will
+            # respawn the job from its finally block.
+            job.resume_pending = True
+        elif not job.worker_active:
+            self._spawn(job)
+        with self._gate:
+            self._gate.notify_all()
+        return job
+
+    def pause_all(self) -> list[Job]:
+        return [j for j in self.list_jobs()
+                if j.status in ("queued", "running")
+                and self.pause(j.id) is not None]
+
+    def resume_all(self) -> list[Job]:
+        return [j for j in self.list_jobs()
+                if j.status == "paused" and self.resume(j.id) is not None]
+
+    def _delete_job_dir(self, job: Job) -> None:
+        job_dir = self.cfg.download_dir / job.id
+        try:
+            if job_dir.is_dir() \
+                    and self.cfg.download_dir in job_dir.resolve().parents:
+                shutil.rmtree(job_dir, ignore_errors=True)
+        except OSError:
+            pass
+
+    def cancel(self, job_id: str) -> Job | None:
+        """Cancel a queued/running/paused job and clean up partials.
+
+        Finished jobs are returned unchanged (caller maps to 409).
+        If a worker is alive it deletes the folder as it unwinds;
+        a paused job with no worker is cleaned up immediately.
+        """
+        job = self.get(job_id)
+        if job is None:
+            return None
+        if job.status in ("queued", "running", "paused"):
             job.cancelled = True
+            job.paused = False
+            job.resume_pending = False
+            job.generation += 1
             job.status = "cancelled"
             job.error = "Cancelled."
             proc = job.proc
             if proc is not None and proc.poll() is None:
                 proc.terminate()
+            with self._gate:
+                self._gate.notify_all()
+            if not job.worker_active:
+                self._delete_job_dir(job)
         return job
 
     def disk_used_bytes(self) -> int:
@@ -501,7 +932,8 @@ class JobManager:
     def _slot(self, job: Job):
         # Concurrency gate honoring live settings changes (1-4).
         with self._gate:
-            while self._active >= self.cfg.max_concurrent and not job.cancelled:
+            while (self._active >= self.cfg.max_concurrent or job.paused) \
+                    and not job.cancelled:
                 self._gate.wait(timeout=0.5)
             self._active += 1
         try:
@@ -512,81 +944,118 @@ class JobManager:
                 self._gate.notify_all()
 
     def _run(self, job: Job) -> None:
-        with self._slot(job):
-            if job.cancelled:
-                return
-            job.status = "running"
-            job_dir = self.cfg.download_dir / job.id
-            try:
-                if self.cfg.disk_quota_gb > 0 and (
-                    self.disk_used_bytes() >= self.cfg.disk_quota_gb * 1024**3
-                ):
-                    raise RuntimeError(
-                        "Server download folder is full (disk quota). "
-                        "Wait for old files to auto-delete or raise ACE_DISK_QUOTA_GB."
+        generation = job.generation
+        try:
+            with self._slot(job):
+                if job.cancelled or generation != job.generation:
+                    return
+                job.status = "running"
+                job_dir = self.cfg.download_dir / job.id
+                try:
+                    if self.cfg.disk_quota_gb > 0 and (
+                        self.disk_used_bytes() >= self.cfg.disk_quota_gb * 1024**3
+                    ):
+                        raise RuntimeError(
+                            "Server download folder is full (disk quota). "
+                            "Wait for old files to auto-delete or raise ACE_DISK_QUOTA_GB."
+                        )
+                    job_dir.mkdir(parents=True, exist_ok=True)
+                    out_template = str(job_dir / "%(title).180s.%(ext)s")
+                    args = build_ytdlp_args(
+                        job.url, job.quality, out_template,
+                        ytdlp=self.cfg.ytdlp, ffmpeg=self.cfg.ffmpeg,
+                        format_id=job.format_id, subtitles=job.subtitles,
+                        subtitle_langs=job.subtitle_langs,
+                        audio_format=job.audio_format,
+                        cover_art=job.cover_art,
                     )
-                job_dir.mkdir(parents=True, exist_ok=True)
-                out_template = str(job_dir / "%(title).180s.%(ext)s")
-                args = build_ytdlp_args(
-                    job.url, job.quality, out_template,
-                    ytdlp=self.cfg.ytdlp, ffmpeg=self.cfg.ffmpeg,
-                    format_id=job.format_id, subtitles=job.subtitles,
-                    subtitle_langs=job.subtitle_langs,
-                    audio_format=job.audio_format,
-                )
-                proc = subprocess.Popen(
-                    args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, errors="replace",
-                )
-                job.proc = proc
-                if job.cancelled:
-                    proc.terminate()
-                tail: list[str] = []
-                assert proc.stdout is not None
-                for line in proc.stdout:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    tail.append(line)
-                    tail = tail[-12:]
-                    stage, pct = parse_ytdlp_line(line)
-                    # Stages only move forward; a second stream restarting
-                    # at 0% must not send the UI back to "checking".
-                    if stage and STAGES.index(stage) > STAGES.index(job.stage):
-                        job.stage = stage
-                    if pct is not None:
-                        job.progress = max(job.progress, pct) \
-                            if job.stage == "downloading" else pct
-                proc.wait()
-                if job.cancelled:
-                    return
-                if proc.returncode != 0:
-                    raise RuntimeError(self._friendly_error(tail))
-                files = [p for p in job_dir.iterdir()
-                         if p.is_file() and not p.name.endswith((".part", ".ytdl"))]
-                if not files:
-                    raise RuntimeError("Download finished but no file was produced. Try again.")
-                src = max(files, key=lambda p: p.stat().st_size)
-                safe = sanitize_filename(src.name)
-                dest = job_dir / safe
-                if dest != src:
-                    if dest.exists():
-                        dest.unlink()
-                    src.rename(dest)
-                if job.cancelled:
-                    return
-                job.file_path = dest
-                job.filename = safe
-                job.size_bytes = dest.stat().st_size
-                job.progress = 100.0
-                job.stage = "ready"
-                job.status = "done"
-                self.save_library()
-            except Exception as exc:  # surfaced to the single user in the UI
-                if job.cancelled:
-                    return
-                job.status = "error"
-                job.error = str(exc)[:600]
+                    proc = subprocess.Popen(
+                        args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        text=True, errors="replace",
+                    )
+                    job.proc = proc
+                    if job.cancelled or job.paused:
+                        proc.terminate()
+                    tail: list[str] = []
+                    assert proc.stdout is not None
+                    for line in proc.stdout:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        tail.append(line)
+                        tail = tail[-12:]
+                        stage, pct = parse_ytdlp_line(line)
+                        # Stages only move forward; a second stream
+                        # restarting at 0% must not go back to "checking".
+                        if stage and STAGES.index(stage) > STAGES.index(job.stage):
+                            job.stage = stage
+                        if pct is not None:
+                            job.progress = max(job.progress, pct) \
+                                if job.stage == "downloading" else pct
+                    proc.wait()
+                    job.proc = None
+                    if job.cancelled or generation != job.generation:
+                        # Paused (partials kept for --continue resume)
+                        # or cancelled (folder cleaned in finally).
+                        return
+                    if proc.returncode != 0:
+                        raise RuntimeError(self._friendly_error(tail))
+                    files = [f for f in job_dir.iterdir()
+                             if f.is_file()
+                             and not f.name.endswith((".part", ".ytdl"))
+                             and f.suffix.lower() not in COVER_EXTS]
+                    if not files:
+                        raise RuntimeError(
+                            "Download finished but no file was produced. Try again.")
+                    src = max(files, key=lambda f: f.stat().st_size)
+                    safe = sanitize_filename(src.name)
+                    dest = job_dir / safe
+                    if dest != src:
+                        if dest.exists():
+                            dest.unlink()
+                        src.rename(dest)
+                    if job.cancelled or generation != job.generation:
+                        return
+                    # Cover art: keep the image beside the media for the
+                    # Library/player and its own download; embed it into
+                    # audio so VLC/Files show it too. Missing art is fine.
+                    cover = find_cover_file(job_dir, safe) if job.cover_art else None
+                    if cover is not None:
+                        cover_safe = sanitize_filename(
+                            Path(safe).stem + cover.suffix.lower())
+                        cover_dest = job_dir / cover_safe
+                        if cover_dest != cover:
+                            if cover_dest.exists():
+                                cover_dest.unlink()
+                            cover.rename(cover_dest)
+                        job.cover_filename = cover_safe
+                        job.cover_path = cover_dest
+                        if job.media_type == "audio":
+                            embed_cover_art(
+                                self.cfg.ffmpeg, dest, cover_dest,
+                                title=job.title or Path(safe).stem,
+                                artist=job.uploader)
+                    job.file_path = dest
+                    job.filename = safe
+                    job.size_bytes = dest.stat().st_size
+                    job.progress = 100.0
+                    job.stage = "ready"
+                    job.status = "done"
+                    self.save_library()
+                except Exception as exc:  # surfaced to the user in the UI
+                    job.proc = None
+                    if job.cancelled or generation != job.generation:
+                        return
+                    job.status = "error"
+                    job.error = str(exc)[:600]
+        finally:
+            job.worker_active = False
+            job.proc = None
+            if job.cancelled:
+                self._delete_job_dir(job)
+            elif job.resume_pending and job.status == "queued":
+                job.resume_pending = False
+                self._spawn(job)
 
     @staticmethod
     def _friendly_error(tail: list[str]) -> str:
@@ -606,15 +1075,20 @@ class JobManager:
         return f"Download failed: {last[:400]}"
 
     def cleanup(self) -> None:
-        # Kept Library items never auto-expire; everything else does.
+        # Kept and playlist items never auto-expire while kept/listed;
+        # queued/running/paused jobs (partials included) are untouched.
         cutoff = time.time() - self.cfg.ttl_hours * 3600
+        protected = self.playlist_job_ids()
         with self.lock:
             stale = [j for j in self.jobs.values()
                      if j.created < cutoff and not j.kept
-                     and j.status not in ("queued", "running")]
+                     and j.id not in protected
+                     and j.status not in ("queued", "running", "paused")]
             for j in stale:
                 self.jobs.pop(j.id, None)
-            kept_ids = {j.id for j in self.jobs.values() if j.kept}
+            kept_ids = {j.id for j in self.jobs.values()
+                        if j.kept or j.id in protected
+                        or j.status in ("queued", "running", "paused")}
         if self.cfg.download_dir.exists():
             for child in self.cfg.download_dir.iterdir():
                 try:
@@ -649,12 +1123,18 @@ class RateLimiter:
 
 LOGIN_LIMIT = RateLimiter(10)
 SUBMIT_LIMIT = RateLimiter(20)
+SEARCH_LIMITER = RateLimiter(30)
+# Search results cache: {(source, query_lower): (fetched_at, results)}
+SEARCH_CACHE: dict[tuple[str, str], tuple[float, list[dict]]] = {}
+SEARCH_CACHE_TTL = 300.0
 
 MIME = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8", ".webmanifest": "application/manifest+json",
     ".svg": "image/svg+xml", ".mp4": "video/mp4", ".m4a": "audio/mp4",
     ".mp3": "audio/mpeg", ".webm": "video/webm", ".mkv": "video/x-matroska",
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+    ".webp": "image/webp",
 }
 
 
@@ -683,7 +1163,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' data:; media-src 'self'; "
+            # https: images = search/analyze thumbnails + cover art.
+            "default-src 'self'; img-src 'self' data: https:; media-src 'self'; "
             "style-src 'self'; script-src 'self'",
         )
 
@@ -740,6 +1221,11 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_auth():
                 return
             return self._send_json(200, JOBS.settings())
+        if path == "/api/playlists":
+            if not self._require_auth():
+                return
+            return self._send_json(200,
+                                   {"playlists": JOBS.list_playlists()})
         if path.startswith("/api/jobs/"):
             if not self._require_auth():
                 return
@@ -755,6 +1241,12 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_auth():
                 return
             return self._download(path.rsplit("/", 1)[-1], inline=True)
+        if path.startswith("/cover/"):
+            if not self._require_auth():
+                return
+            qs = parse_qs(urlparse(self.path).query)
+            return self._cover(path.rsplit("/", 1)[-1],
+                               download=qs.get("download", [""])[0] == "1")
         return self._static(path)
 
     def do_DELETE(self) -> None:  # noqa: N802
@@ -767,11 +1259,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(404, {"error": "Library item not found."})
             with JOBS.lock:
                 JOBS.jobs.pop(job.id, None)
-            job_dir = CONFIG.download_dir / job.id
-            if job_dir.is_dir() and CONFIG.download_dir in job_dir.resolve().parents:
-                shutil.rmtree(job_dir, ignore_errors=True)
+                for p in JOBS.playlists:
+                    p["items"] = [i for i in p["items"] if i != job.id]
+            JOBS._delete_job_dir(job)
             JOBS.save_library()
+            JOBS.save_playlists()
             return self._send_json(200, {"ok": True})
+        if path.startswith("/api/playlists/"):
+            if not self._require_auth():
+                return
+            parts = path.strip("/").split("/")
+            # DELETE /api/playlists/<id>  |  .../<id>/items/<job_id>
+            if len(parts) == 3:
+                if not JOBS.delete_playlist(parts[2]):
+                    return self._send_json(404,
+                                           {"error": "Playlist not found."})
+                return self._send_json(200, {"ok": True})
+            if len(parts) == 5 and parts[3] == "items":
+                if JOBS.playlist_remove(parts[2], parts[4]) is None:
+                    return self._send_json(404,
+                                           {"error": "Playlist not found."})
+                return self._send_json(200,
+                                       {"playlists": JOBS.list_playlists()})
         return self._send_json(404, {"error": "Not found."})
 
     def do_POST(self) -> None:  # noqa: N802
@@ -807,6 +1316,119 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(409, {"error": "That download already finished.",
                                              "job": job.public(CONFIG.ttl_hours)})
             return self._send_json(200, job.public(CONFIG.ttl_hours))
+        if path in ("/api/jobs/pause-all", "/api/jobs/resume-all"):
+            if not self._require_auth():
+                return
+            changed = JOBS.pause_all() if path.endswith("pause-all") \
+                else JOBS.resume_all()
+            return self._send_json(200, {
+                "changed": len(changed),
+                "jobs": [j.public(CONFIG.ttl_hours)
+                         for j in JOBS.list_jobs()]})
+        if path.startswith("/api/jobs/") and (
+                path.endswith("/pause") or path.endswith("/resume")):
+            if not self._require_auth():
+                return
+            action = "pause" if path.endswith("/pause") else "resume"
+            job_id = path[len("/api/jobs/"):-len("/" + action)]
+            existing = JOBS.get(job_id)
+            if existing is None:
+                return self._send_json(404, {"error": "Job not found (maybe it expired)."})
+            if action == "pause" and existing.status not in ("queued", "running"):
+                return self._send_json(409, {
+                    "error": "Only a waiting or downloading job can pause.",
+                    "job": existing.public(CONFIG.ttl_hours)})
+            if action == "resume" and existing.status != "paused":
+                return self._send_json(409, {
+                    "error": "Only a paused job can resume.",
+                    "job": existing.public(CONFIG.ttl_hours)})
+            job = JOBS.pause(job_id) if action == "pause" \
+                else JOBS.resume(job_id)
+            return self._send_json(200, job.public(CONFIG.ttl_hours))
+        if path == "/api/search":
+            if not self._require_auth():
+                return
+            if not SEARCH_LIMITER.allow(ip):
+                return self._send_json(429, {"error": "Too many searches. Wait a minute."})
+            data = self._read_json()
+            source = str(data.get("source", "youtube"))
+            try:
+                query = validate_search_query(str(data.get("query", "")))
+                args = build_search_args(query, source, ytdlp=CONFIG.ytdlp)
+            except ValueError as exc:
+                return self._send_json(400, {"error": str(exc)})
+            cache_key = (source, query.lower())
+            cached = SEARCH_CACHE.get(cache_key)
+            if cached and time.time() - cached[0] < SEARCH_CACHE_TTL:
+                return self._send_json(200, {"results": cached[1],
+                                             "source": source,
+                                             "cached": True})
+            try:
+                proc = subprocess.run(args, capture_output=True, text=True,
+                                      timeout=60)
+            except (OSError, subprocess.TimeoutExpired):
+                return self._send_json(502, {"error":
+                    "Search is not answering right now. "
+                    "You can still paste a link above."})
+            if proc.returncode != 0:
+                return self._send_json(502, {"error":
+                    "Search failed. Check the spelling, or paste a "
+                    "link above instead."})
+            try:
+                info = json.loads(proc.stdout)
+            except json.JSONDecodeError:
+                return self._send_json(502, {"error":
+                    "Search results could not be read. Try again."})
+            results = parse_search_info(info, source)
+            if len(SEARCH_CACHE) > 64:
+                SEARCH_CACHE.clear()
+            SEARCH_CACHE[cache_key] = (time.time(), results)
+            return self._send_json(200, {"results": results,
+                                         "source": source,
+                                         "cached": False})
+        if path == "/api/playlists" or path.startswith("/api/playlists/"):
+            if not self._require_auth():
+                return
+            data = self._read_json()
+            try:
+                if path == "/api/playlists":
+                    playlist = JOBS.create_playlist(str(data.get("name", "")))
+                    job_id = str(data.get("job_id", ""))
+                    if job_id:
+                        JOBS.playlist_add(playlist["id"], job_id)
+                else:
+                    parts = path.strip("/").split("/")
+                    # /api/playlists/<id>/<action>
+                    if len(parts) != 4:
+                        return self._send_json(404, {"error": "Not found."})
+                    pid, action = parts[2], parts[3]
+                    if action == "rename":
+                        playlist = JOBS.rename_playlist(
+                            pid, str(data.get("name", "")))
+                    elif action == "add":
+                        playlist = JOBS.playlist_add(
+                            pid, str(data.get("job_id", "")))
+                    elif action == "remove":
+                        playlist = JOBS.playlist_remove(
+                            pid, str(data.get("job_id", "")))
+                    elif action == "reorder":
+                        ids = data.get("items", [])
+                        playlist = JOBS.playlist_reorder(
+                            pid, [str(i) for i in ids]
+                            if isinstance(ids, list) else [])
+                    elif action == "move":
+                        direction = -1 if data.get("direction") == "up" else 1
+                        playlist = JOBS.playlist_move(
+                            pid, str(data.get("job_id", "")), direction)
+                    else:
+                        return self._send_json(404, {"error": "Not found."})
+                    if playlist is None:
+                        return self._send_json(404, {
+                            "error": "Playlist or file not found."})
+            except ValueError as exc:
+                return self._send_json(400, {"error": str(exc)})
+            return self._send_json(200,
+                                   {"playlists": JOBS.list_playlists()})
         if path == "/api/analyze":
             if not self._require_auth():
                 return
@@ -850,7 +1472,9 @@ class Handler(BaseHTTPRequestHandler):
                               subtitles=old.subtitles,
                               subtitle_langs=old.subtitle_langs,
                               audio_format=old.audio_format, title=old.title,
-                              thumbnail=old.thumbnail, duration=old.duration)
+                              thumbnail=old.thumbnail, duration=old.duration,
+                              uploader=old.uploader,
+                              cover_art=old.cover_art)
             return self._send_json(202, job.public(CONFIG.ttl_hours))
         if path.startswith("/api/library/"):
             if not self._require_auth():
@@ -912,7 +1536,9 @@ class Handler(BaseHTTPRequestHandler):
                 subtitle_langs=subtitle_langs, audio_format=audio_format,
                 title=str(data.get("title", ""))[:300],
                 thumbnail=str(data.get("thumbnail", ""))[:1000],
-                duration=int(duration) if isinstance(duration, (int, float)) else 0)
+                duration=int(duration) if isinstance(duration, (int, float)) else 0,
+                uploader=str(data.get("uploader", ""))[:120],
+                cover_art=bool(data.get("cover_art", CONFIG.cover_art)))
             return self._send_json(202, job.public(CONFIG.ttl_hours))
         return self._send_json(404, {"error": "Not found."})
 
@@ -930,6 +1556,29 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", MIME.get(target.suffix, "application/octet-stream"))
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache" if target.suffix == ".html" else "public, max-age=3600")
+        self._security_headers()
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _cover(self, job_id: str, download: bool = False) -> None:
+        job = JOBS.get(job_id)
+        if not job or job.status != "done" or not job.cover_path:
+            return self._send_json(404, {"error": "No cover art for that file."})
+        path = job.cover_path.resolve()
+        if CONFIG.download_dir not in path.parents or not path.is_file():
+            return self._send_json(404, {"error": "Cover art not found."})
+        data = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type",
+                         COVER_MIME.get(path.suffix.lower(), "image/jpeg"))
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        if download:
+            filename = sanitize_filename(job.cover_filename or path.name)
+            self.send_header(
+                "Content-Disposition",
+                f"attachment; filename=\"{filename.encode('ascii', 'replace').decode()}\"; "
+                f"filename*=UTF-8''{quote(filename)}")
         self._security_headers()
         self.end_headers()
         self.wfile.write(data)
@@ -993,6 +1642,7 @@ def main() -> None:
     CONFIG.download_dir.mkdir(parents=True, exist_ok=True)
     JOBS.load_settings()
     JOBS.load_library()
+    JOBS.load_playlists()
     JOBS.cleanup()
     threading.Thread(target=_cleanup_loop, daemon=True).start()
     server = ThreadingHTTPServer((CONFIG.host, CONFIG.port), Handler)

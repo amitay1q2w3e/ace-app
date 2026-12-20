@@ -154,6 +154,23 @@
         <p class="muted small center">Nothing downloads until you tap. No file-size limit from Ace.</p>
       </div>
 
+      <div class="card" id="searchCard">
+        <h3>Search</h3>
+        <p class="muted small">Find a song or video, then check or download it — no link needed.</p>
+        <div class="segmented" role="radiogroup" aria-label="Search source">
+          <button type="button" data-search-source="youtube" class="seg" role="radio" aria-checked="true">YouTube</button>
+          <button type="button" data-search-source="soundcloud" class="seg" role="radio" aria-checked="false">SoundCloud</button>
+        </div>
+        <div class="field-row" style="margin-top:12px">
+          <input id="searchQuery" type="search" placeholder="Song, artist, or video name"
+                 aria-label="Search" autocomplete="off" enterkeyhint="search">
+          <button id="searchBtn" class="primary" type="button" style="min-height:52px;padding:12px 20px;border-radius:16px">Search</button>
+        </div>
+        <p id="searchError" class="error" role="alert"></p>
+        <p id="searchStatus" class="hint" role="status"></p>
+        <ul id="searchResults" class="list"></ul>
+      </div>
+
       <div id="recentCard" class="card" hidden>
         <div class="row between">
           <h3>Recent links</h3>
@@ -171,7 +188,11 @@
           <h2>Queue</h2>
           <button id="refreshQueue" class="text-btn" type="button">Refresh</button>
         </div>
-        <p class="muted small">Downloads run on your server — you can close Ace and come back. Saving to Files happens in Safari when a file is ready.</p>
+        <div class="row gap" id="queueBulk" hidden>
+          <button id="pauseAllBtn" class="secondary small-btn" type="button">Pause all</button>
+          <button id="resumeAllBtn" class="secondary small-btn" type="button">Resume all</button>
+        </div>
+        <p class="muted small">Downloads run on your server — you can close Ace and come back. Pausing keeps what already downloaded; Resume continues from there. Saving to Files happens in Safari when a file is ready.</p>
         <div id="queueEmpty" class="empty" hidden>
           <p><strong>Nothing downloading</strong></p>
           <p class="muted">Paste a link in Download and it will appear here.</p>
@@ -209,6 +230,21 @@
           <p class="muted">Finished downloads land here. Tap “Keep” on a file and it never auto-deletes.</p>
         </div>
         <ul id="libraryList" class="list jobs"></ul>
+      </div>
+      <div class="card" id="playlistsCard">
+        <h3>Playlists</h3>
+        <p class="muted small">Group your files and play them in order. Files in a playlist never auto-delete while they stay in it.</p>
+        <div class="field-row">
+          <input id="newPlaylistName" type="text" placeholder="New playlist name"
+                 aria-label="New playlist name" maxlength="60" enterkeyhint="done">
+          <button id="createPlaylistBtn" class="secondary" type="button">Create</button>
+        </div>
+        <p id="playlistError" class="error" role="alert"></p>
+        <div id="playlistsEmpty" class="empty" hidden>
+          <p><strong>No playlists yet</strong></p>
+          <p class="muted">Create one here, then use “+ Playlist” on any library file.</p>
+        </div>
+        <ul id="playlistList" class="list"></ul>
       </div>
     </section>
 
@@ -252,6 +288,10 @@
         <label class="switch-row">
           <span><strong>Offer copied links</strong><span class="muted small block">When you open Ace with a link copied</span></span>
           <input type="checkbox" id="setClipboard" role="switch" aria-label="Offer copied links" checked>
+        </label>
+        <label class="switch-row">
+          <span><strong>Cover art</strong><span class="muted small block">Download the artwork, show it in Ace, and embed it inside audio files</span></span>
+          <input type="checkbox" id="setCoverArt" role="switch" aria-label="Download cover art" checked>
         </label>
         <p id="settingsSaved" class="hint" role="status"></p>
       </div>
@@ -306,8 +346,10 @@
       <strong id="playerTitle" class="player-title"></strong>
       <button id="playerClose" class="icon-btn" type="button" aria-label="Close player">✕</button>
     </div>
+    <img id="playerCover" alt="" hidden>
     <video id="playerVideo" controls playsinline hidden></video>
     <audio id="playerAudio" controls hidden></audio>
+    <a id="playerCoverDownload" class="secondary wide btnlink" href="#" hidden>Save cover art</a>
     <div class="row gap wrap player-controls">
       <button id="prevBtn" class="secondary small-btn" type="button">⏮ Prev</button>
       <button id="nextBtn" class="secondary small-btn" type="button">Next ⏭</button>
@@ -331,12 +373,12 @@
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
     <h2 id="guideTitle">How Ace works</h2>
     <ol class="guide-steps">
-      <li><strong>Share or paste a link.</strong> In any app: Share → <em>Save with Ace</em>. Or copy a link and tap Paste here. You can paste several links at once, one per line.</li>
+      <li><strong>Share, paste, or search.</strong> In any app: Share → <em>Save with Ace</em>. Or copy a link and tap Paste here — several links at once works too. Or use <em>Search</em> to find a song or video by name.</li>
       <li><strong>Pick a quality.</strong> Best, Smaller, or Audio only. “Check link” shows the title, length, and exact formats first.</li>
       <li><strong>Save to Files.</strong> When it’s ready, tap <em>Save file to Files</em> — Safari downloads it, any size.</li>
       <li><strong>Play in VLC.</strong> Open Files, tap the file, Share → VLC. Or play it right here from Library.</li>
     </ol>
-    <p class="muted small">Downloads run on your private server, so closing Ace doesn’t stop them. Files auto-delete after a while unless you tap <em>Keep</em> in Library.</p>
+    <p class="muted small">Downloads run on your private server, so closing Ace doesn’t stop them — and you can Pause/Resume them in Queue. Files auto-delete after a while unless you tap <em>Keep</em> or add them to a playlist in Library. Cover art comes with your music automatically.</p>
     <button id="guideClose" class="primary big" type="button">Got it</button>
   </div>
 </div>

@@ -9,12 +9,19 @@ Share a link → **Save with Ace** Shortcut → Ace Web → pick
 Full Android-APK feature parity matrix (done / iOS equivalent /
 impossible on iOS / planned): **[PARITY.md](PARITY.md)**. In short, the
 web app now has: paste/clipboard offer, **Check link** analyze (title,
-thumbnail, duration, exact formats with sizes), batch paste, presets,
-subtitles (English/עברית), M4A/MP3, a server **Queue** (cancel/retry,
-1–4 parallel), a persistent **Library** (search/filter/sort, Keep vs
-auto-delete, rename/delete, storage, re-download, stream/play with
-resume), a **Music** player (queue/shuffle/repeat/speed), first-run
-guide, feedback/problem-report mail, settings, and version display.
+thumbnail, duration, exact formats with sizes), **Search** (YouTube /
+SoundCloud via yt-dlp search extractors only), batch paste, presets,
+subtitles (English/עברית), M4A/MP3, **cover art** (shown in Ace,
+embedded into audio, downloadable separately; Settings toggle), a server
+**Queue** (pause/resume with `--continue`, pause-all/resume-all,
+cancel/retry, 1–4 parallel), a persistent **Library** (search/filter/
+sort, Keep vs auto-delete, rename/delete, storage, re-download,
+stream/play with resume), **Playlists** (create/rename/delete,
+add/remove/reorder, play in order; playlist files never auto-delete
+while listed), a **Music** player (queue/shuffle/repeat/speed),
+first-run guide, feedback/problem-report mail, settings, and version
+display. Dropped by decision: watch-while-downloading, push
+notifications, WhatsApp Status saver (see PARITY.md).
 
 - Video: MP4, preferring H.264 + AAC (remux when possible) so Files/VLC play it.
 - Audio: M4A.

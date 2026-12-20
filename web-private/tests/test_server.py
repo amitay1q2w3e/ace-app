@@ -361,5 +361,333 @@ class TestLibraryHttp(unittest.TestCase):
         self.assertTrue(job.file_path.is_file())
 
 
+class TestDecisionsBackend(unittest.TestCase):
+    """Amitay's 2026-12-20 decisions: pause/resume, search, playlists,
+    cover art. Fixtures/mocks only; no live downloads."""
+
+    def manager(self, tmp):
+        cfg = server.Config()
+        cfg.token = "t"
+        cfg.download_dir = Path(tmp).resolve()
+        return server.JobManager(cfg)
+
+    def done_job(self, mgr, name="Song.m4a", quality="audio"):
+        job = server.Job("https://example.com/x", quality, title="Song")
+        job_dir = mgr.cfg.download_dir / job.id
+        job_dir.mkdir(parents=True, exist_ok=True)
+        f = job_dir / name
+        f.write_bytes(b"x" * 1024)
+        job.status, job.stage = "done", "ready"
+        job.file_path, job.filename, job.size_bytes = f, name, 1024
+        with mgr.lock:
+            mgr.jobs[job.id] = job
+        return job
+
+    def test_args_continue_and_cover(self):
+        args = server.build_ytdlp_args("https://example.com/x", "audio",
+                                       "/tmp/x.%(ext)s", cover_art=True)
+        self.assertIn("--continue", args)
+        self.assertIn("--write-thumbnail", args)
+        self.assertNotIn("--embed-thumbnail", args)
+        plain = server.build_ytdlp_args("https://example.com/x", "best",
+                                        "/tmp/x.%(ext)s")
+        self.assertIn("--continue", plain)
+        self.assertNotIn("--write-thumbnail", plain)
+
+    def test_search_args_and_parse(self):
+        args = server.build_search_args("-lofi beats", "youtube")
+        self.assertEqual(args[-2], "--")
+        self.assertEqual(args[-1], "ytsearch12:-lofi beats")
+        self.assertNotIn("--cookies", args)
+        with self.assertRaises(ValueError):
+            server.build_search_args("x", "piratebay")
+        with self.assertRaises(ValueError):
+            server.validate_search_query("https://example.com/x")
+        with self.assertRaises(ValueError):
+            server.validate_search_query("a")
+        results = server.parse_search_info({"entries": [
+            {"id": "abc123", "title": "Song A", "duration": 187,
+             "uploader": "Artist", "thumbnails": [
+                 {"url": "https://i/small.jpg", "width": 120},
+                 {"url": "https://i/mid.jpg", "width": 480},
+                 {"url": "https://i/huge.jpg", "width": 1280}]},
+            {"id": "abc123", "title": "Dupe"},
+            {"url": "http://127.0.0.1/secret", "title": "Private"},
+            {"webpage_url": "https://soundcloud.com/a/b", "title": "B",
+             "channel": "Chan", "thumbnail": "https://i/b.jpg"},
+            "junk",
+        ]}, "youtube")
+        self.assertEqual([r["title"] for r in results], ["Song A", "B"])
+        self.assertEqual(results[0]["url"],
+                         "https://www.youtube.com/watch?v=abc123")
+        self.assertEqual(results[0]["thumbnail"], "https://i/mid.jpg")
+        self.assertEqual(results[0]["duration"], 187)
+        self.assertEqual(results[1]["uploader"], "Chan")
+
+    def test_pause_resume_cancel_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mgr = self.manager(tmp)
+            spawned = []
+            mgr._spawn = lambda job: spawned.append(job.id)
+            job = server.Job("https://example.com/x", "best")
+            with mgr.lock:
+                mgr.jobs[job.id] = job
+            # Pause a queued job: partials kept, no spawn on resume while
+            # a worker is waiting at the gate.
+            job.worker_active = True
+            self.assertEqual(mgr.pause(job.id).status, "paused")
+            self.assertTrue(job.paused)
+            self.assertEqual(mgr.resume(job.id).status, "queued")
+            self.assertEqual(spawned, [])
+            # Pause again, worker gone (was running): resume respawns.
+            mgr.pause(job.id)
+            job.worker_active = False
+            job.proc = None
+            self.assertEqual(mgr.resume(job.id).status, "queued")
+            self.assertEqual(spawned, [job.id])
+            # Resume a non-paused job is a no-op (route maps to 409).
+            self.assertEqual(mgr.resume(job.id).status, "queued")
+            # Pause-all / resume-all.
+            other = server.Job("https://example.com/y", "best")
+            with mgr.lock:
+                mgr.jobs[other.id] = other
+            self.assertEqual(len(mgr.pause_all()), 2)
+            self.assertEqual(len(mgr.resume_all()), 2)
+            # Cancel a paused job with no worker cleans partials.
+            mgr.pause(job.id)
+            job.worker_active = False
+            job_dir = mgr.cfg.download_dir / job.id
+            job_dir.mkdir(parents=True)
+            (job_dir / "x.mp4.part").write_bytes(b"partial")
+            self.assertEqual(mgr.cancel(job.id).status, "cancelled")
+            self.assertFalse(job_dir.exists())
+            self.assertIsNone(mgr.pause("nope"))
+            done = self.done_job(mgr)
+            self.assertEqual(mgr.pause(done.id).status, "done")
+
+    def test_playlists_crud_reorder_retention(self):
+        import time as _time
+        with tempfile.TemporaryDirectory() as tmp:
+            mgr = self.manager(tmp)
+            a = self.done_job(mgr, "A.m4a")
+            b = self.done_job(mgr, "B.m4a")
+            c = self.done_job(mgr, "C.m4a")
+            pl = mgr.create_playlist("Road trip")
+            with self.assertRaises(ValueError):
+                mgr.create_playlist("road trip")
+            with self.assertRaises(ValueError):
+                mgr.create_playlist("  ")
+            mgr.playlist_add(pl["id"], a.id)
+            mgr.playlist_add(pl["id"], b.id)
+            mgr.playlist_add(pl["id"], a.id)  # dupe ignored
+            listed = mgr.list_playlists()
+            self.assertEqual([i["id"] for i in listed[0]["items"]],
+                             [a.id, b.id])
+            mgr.playlist_move(pl["id"], b.id, -1)
+            self.assertEqual(
+                [i["id"] for i in mgr.list_playlists()[0]["items"]],
+                [b.id, a.id])
+            mgr.playlist_add(pl["id"], c.id)
+            mgr.playlist_reorder(pl["id"], [c.id, a.id, "bogus"])
+            self.assertEqual(
+                [i["id"] for i in mgr.list_playlists()[0]["items"]],
+                [c.id, a.id, b.id])
+            mgr.rename_playlist(pl["id"], "Thailand roads")
+            self.assertEqual(mgr.list_playlists()[0]["name"],
+                             "Thailand roads")
+            # Persistence round-trip.
+            mgr.save_library()
+            mgr2 = self.manager(tmp)
+            mgr2.load_library()
+            mgr2.load_playlists()
+            self.assertEqual(mgr2.list_playlists()[0]["count"], 3)
+            # Playlist membership protects from TTL cleanup.
+            for job in (a, b, c):
+                job.created = _time.time() - 100 * 3600
+            mgr.playlist_remove(pl["id"], c.id)
+            mgr.cleanup()
+            self.assertIsNotNone(mgr.get(a.id))
+            self.assertIsNotNone(mgr.get(b.id))
+            self.assertIsNone(mgr.get(c.id))  # removed + expired: gone
+            self.assertTrue(mgr.delete_playlist(pl["id"]))
+            self.assertFalse(mgr.delete_playlist(pl["id"]))
+
+    def test_cover_embed_args_and_real_ffmpeg(self):
+        args = server.build_cover_embed_args(
+            "ffmpeg", Path("/tmp/song.m4a"), Path("/tmp/song.jpg"),
+            Path("/tmp/out.m4a"), title="Song", artist="Artist")
+        self.assertIn("attached_pic", args)
+        self.assertIn("title=Song", args)
+        self.assertIn("artist=Artist", args)
+        mp3 = server.build_cover_embed_args(
+            "ffmpeg", Path("/tmp/s.mp3"), Path("/tmp/s.jpg"),
+            Path("/tmp/o.mp3"))
+        self.assertIn("-id3v2_version", mp3)
+        # Real embed on locally generated tone + image (no media download).
+        import shutil as _shutil
+        import subprocess as _sp
+        if not _shutil.which("ffmpeg"):
+            self.skipTest("ffmpeg not available")
+        with tempfile.TemporaryDirectory() as tmp:
+            audio, cover = Path(tmp) / "tone.m4a", Path(tmp) / "tone.jpg"
+            _sp.run(["ffmpeg", "-y", "-f", "lavfi",
+                     "-i", "sine=frequency=440:duration=1",
+                     "-c:a", "aac", str(audio)],
+                    capture_output=True, check=True)
+            _sp.run(["ffmpeg", "-y", "-f", "lavfi",
+                     "-i", "color=c=coral:s=64x64:d=0.1",
+                     "-frames:v", "1", str(cover)],
+                    capture_output=True, check=True)
+            before = audio.stat().st_size
+            self.assertTrue(server.embed_cover_art(
+                "ffmpeg", audio, cover, title="Tone", artist="Ace"))
+            self.assertGreater(audio.stat().st_size, before)
+            # Missing/broken cover keeps the original file.
+            bad = Path(tmp) / "bad.jpg"
+            bad.write_bytes(b"not an image")
+            size = audio.stat().st_size
+            self.assertFalse(server.embed_cover_art(
+                "ffmpeg", audio, bad))
+            self.assertEqual(audio.stat().st_size, size)
+            # find_cover_file prefers the media's own stem.
+            (Path(tmp) / "other.png").write_bytes(b"x" * 9999)
+            self.assertEqual(
+                server.find_cover_file(Path(tmp), "tone.m4a").name,
+                "tone.jpg")
+
+
+class TestDecisionsHttp(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        server.CONFIG.token = "test-token-123"
+        server.CONFIG.download_dir = Path(cls.tmp.name).resolve()
+        server.JOBS.cfg = server.CONFIG
+        server.SEARCH_CACHE.clear()
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.port = cls.httpd.server_address[1]
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever,
+                                      daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.tmp.cleanup()
+
+    def req(self, path, data=None, headers=None, method=None):
+        url = f"http://127.0.0.1:{self.port}{path}"
+        body = json.dumps(data).encode() if data is not None else None
+        r = urllib.request.Request(url, data=body, headers=headers or {},
+                                   method=method)
+        if body:
+            r.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(r, timeout=5) as resp:
+                return resp.status, resp.headers, resp.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+
+    def cookie(self):
+        status, headers, _ = self.req("/api/login",
+                                      {"token": "test-token-123"})
+        self.assertEqual(status, 200)
+        return {"Cookie": headers.get("Set-Cookie", "").split(";")[0]}
+
+    def test_search_endpoint_mocked_and_cached(self):
+        import subprocess as _sp
+        calls = []
+
+        def fake_run(args, **kw):
+            calls.append(args)
+            payload = {"entries": [{
+                "id": "vid1", "title": "Found Song", "duration": 200,
+                "uploader": "Artist",
+                "thumbnail": "https://i/x.jpg"}]}
+            return _sp.CompletedProcess(args, 0,
+                                        stdout=json.dumps(payload),
+                                        stderr="")
+        real_run = server.subprocess.run
+        server.subprocess.run = fake_run
+        try:
+            c = self.cookie()
+            status, _, body = self.req(
+                "/api/search", {"query": "found song"}, headers=c)
+            self.assertEqual(status, 200)
+            results = json.loads(body)["results"]
+            self.assertEqual(results[0]["title"], "Found Song")
+            self.assertEqual(calls[0][-1], "ytsearch12:found song")
+            status, _, body = self.req(
+                "/api/search", {"query": "Found Song"}, headers=c)
+            self.assertTrue(json.loads(body)["cached"])
+            self.assertEqual(len(calls), 1)  # cache hit, no second call
+            status, _, _ = self.req("/api/search", {"query": "x"},
+                                    headers=c)
+            self.assertEqual(status, 400)
+            status, _, _ = self.req("/api/search", {"query": "found song"})
+            self.assertEqual(status, 401)
+        finally:
+            server.subprocess.run = real_run
+
+    def test_pause_resume_playlist_cover_routes(self):
+        c = self.cookie()
+        # Paused job routes.
+        job = server.Job("https://example.com/x", "best")
+        job.worker_active = True  # worker waiting at gate; no real spawn
+        with server.JOBS.lock:
+            server.JOBS.jobs[job.id] = job
+        status, _, body = self.req(f"/api/jobs/{job.id}/pause", {},
+                                   headers=c)
+        self.assertEqual(json.loads(body)["status"], "paused")
+        status, _, body = self.req(f"/api/jobs/{job.id}/resume", {},
+                                   headers=c)
+        self.assertEqual(json.loads(body)["status"], "queued")
+        status, _, _ = self.req(f"/api/jobs/{job.id}/resume", {},
+                                headers=c)
+        self.assertEqual(status, 409)
+        self.req(f"/api/jobs/{job.id}/cancel", {}, headers=c)
+        # Playlist + cover routes on a done job with cover art.
+        done = server.Job("https://example.com/song", "audio",
+                          title="Song", uploader="Artist")
+        job_dir = Path(self.tmp.name) / done.id
+        job_dir.mkdir(parents=True, exist_ok=True)
+        media = job_dir / "Song.m4a"
+        media.write_bytes(b"x" * 512)
+        cover = job_dir / "Song.jpg"
+        cover.write_bytes(b"\xff\xd8\xff" + b"y" * 128)
+        done.status, done.stage = "done", "ready"
+        done.file_path, done.filename = media, media.name
+        done.cover_path, done.cover_filename = cover, cover.name
+        done.size_bytes = 512
+        with server.JOBS.lock:
+            server.JOBS.jobs[done.id] = done
+        status, _, body = self.req(
+            "/api/playlists", {"name": "Faves", "job_id": done.id},
+            headers=c)
+        self.assertEqual(status, 200)
+        playlists = json.loads(body)["playlists"]
+        mine = [p for p in playlists if p["name"] == "Faves"]
+        self.assertEqual(mine[0]["count"], 1)
+        self.assertEqual(mine[0]["items"][0]["cover_url"],
+                         f"/cover/{done.id}")
+        status, headers, body = self.req(f"/cover/{done.id}", headers=c)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("Content-Type"), "image/jpeg")
+        status, headers, _ = self.req(f"/cover/{done.id}?download=1",
+                                      headers=c)
+        self.assertIn("attachment", headers.get("Content-Disposition", ""))
+        status, _, _ = self.req(f"/cover/{done.id}")
+        self.assertEqual(status, 401)
+        pid = mine[0]["id"]
+        status, _, _ = self.req(f"/api/playlists/{pid}", headers=c,
+                                method="DELETE")
+        self.assertEqual(status, 200)
+        # Settings cover-art toggle round-trips.
+        status, _, body = self.req("/api/settings",
+                                   {"cover_art": False}, headers=c)
+        self.assertFalse(json.loads(body)["cover_art"])
+        self.req("/api/settings", {"cover_art": True}, headers=c)
+
+
 if __name__ == "__main__":
     unittest.main()

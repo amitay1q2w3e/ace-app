@@ -34,11 +34,11 @@ on the server; the iPhone saves finished files to Files and plays in VLC
 | Download presets | **Done** — save/apply presets (quality + audio format + subtitles), stored on the iPhone. |
 | Queue: parallel 1–4 | **Done** — server queue, Settings controls concurrency 1–4. |
 | Queue: cancel / retry | **Done** — per-job Cancel and Try again, with plain-language errors + suggestions. |
-| Queue: pause/resume a running video download | **Planned** — yt-dlp has no clean pause; cancel+retry restarts. Server-side resume via `--continue` with kept `.part` files is feasible later. |
-| Pause all / resume all | **Planned** — cancel/retry per job covers the need today; a queue-wide pause is a small server addition. |
+| Queue: pause/resume a running video download | **Done** (kept by Amitay, 2026-12-20) — Pause terminates yt-dlp and keeps `.part` files; Resume re-runs in the same folder with `--continue`, continuing from the partial. Progress/stage are kept and shown honestly. Cancel cleans partials up. |
+| Pause all / resume all | **Done** — Queue header buttons; paused jobs hold no download slot. |
 | Wi-Fi-only mode / waiting for Wi-Fi | **Equivalent** — downloads run on the server, not the phone, so phone Wi-Fi doesn't gate them. Saving to Files is user-tapped in Safari. |
 | Foreground service, screen-off downloads | **Equivalent** — server queue continues with Ace closed / phone locked. The final save to Files is a foreground Safari download (iOS rule). |
-| Watch while it downloads / stream fragments | **Planned** — finished files stream in the built-in player; live fragment streaming needs a different server pipeline. |
+| Watch while it downloads / stream fragments | **Dropped by Amitay (2026-12-20) — do not build.** Finished files still stream in the built-in player. |
 | Direct-file multi-connection engine, pause/resume with unchanged-file check | **Planned** — yt-dlp handles direct links today in one connection. A segmented server downloader is feasible; no size cap either way. |
 | Fragment parallelism | **Planned** — one-line yt-dlp flag (`-N`); waiting on a real-server test so it doesn't trip site rate limits. |
 | Engine self-update (daily, Wi-Fi) | **Equivalent** — yt-dlp updates by rebuilding the Docker image / `pip install --upgrade yt-dlp`; documented in README. Automatic scheduled update on the server is a deploy choice, not app code. |
@@ -52,8 +52,8 @@ on the server; the iPhone saves finished files to Files and plays in VLC
 | Built-in browser with “Video found” detection | **Impossible on iOS as built** — a PWA cannot embed a real browser, intercept media, or read other pages. **Equivalent provided:** “Open link” opens the page in Safari; share back via “Save with Ace”, or copy the link and Ace offers it from the clipboard. |
 | Browser tabs, bookmarks, saved start-page sites, recent searches/visited | **Equivalent** — Safari itself (tabs/bookmarks/history) + Ace Recent links. Duplicating a browser inside a PWA would be worse than Safari. |
 | Ad/pop-up blocker in browser | **Equivalent** — Safari content blockers; Ace never shows ads. |
-| Search from the link bar / online suggestions (YouTube, SoundCloud…) | **Planned** — server-side `ytsearch:` analyze is feasible; needs a results UI + care with site terms. Today: search in Safari/YouTube, share the link to Ace. |
-| Get music / free films (Archive) discovery screens | **Planned** — same search work as above; no discovery feeds yet. |
+| Search from the link bar / online suggestions (YouTube, SoundCloud…) | **Done** (kept by Amitay, 2026-12-20) — Search card (YouTube / SoundCloud via yt-dlp `ytsearch:`/`scsearch:` only; no piracy indexes, no login cookies, no DRM bypass), thumbnail/title/duration/channel cards, Check → Analyze or Download directly, 5-minute result cache + rate limit. |
+| Get music / free films (Archive) discovery screens | **Partly done** — music/video discovery is the Search card above. Curated free-film (Archive) feeds are not built; search covers finding content today. |
 | WhatsApp Status saver | **Dropped by Amitay (2026-12-20) — do not build.** Not necessary. (Also impossible on iOS: status media is sandboxed, with no folder Ace Web can read.) |
 
 ## Library & playback
@@ -69,13 +69,13 @@ on the server; the iPhone saves finished files to Files and plays in VLC
 | Re-download / save again | **Done** — “Save file to Files” on every ready item, Range-streamed, no size cap. |
 | Built-in video player | **Done** — streams from the server with seek (Range), resume position, speed. |
 | Music player: queue, shuffle, repeat, seek, speed | **Done** — Music tab + player sheet (prev/next/shuffle/repeat/speed/resume). |
-| Playlists | **Planned** — Music queue is “all audio” today; named playlists are a local-storage addition. |
+| Playlists | **Done** (kept by Amitay, 2026-12-20) — named playlists in Library: create/rename/delete, add/remove/reorder (↑/↓), Play all / play-from-item with the player queue following playlist order. Persisted server-side (`.ace-playlists.json`), survive restarts. **Playlist files never auto-delete while in a playlist** (same protection as Keep). |
 | Background audio / mini-player / lock-screen controls | **Impossible in a PWA reliably** — iOS suspends web audio. **Equivalent:** save to Files and play in VLC for screen-off listening (stated in the UI). |
 | Picture-in-picture | **Equivalent** — Safari's native video PiP may work from the player on iOS; not guaranteed in standalone PWA. VLC covers it after saving. |
 | Lyrics | **Planned** — needs a lyrics source + matching; not started. |
 | Listening stats / Ace Wrapped | **Planned** — local play counts could power a simple version; privacy-first, on-device only. |
 | Equalizer / bass boost / skip silence | **Impossible-ish in web audio** for streamed files without WebAudio re-routing (breaks background/lock-screen). **Equivalent:** VLC's equalizer after saving. |
-| Cover art inside songs / title+artist tagging | **Planned** — ffmpeg metadata embedding on the server is feasible. |
+| Cover art inside songs / title+artist tagging | **Done** (Amitay, 2026-12-20) — cover art downloads with the media (`--write-thumbnail`, Settings toggle, on by default), shows in Library/Music/player, embeds into M4A/MP3 with title/artist via ffmpeg (original kept if embedding fails), and is downloadable on its own (“Cover art” / “Save cover art”). Missing art is handled gracefully. |
 | Save to Movies/Music/Download folders, custom folder | **Equivalent** — Safari saves to the Files folder chosen in iOS Settings → Safari → Downloads. A PWA cannot pick folders per file. |
 
 ## App shell
@@ -88,7 +88,7 @@ on the server; the iPhone saves finished files to Files and plays in VLC
 | Feedback + crash report to ace-reviews@muse.ai | **Done** — Settings → Send feedback / Report a problem (prefilled mail, nothing auto-sends). |
 | Safe mode / crash guard | **Equivalent** — “Reset Ace on this iPhone” clears local data + caches; server files/settings untouched. A web page can't crash-loop the phone. |
 | In-app update check + previous version | **Equivalent** — Settings shows the server version and “Check for updates” refreshes the PWA shell; updates deploy server-side, no reinstall. Rollback = redeploy previous server version. |
-| Notifications when done | **Planned** — Web Push needs an installed PWA + VAPID keys on the server; feasible, not built. Today: Queue badge + ready toast while Ace is open. |
+| Notifications when done | **Dropped by Amitay (2026-12-20) — do not build.** No Web Push/VAPID. Queue badge + ready toast while Ace is open remain. |
 | Uninstall / clear browsing data | **Equivalent** — delete the Home Screen icon; Reset clears Ace's on-device data. |
 | Open-source licences / About | **Done-ish** — Settings About text + repo LICENSE (GPL-3.0). |
 
@@ -99,8 +99,13 @@ on the server; the iPhone saves finished files to Files and plays in VLC
 - **Keep** pins an item: cleanup skips kept items and their folders,
   across server restarts (persisted `.ace-library.json` in the download
   volume).
-- Unkept expired items are deleted by the hourly cleanup; queued/running
-  jobs are never cleaned up.
+- **Playlist membership also protects**: a file in any playlist never
+  auto-deletes while it stays in that playlist (persisted
+  `.ace-playlists.json`). Removing it from every playlist returns it to
+  normal TTL expiry; deleting the playlist does not delete files.
+- Unkept, unlisted expired items are deleted by the hourly cleanup;
+  queued/running/**paused** jobs (and their partial files) are never
+  cleaned up.
 - Deleting from Library removes the server file immediately.
 
 ## Honest iOS limits (summary)
