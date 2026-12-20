@@ -107,8 +107,8 @@ fun PrismRoot(
         while (now?.isPlaying == true) { vm.playback.publish(); kotlinx.coroutines.delay(500) }
     }
     val playerOpen = showPlayer && now != null
-    // The mini-player's own visibility, apart from playback: its × hides it and the music plays on.
-    // It comes back when the person starts something new or opens the player.
+    // The mini-player's × fully stops playback (queue cleared, player released), so it stays
+    // hidden until the person starts something new or opens the player.
     var miniClosed by rememberSaveable { mutableStateOf(false) }
     val plays by vm.playback.plays.collectAsStateWithLifecycle()
     var seenPlays by rememberSaveable { mutableIntStateOf(plays) }
@@ -230,7 +230,7 @@ fun PrismRoot(
             })
         }
         TabBar(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter), badge = active)
-        if (mini) MiniPlayer(now!!, vm.playback, onOpen = { showPlayer = true }, onClose = { miniClosed = true }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = tabsHeight + 6.dp))
+        if (mini) MiniPlayer(now!!, vm.playback, onOpen = { showPlayer = true }, onClose = { miniClosed = true; vm.playback.stop() }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = tabsHeight + 6.dp))
         AnimatedVisibility(
             banner != null,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp),
