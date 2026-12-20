@@ -70,6 +70,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import dev.prism.android.engine.Publisher
+import dev.prism.android.feedback.Feedback
 
 private const val FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
@@ -84,6 +85,7 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
     val context = LocalContext.current
     var qualityMenu by remember { mutableStateOf(false) }
     var licenses by remember { mutableStateOf(false) }
+    var noEmailApp by remember { mutableStateOf(false) }
     val pickMusicFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, FLAGS) }
@@ -478,6 +480,12 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
             RowDivider()
             GroupRow("Version", value = BuildConfig.VERSION_NAME)
             RowDivider()
+            GroupRow(
+                "Report a bug / Suggest improvement", icon = AceIcons.ErrorOutline, iconColor = Brand.amber,
+                subtitle = "Opens your email app with the details filled in", chevron = true,
+                onClick = { if (!Feedback.open(context)) noEmailApp = true },
+            )
+            RowDivider()
             val previous by vm.previous.collectAsStateWithLifecycle()
             previous?.let { p ->
                 GroupRow("Previous version", subtitle = "Go back to ${p.version}", chevron = true, onClick = { showPrevious = true })
@@ -525,6 +533,15 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:${context.packageName}")))
                 }) { Text("Uninstall Ace") }
             },
+        )
+    }
+
+    if (noEmailApp) {
+        AlertDialog(
+            onDismissRequest = { noEmailApp = false },
+            confirmButton = { TextButton(onClick = { noEmailApp = false }) { Text("OK") } },
+            title = { Text("No email app found") },
+            text = { Text("Install or set up an email app, then try again. Nothing was sent.") },
         )
     }
 
