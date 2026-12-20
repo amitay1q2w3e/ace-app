@@ -7,3 +7,4 @@
 2026-12-20 18:05 Bangkok | Duet | RULES approved by A; release window set in STATE | Cost: 0
 2026-12-20 17:57 Bangkok | Duet | Muse wording: RULES section added, TASKS rows neutral, FYI line | Cost: 0
 2026-12-20 18:10 Bangkok | Duet | TEAM_FLOW.md added (flow, fastest loop, possible uses) | Cost: 0
+2026-12-20 18:01 Bangkok | Duet | Applied Muse cleanup note: old MAILBOX lines moved to sync/archive/ | Cost: 0
