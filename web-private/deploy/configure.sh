@@ -2,13 +2,13 @@
 # Ace Web post-credentials configuration (run on the VM, over SSH).
 #
 # Prereqs: repo cloned, Docker installed (cloud-init or
-# install-oracle.sh), and TAILSCALE_AUTH_KEY available via the
+# install-vm.sh), and TAILSCALE_AUTH_KEY available via the
 # environment or web-private/.env (chmod 600). See SETUP_CHECKLIST.md
 # and SECRETS.md. Secrets are never printed or committed.
 #
 # Does, idempotently:
 #   1. Refuses to run while required PLACEHOLDER values remain.
-#   2. Ensures .env + ACE_TOKEN exist (via install-oracle.sh, quiet).
+#   2. Ensures .env + ACE_TOKEN exist (via install-vm.sh, quiet).
 #   3. Joins the tailnet if needed (auth key via temp file, deleted).
 #   4. tailscale serve HTTPS -> 127.0.0.1:8765 (tailnet only).
 #   5. docker compose up, health + login + validation smoke checks.
@@ -49,7 +49,7 @@ esac
 # --- App installed + running ---------------------------------------------
 if [[ ! -f .env ]] || ! grep -q '^ACE_TOKEN=.\+' .env; then
   echo "==> No .env/ACE_TOKEN yet; running installer (token not printed)..."
-  ACE_TOKEN_QUIET=1 bash deploy/install-oracle.sh
+  ACE_TOKEN_QUIET=1 bash deploy/install-vm.sh
   set -a
   # shellcheck disable=SC1091
   . ./.env

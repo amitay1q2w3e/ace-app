@@ -18,5 +18,5 @@ Then commit on a branch/PR as usual. Until then, run locally:
 ```bash
 cd web-private
 python3 -m unittest discover -s tests -v
-bash -n deploy/install-oracle.sh deploy/configure.sh
+bash -n deploy/install-vm.sh deploy/install-oracle.sh deploy/configure.sh
 ```

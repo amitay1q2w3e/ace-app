@@ -1,6 +1,14 @@
 # Ace Web — free private deployment: Oracle Always Free + Tailscale
 
-The chosen deployment for Amitay's private Ace Web: an **Oracle Cloud
+> ⚠️ **Superseded / blocked (2026-12-20):** Oracle rejected
+> Amitay's RedotPay prepaid card at signup, and a deletion request
+> for the failed-signup/payment info was submitted via Oracle's
+> Data Privacy Inquiry form and email-verified. Do not retry
+> Oracle with that card. **Primary free route is now
+> [aws-free.md](aws-free.md)** (AWS Free plan + Tailscale). This
+> guide is kept for reference if a regular bank card exists later.
+
+The originally chosen deployment for Amitay's private Ace Web: an **Oracle Cloud
 Always Free ARM VM** running the Docker app bound to localhost only,
 reached from the iPhone over **Tailscale** (private tailnet, HTTPS via
 Tailscale Serve). **No public ports for the app, no public URL, $0**
@@ -98,7 +106,7 @@ git clone https://github.com/amitay1q2w3e/ace-app.git
 cd ace-app
 git checkout muse/ace-web-private   # until PR #12 is merged to main
 cd web-private
-bash deploy/install-oracle.sh
+bash deploy/install-vm.sh
 ```
 
 The install script is idempotent (safe to re-run). It:

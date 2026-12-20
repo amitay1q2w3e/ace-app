@@ -34,6 +34,7 @@ jobs:
 
       - name: Shell syntax check
         run: |
+          bash -n web-private/deploy/install-vm.sh
           bash -n web-private/deploy/install-oracle.sh
           bash -n web-private/deploy/configure.sh
 

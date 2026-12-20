@@ -1,62 +1,83 @@
 # Ace Web private setup checklist
 
-Free path: **Oracle Cloud Always Free ARM VM + Tailscale-only access**
-from Amitay's iPhone. Everything that can be built without Amitay's
-credentials is built; the holes below are exactly what remains.
-Placeholder convention: values starting with `PLACEHOLDER_` must be
-replaced before the step that uses them. Scripts refuse to run while
-required placeholders are still present.
+Free path: **AWS Free plan EC2 + Tailscale-only access** from
+Amitay's iPhone (full guide: `deploy/aws-free.md`). Everything that
+can be built without Amitay's credentials is built; the holes below
+are exactly what remains. Placeholder convention: values starting
+with `PLACEHOLDER_` must be replaced before the step that uses
+them. Scripts refuse to run while required placeholders are present.
+
+> **Oracle route blocked (2026-12-20):** Oracle rejected Amitay's
+> RedotPay prepaid/crypto card at Always Free signup. A deletion
+> request for the failed-signup/payment info was submitted via
+> Oracle's Data Privacy Inquiry form ("Delete My Information") and
+> email-verified; Oracle Privacy review is pending, deletion not
+> yet confirmed. Do not retry Oracle with that card.
+> `oracle-free.md` + `terraform/` are reference-only now.
+> Fallbacks if AWS also blocks: Back4app Containers free test
+> (no card, 256 MB RAM — verify limits with a 1–2 GB file) or a
+> ~$5–8/month VPS (exact total + Amitay's explicit OK before any
+> payment).
 
 ## ✅ Muse already did
 
-- [x] Ace Web app: PWA + backend (`server.py`), Best/Smaller/Audio,
-      MP4/M4A to Safari → Files → VLC, no per-file size cap,
-      token login, progress, retry, TTL auto-delete. 9 unit tests.
+- [x] Ace Web app: PWA + backend (`server.py`), full APK parity
+      (Check link, search, queue pause/resume, library, playlists,
+      cover art, music player), MP4/M4A to Safari → Files → VLC,
+      no per-file size cap, token login, TTL auto-delete.
+      25 unit tests.
 - [x] `Dockerfile` + `docker-compose.yml` (localhost bind only).
-- [x] `deploy/oracle-free.md` — full Oracle + Tailscale guide.
-- [x] `deploy/install-oracle.sh` — idempotent VM installer
-      (Docker, generated `ACE_TOKEN`, health check).
+- [x] `deploy/aws-free.md` — AWS Free plan + Tailscale guide
+      (signup stop-rules, sizing, cost traps, migration deadline).
+- [x] `deploy/install-vm.sh` — generalized idempotent VM installer
+      (any Ubuntu, ARM/x86; Docker, generated `ACE_TOKEN`, health
+      check). `deploy/install-oracle.sh` kept as a wrapper.
 - [x] `deploy/configure.sh` — post-credentials automation
       (Tailscale up + Serve HTTPS, app up, smoke checks).
-- [x] `deploy/terraform/` — OCI Always Free A1 + VCN + security
-      list (SSH restricted, **no public app port**) with blank
-      variable holes + `cloud-init.yaml`.
 - [x] `deploy/ios-shortcut.md` — exact "Save with Ace" recipe.
 - [x] `deploy/ci/web-private-tests.yml` — CI workflow template
       (hole: needs copying to `.github/workflows/`, see below).
 - [x] `deploy/SECRETS.md` — which credentials exist and where
       they may live. **No real secrets anywhere in this repo.**
+- [x] Oracle deletion request submitted + verified (above);
+      watching Amitay's inbox for Oracle Privacy's reply.
 
 ## 🙋 Amitay must do (only he can)
 
-### 1. Oracle Cloud account
-- [ ] Sign up for **Always Free** (real credit/debit card needed for
-      identity verification; $0 if only Always Free resources).
-- [ ] **Home region = Singapore** (`ap-singapore-1`). ⚠️ Cannot be
-      changed later. Do not upgrade to a paid account.
-- [ ] Create a **$1 budget alert** right after signup.
-- [ ] Only ever create resources labelled **Always Free Eligible**.
+### 1. AWS account (Free plan)
+- [ ] Create a **new** AWS account himself, choose the **Free
+      plan** (up to $200 credits / 6 months; payment method
+      reportedly not required for most new customers).
+- [ ] If a card is requested and **rejected: STOP**, do not retry
+      or open another account; screenshot the error (no card
+      digits) and tell Muse → pivot to Back4app/VPS fallback.
+- [ ] Enable **MFA** on the root user right after signup.
+- [ ] Complete the console's **onboarding tasks** to earn the
+      second $100 in credits; note balance + expiry in §4 table.
+- [ ] Create a **budget alert** (e.g. $5 actual) in Billing →
+      Budgets. Any alert = tell Muse before doing anything else.
+- [ ] Never upgrade to the Paid plan or approve spending without
+      an explicit decision; Free plan cannot auto-charge.
 
-### 2. Credentials/holes to fill (see SECRETS.md for safe channels)
-- [ ] `OCI_TENANCY_OCID` — Console → Profile → Tenancy details.
-      → goes in `deploy/terraform/terraform.tfvars` (local, gitignored)
-        or Secure Vault. Not secret by itself, still don't post it.
-- [ ] `OCI_USER_OCID` — Console → Profile → User settings.
-      → same place as above.
-- [ ] `OCI_COMPARTMENT_OCID` — usually the tenancy OCID (root
-      compartment) unless you made a compartment. → tfvars.
-- [ ] `OCI_FINGERPRINT` + OCI API private key — Console → Profile →
-      API keys → Add API key. The **private key file stays on the
-      machine running Terraform / in Secure Vault, never in chat,
-      WhatsApp, Slack, or git.** Only its local path
-      (`OCI_PRIVATE_KEY_PATH`) goes in tfvars.
-- [ ] SSH key pair — generate `ssh-keygen -t ed25519`; **public**
-      key path (`SSH_PUBLIC_KEY_PATH`) goes in tfvars, **private**
-      key stays with Amitay / Secure Vault, backed up.
-- [ ] `SSH_ALLOWED_CIDR` — Amitay's public IP as `x.x.x.x/32`
-      (the only address allowed to SSH). → tfvars.
-- [ ] `AVAILABILITY_DOMAIN` — optional; leave blank to auto-pick,
-      fill from the console if capacity errors force a choice.
+### 2. Launch the instance (guided, ~10 minutes)
+- [ ] Region: **Singapore `ap-southeast-1`** (default) or
+      Thailand `ap-southeast-7` (opt-in; smaller catalogue).
+      One region only.
+- [ ] Ubuntu 24.04 LTS AMI, architecture matching the type:
+      `t4g.small` ARM64 recommended (`t4g.medium` only if needed,
+      `t3.small` x86 fallback). Check the console cost estimate
+      stays well under ~$30/month of credit burn.
+- [ ] New **ED25519 key pair**; `.pem` downloaded once, backed up
+      in password manager / Secure Vault. Never in chat/git.
+- [ ] Security group: **SSH 22 from My IP only**
+      (`PLACEHOLDER_SSH_ALLOWED_CIDR`). No 80/443/8765 inbound,
+      nothing "Anywhere".
+- [ ] Storage **40 GB gp3** (30–50 GB range); auto-assign public
+      IPv4 on; **no Elastic IP**, no NAT gateway.
+- [ ] Record: `PLACEHOLDER_AWS_REGION`,
+      `PLACEHOLDER_AWS_INSTANCE_TYPE`, `PLACEHOLDER_AWS_PUBLIC_IP`
+      (public IP changes on stop/start; Tailscale hostname is the
+      stable address).
 
 ### 3. Tailscale
 - [ ] Create a Tailscale account (free Personal plan is enough).
@@ -70,40 +91,43 @@ required placeholders are still present.
       Never send it in WhatsApp/chat/Slack. Expire it after use.
 - [ ] Approve the VM device in the admin console if approval is on.
 
-### 4. iPhone finishing touches (2 minutes, guided)
+### 4. Credit/expiry tracking (fill at setup, review weekly)
+- [ ] `PLACEHOLDER_AWS_START_DATE` — account creation date.
+- [ ] `PLACEHOLDER_AWS_CREDITS` — credits granted (target $200).
+- [ ] `PLACEHOLDER_AWS_EXPIRY_DATE` — plan/credit expiry
+      (start + 6 months).
+- [ ] Migration deadline = expiry **minus 2 weeks**; reminder set
+      (calendar / Muse scheduled check) at setup time.
+- [ ] Weekly: Billing → Credits + cost breakdown; burn should be
+      ~$18–25/month. Surprise line item → tell Muse same day.
+
+### 5. iPhone finishing touches (2 minutes, guided)
 - [ ] Open the Ace tailnet URL in Safari, log in with `ACE_TOKEN`
       (generated on the server; retrieved via Secure Vault / SSH,
       never pasted into chat).
 - [ ] Add to Home Screen as **Ace**.
 - [ ] Create the **Save with Ace** Shortcut per
-      `deploy/ios-shortcut.md` (unsigned `.shortcut` files don't
-      import reliably on modern iOS, so this is a recipe, not a
-      file — see that doc).
-- [ ] Run the test checklist in `deploy/oracle-free.md` §5.
+      `deploy/ios-shortcut.md`.
+- [ ] Run the test checklist in `deploy/aws-free.md` §6.
 
 ## 🤖 Muse does after credentials are provided
 
 Once the holes above are filled through Secure Vault / local files
 (never chat):
 
-- [ ] Fill `terraform.tfvars` from the provided values, run
-      `terraform init && terraform plan`, show Amitay the plan
-      (confirm: A1.Flex ≤2 OCPU/12 GB, Always Free, SSH-only
-      ingress, no 8765/80/443), then `terraform apply` on his OK.
-      - If ARM capacity is out of stock: retry availability
-        domain/time or 1 OCPU/6 GB; **never** paid shapes.
-- [ ] SSH to the VM, verify cloud-init finished (Docker/Tailscale
-      installed, repo cloned), run `deploy/configure.sh` with
-      `TAILSCALE_AUTH_KEY` from the server `.env`:
-      Tailscale up → `tailscale serve` HTTPS → app up → health,
-      login, and validation smoke checks.
-- [ ] Record the resulting `ACE_HOSTNAME`
-      (`ace-web.<tailnet>.ts.net`) into the server `.env` and
-      report the iPhone URL + Shortcut steps to Amitay.
-- [ ] Verify from outside that nothing is public: app port closed,
-      URL unreachable with Tailscale off (Amitay confirms on phone).
-- [ ] Expire the used Tailscale auth key, confirm $1 budget alert
-      exists, confirm billing shows $0 / Always Free only.
+- [ ] SSH to the instance (key via Secure Vault / Amitay's machine),
+      clone repo, checkout branch, run `deploy/install-vm.sh`,
+      then `deploy/configure.sh` with `TAILSCALE_AUTH_KEY` from
+      the server `.env`: Tailscale up → `tailscale serve` HTTPS →
+      app up → health, login, and validation smoke checks.
+- [ ] Record `ACE_HOSTNAME` (`ace-web.<tailnet>.ts.net`) into the
+      server `.env`; report iPhone URL + Shortcut steps to Amitay.
+- [ ] Verify nothing is public: app port closed, URL unreachable
+      with Tailscale off (Amitay confirms on phone), security
+      group has SSH-from-his-IP only.
+- [ ] Expire the used Tailscale auth key; confirm budget alert
+      exists; confirm credit balance/expiry recorded and the
+      migration-deadline reminder is set.
 - [ ] Copy `deploy/ci/web-private-tests.yml` to
       `.github/workflows/` **if** GitHub permissions allow (the
       Muse GitHub App may lack the workflows permission — that
@@ -113,16 +137,16 @@ Once the holes above are filled through Secure Vault / local files
 
 | Placeholder | Where it goes | Secret? |
 |---|---|---|
-| `OCI_TENANCY_OCID` | `terraform.tfvars` | No, keep private |
-| `OCI_USER_OCID` | `terraform.tfvars` | No, keep private |
-| `OCI_COMPARTMENT_OCID` | `terraform.tfvars` | No, keep private |
-| `OCI_FINGERPRINT` | `terraform.tfvars` | No |
-| `OCI_PRIVATE_KEY_PATH` | `terraform.tfvars` (path only) | **Key file: yes** |
-| `OCI_REGION` | `terraform.tfvars`, default `ap-singapore-1` | No |
-| `SSH_PUBLIC_KEY_PATH` | `terraform.tfvars` (path only) | No (public) |
-| `SSH_ALLOWED_CIDR` | `terraform.tfvars` | No, keep private |
-| `AVAILABILITY_DOMAIN` | `terraform.tfvars`, optional | No |
+| `PLACEHOLDER_AWS_REGION` | checklist/tracker (`ap-southeast-1` default) | No |
+| `PLACEHOLDER_AWS_INSTANCE_TYPE` | checklist/tracker (`t4g.small`) | No |
+| `PLACEHOLDER_AWS_PUBLIC_IP` | SSH target only; changes on stop/start | No, keep private |
+| `PLACEHOLDER_SSH_ALLOWED_CIDR` | EC2 security group (`x.x.x.x/32`) | No, keep private |
+| AWS key pair `.pem` | Amitay's machine / Secure Vault | **Yes** |
+| `PLACEHOLDER_AWS_START_DATE` / `PLACEHOLDER_AWS_CREDITS` / `PLACEHOLDER_AWS_EXPIRY_DATE` | credit tracking table | No |
 | `TAILSCALE_AUTH_KEY` | server `.env` / env only | **Yes** |
 | `ACE_TOKEN` | generated on server, server `.env` | **Yes** |
 | `ACE_HOSTNAME` | server `.env`, filled after Tailscale up | No |
-| `ACE_REPO_URL` / `ACE_REPO_BRANCH` | tfvars / cloud-init template | No |
+
+Oracle placeholders (`OCI_*`, Terraform tfvars) are retired with
+the blocked Oracle route; see `deploy/terraform/README.md` if that
+route ever revives with a regular bank card.

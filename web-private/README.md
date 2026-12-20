@@ -74,19 +74,33 @@ ACE_TOKEN='a-long-random-token' python3 server.py
 
 ## Keep it private
 
-**Chosen default (free): Oracle Cloud Always Free ARM VM +
-Tailscale-only access.** $0, no public ports, iPhone reaches Ace
-over the tailnet with HTTPS via Tailscale Serve. Full step-by-step
-(signup warnings, capacity fallbacks, iPhone setup, test checklist,
-shutdown): **[deploy/oracle-free.md](deploy/oracle-free.md)**, with
-the idempotent installer **[deploy/install-oracle.sh](deploy/install-oracle.sh)**
-(`bash deploy/install-oracle.sh` from this folder on the VM).
+**Chosen default (free): AWS Free plan EC2 + Tailscale-only
+access.** Up to $200 credits for 6 months (payment method reportedly
+not required for most new Free-plan customers; the plan cannot
+auto-charge), small Ubuntu instance, no public app port, iPhone
+reaches Ace over the tailnet with HTTPS via Tailscale Serve. It is a
+6-month bridge — credit/expiry tracking and a migration deadline are
+part of the guide. Full step-by-step (signup stop-rules, region,
+instance sizing, security group, iPhone setup, cost traps,
+shutdown): **[deploy/aws-free.md](deploy/aws-free.md)**, with the
+idempotent installer **[deploy/install-vm.sh](deploy/install-vm.sh)**
+(`bash deploy/install-vm.sh` from this folder on the VM; works on
+any Ubuntu VM, ARM or x86).
+
+Oracle Always Free was the original route and is **blocked**:
+Oracle rejected Amitay's RedotPay prepaid card at signup on
+2026-12-20, and a deletion request for the failed-signup/payment
+info was submitted via Oracle's Data Privacy Inquiry form and
+email-verified. Do not retry Oracle with that card.
+[deploy/oracle-free.md](deploy/oracle-free.md) +
+[deploy/terraform/](deploy/terraform/README.md) are kept for
+reference only (`deploy/install-oracle.sh` is now a wrapper around
+`install-vm.sh`).
 
 Everything around it is scaffolded with blank placeholder holes —
 start at **[deploy/SETUP_CHECKLIST.md](deploy/SETUP_CHECKLIST.md)**
 (what's done / what Amitay must do / what Muse does after
-credentials). Also: [deploy/terraform/](deploy/terraform/README.md)
-(OCI Always Free VM, SSH-only ingress, no public app port),
+credentials). Also:
 [deploy/configure.sh](deploy/configure.sh) (post-credentials
 automation; refuses placeholder values),
 [deploy/ios-shortcut.md](deploy/ios-shortcut.md) (exact Shortcut
@@ -95,6 +109,12 @@ recipe; unsigned `.shortcut` files don't import reliably),
 Vault / server `.env`, never chat/repo), and
 [deploy/ci/](deploy/ci/README.md) (CI workflow template + the
 `.github/workflows/` permission hole).
+
+Fallbacks if AWS signup also blocks: test **Back4app Containers**
+free tier (no card; 256 MB RAM, US region, unpublished limits —
+verify with a 1–2 GB file first), or a **~$5–8/month VPS**
+(e.g. Vultr Singapore, hourly billing; exact total/term confirmed
+and Amitay's explicit OK required before any payment).
 
 Other options, briefly:
 
@@ -160,7 +180,7 @@ cd web-private
 python3 -m unittest discover -s tests -v
 ```
 
-18 tests cover auth, filename sanitizing, yt-dlp argument construction
+25 tests cover auth, filename sanitizing, yt-dlp argument construction
 (incl. exact formats/subtitles/MP3), Analyze parsing, stage parsing,
 URL/SSRF validation, Range parsing, Library keep/rename/delete/stream,
 settings clamping, cancel/retry, kept-files-survive-cleanup, and HTTP
