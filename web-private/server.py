@@ -271,10 +271,10 @@ def build_ytdlp_args(url: str, quality: str, out_template: str,
     aria2c_abs = resolve_tool_path(aria2c)
     if aria2c_abs:
         # Direct files: 8 connections like the APK segmented downloader
-        # (segment >=512KiB). Outbound only; no inbound/listening ports.
+        # (APK segment >=512KiB; aria2 floor is 1MiB). Outbound only.
         args += ["--downloader", "aria2c",
                  "--downloader-args",
-                 "aria2c:-x 8 -s 8 -k 512K -c --max-tries=8 "
+                 "aria2c:-x 8 -s 8 -k 1M -c --max-tries=8 "
                  "--retry-wait=2 --file-allocation=none"]
     if cover_art:
         # Saved next to the media as <title>.jpg/.webp/...; Ace then

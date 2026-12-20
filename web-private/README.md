@@ -176,7 +176,7 @@ The APK's fast protocol is the base; Ace Web replicates its numbers 1:1:
 |---|---|
 | yt-dlp `-N` stream fragments: 8 (range 1–16) | `--concurrent-fragments 8` |
 | Direct-file segmented downloader: 8 connections (1–16) | aria2c `-x 8 -s 8` |
-| Segment size ≥ 512 KiB | aria2c `-k 512K` |
+| Segment size ≥ 512 KiB | aria2c `-k 1M` (aria2's minimum split size is 1 MiB; 512K is rejected) |
 | 64 KiB buffer | `--buffer-size 64K` |
 | Socket timeout 20s, retries/fragment-retries 10 | `--socket-timeout 20 --retries 10 --fragment-retries 10` |
 | Parallel jobs: 2 default | Server `ACE_MAX_CONCURRENT=1`, so total sockets (8) equal **one** APK job — same speed per file, lower bot-check/rate-limit risk from a datacenter IP. Settings can raise jobs to 4 (up to 32 sockets). |

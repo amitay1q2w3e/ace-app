@@ -752,7 +752,7 @@ class TestV14Fixes(unittest.TestCase):
         if _shutil.which("aria2c"):
             self.assertEqual(args[args.index("--downloader") + 1], "aria2c")
             dl = args[args.index("--downloader-args") + 1]
-            for bit in ("-x 8", "-s 8", "-k 512K", "--file-allocation=none"):
+            for bit in ("-x 8", "-s 8", "-k 1M", "--file-allocation=none"):
                 self.assertIn(bit, dl)
         # No aria2c resolved -> native downloader, fragments still 8.
         args = server.build_ytdlp_args("https://example.com/x", "best",
