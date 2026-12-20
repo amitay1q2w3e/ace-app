@@ -155,7 +155,8 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                     if (all.isNotEmpty()) {
                         Text(
                             if (selecting) "Done" else "Select", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { selecting = !selecting; picked = emptyList() }.padding(8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp).clip(RoundedCornerShape(8.dp))
+                                .clickable { selecting = !selecting; picked = emptyList() },
                         )
                     }
                 }
@@ -169,7 +170,8 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                             var sortMenu by remember { mutableStateOf(false) }
                             Text(
                                 SORTS[sort], style = PrismType.footnote, color = Prism.colors.accent,
-                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { sortMenu = true }.padding(6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp).clip(RoundedCornerShape(8.dp))
+                                    .clickable { sortMenu = true },
                             )
                             androidx.compose.material3.DropdownMenu(sortMenu, onDismissRequest = { sortMenu = false }) {
                                 SORTS.forEachIndexed { i, name ->
@@ -179,7 +181,8 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                         }
                         Text(
                             "Check storage", style = PrismType.footnote, color = Prism.colors.accent,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { assistant = true }.padding(6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp).clip(RoundedCornerShape(8.dp))
+                                .clickable { assistant = true },
                         )
                     }
                 }
