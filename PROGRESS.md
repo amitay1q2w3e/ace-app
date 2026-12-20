@@ -229,3 +229,5 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
   CONTRIBUTING.md, SECURITY.md, and .github issue/PR templates. No app code,
   updates/, or APK changes. Markdown links verified against repo paths; no
   Android tests needed for a docs-only change.
+- Library header actions now include their visual padding in their tap targets,
+  with at least 48 dp of height for Select, sort, and Check storage.
