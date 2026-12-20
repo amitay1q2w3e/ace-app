@@ -898,3 +898,25 @@ class TestV16UnifiedPlaylist(unittest.TestCase):
             {"title": "no id"}]})
         self.assertEqual(len(parsed["tracks"]), 1)
         self.assertIn("watch?v=a1", parsed["tracks"][0]["url"])
+
+
+class TestShellConsistency(unittest.TestCase):
+    """v1.6.1 blank-screen regression: boot called removed setSearchSource,
+    and stale cached HTML + new app.js threw on missing elements."""
+
+    def test_assets_versioned_and_guard_present(self):
+        static = Path(__file__).resolve().parent.parent / "static"
+        index = (static / "index.html").read_text()
+        sw = (static / "sw.js").read_text()
+        app = (static / "app.js").read_text()
+        v = server.APP_VERSION
+        self.assertIn(f"/app.js?v={v}", index)
+        self.assertIn(f"/style.css?v={v}", index)
+        self.assertIn(f"/boot-guard.js?v={v}", index)
+        self.assertLess(index.index("boot-guard"), index.index("/app.js"))
+        self.assertIn(f"/app.js?v={v}", sw)
+        self.assertTrue((static / "boot-guard.js").is_file())
+        self.assertNotIn("setSearchSource", app)
+        # No unguarded top-level element binding that a stale shell breaks.
+        self.assertNotIn('$("qualitySummary").addEventListener', app)
+        self.assertIn('on("qualitySummary", "click"', app)

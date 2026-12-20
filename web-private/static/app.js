@@ -4,6 +4,9 @@
    Local-only storage: quality, recents, presets, playback positions.
    The access token is NEVER stored here (HttpOnly cookie only). */
 const $ = (id) => document.getElementById(id);
+/* Stale cached index.html + new app.js must never blank the app:
+   bind only if the element exists in this HTML version. */
+const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
 const store = {
   get(k, d) { try { const v = localStorage.getItem("ace." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("ace." + k, JSON.stringify(v)); } catch {} },
@@ -72,7 +75,6 @@ let analyzed = null;          // last /api/analyze result for current link
 let jobs = [];
 let libraryItems = [];
 let playlists = [];
-let searchSource = store.get("searchSource", "youtube");
 let searchResults = [];
 let settings = null;
 let pollTimer = null;
@@ -137,17 +139,17 @@ function sessionExpired() {
 
 /* ---------------- Views / tabs ---------------- */
 function showLogin(message) {
-  $("loginView").hidden = false;
-  $("appView").hidden = true;
-  $("tabbar").hidden = true;
-  $("lockBtn").hidden = true;
-  if (message) $("loginIntro").textContent = message;
+  if ($("loginView")) $("loginView").hidden = false;
+  if ($("appView")) $("appView").hidden = true;
+  if ($("tabbar")) $("tabbar").hidden = true;
+  if ($("lockBtn")) $("lockBtn").hidden = true;
+  if (message && $("loginIntro")) $("loginIntro").textContent = message;
 }
 function showApp() {
-  $("loginView").hidden = true;
-  $("appView").hidden = false;
-  $("tabbar").hidden = false;
-  $("lockBtn").hidden = false;
+  if ($("loginView")) $("loginView").hidden = true;
+  if ($("appView")) $("appView").hidden = false;
+  if ($("tabbar")) $("tabbar").hidden = false;
+  if ($("lockBtn")) $("lockBtn").hidden = false;
 }
 function switchTab(name) {
   if (document.startViewTransition &&
@@ -172,7 +174,7 @@ document.querySelectorAll(".tab").forEach((b) =>
   b.addEventListener("click", () => switchTab(b.dataset.tab)));
 
 /* ---------------- Login ---------------- */
-$("toggleToken").addEventListener("click", () => {
+on("toggleToken", "click", () => {
   const input = $("token");
   const show = input.type === "password";
   input.type = show ? "text" : "password";
@@ -199,9 +201,9 @@ async function login() {
     $("loginBtn").textContent = "Unlock Ace";
   }
 }
-$("loginBtn").addEventListener("click", login);
-$("token").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
-$("lockBtn").addEventListener("click", async () => {
+on("loginBtn", "click", login);
+on("token", "keydown", (e) => { if (e.key === "Enter") login(); });
+on("lockBtn", "click", async () => {
   await api("/api/logout", { method: "POST", body: "{}" }).catch(() => {});
   showLogin("Locked. Enter your token to use Ace again.");
 });
@@ -226,7 +228,7 @@ document.querySelectorAll("[data-mode]").forEach((b) =>
     applyMode(b.dataset.mode);
     toast(mode === "simple" ? "Simple: paste, download, save" : "All features shown");
   }));
-$("qualitySummary").addEventListener("click", () => {
+on("qualitySummary", "click", () => {
   const open = document.body.classList.toggle("quality-open");
   $("qualitySummary").setAttribute("aria-expanded", String(open));
   $("qualitySummary").querySelector(".change-label").textContent = open ? "Done" : "Change";
@@ -244,7 +246,7 @@ function syncGoLabel() {
   else if (quality === "smaller") btn.textContent = "Download · Smaller file";
   else btn.textContent = "Download · Best quality";
 }
-$("tripBtn").addEventListener("click", () => {
+on("tripBtn", "click", () => {
   setQuality("smaller");
   $("subtitlesToggle").checked = true;
   $("subtitleLangRow").hidden = false;
@@ -260,10 +262,12 @@ document.querySelectorAll("[data-goto]").forEach((b) =>
 
 /* ---------------- Link input ---------------- */
 function syncUrlUi() {
+  if (!$("url")) return;
   const urls = extractUrls($("url").value);
-  $("clearUrl").hidden = !$("url").value;
-  $("openLinkBtn").hidden = urls.length !== 1;
+  if ($("clearUrl")) $("clearUrl").hidden = !$("url").value;
+  if ($("openLinkBtn")) $("openLinkBtn").hidden = urls.length !== 1;
   const hint = $("urlHint");
+  if (!hint) { syncGoLabel(); return; }
   if (urls.length > 1) {
     hint.textContent = `${urls.length} links — Ace will queue them all, one by one.`;
     hint.hidden = false;
@@ -277,22 +281,22 @@ function syncUrlUi() {
   } else hint.hidden = true;
   if (analyzed && analyzed.url !== urls[0]) {
     analyzed = null;
-    $("analyzeCard").hidden = true;
-    $("formatWrap").hidden = true;
+    if ($("analyzeCard")) $("analyzeCard").hidden = true;
+    if ($("formatWrap")) $("formatWrap").hidden = true;
   }
   syncGoLabel();
 }
-$("url").addEventListener("input", () => { $("urlError").textContent = ""; syncUrlUi(); });
-$("clearUrl").addEventListener("click", () => {
+on("url", "input", () => { $("urlError").textContent = ""; syncUrlUi(); });
+on("clearUrl", "click", () => {
   $("url").value = ""; analyzed = null;
   $("analyzeCard").hidden = true; $("formatWrap").hidden = true;
   syncUrlUi(); $("url").focus();
 });
-$("openLinkBtn").addEventListener("click", () => {
+on("openLinkBtn", "click", () => {
   const [url] = extractUrls($("url").value);
   if (url) window.open(url, "_blank", "noopener");
 });
-$("pasteBtn").addEventListener("click", async () => {
+on("pasteBtn", "click", async () => {
   $("urlError").textContent = "";
   try {
     const text = await navigator.clipboard.readText();
@@ -322,7 +326,7 @@ async function offerClipboard() {
     hint.innerHTML = `Link on your clipboard from <strong>${esc(hostOf(url))}</strong> — ` +
       `<button type="button" class="text-btn" id="useClip">Use it</button>`;
     hint.hidden = false;
-    $("useClip").addEventListener("click", () => {
+    on("useClip", "click", () => {
       $("url").value = url; hint.hidden = true; syncUrlUi(); analyze();
     });
   } catch { /* clipboard permission unavailable: stay quiet */ }
@@ -333,14 +337,15 @@ function setQuality(q) {
   quality = q; store.set("quality", q);
   document.querySelectorAll(".choice").forEach((b) =>
     b.setAttribute("aria-checked", b.dataset.quality === q ? "true" : "false"));
-  $("audioFormatRow").hidden = q !== "audio";
+  if ($("audioFormatRow")) $("audioFormatRow").hidden = q !== "audio";
   const [title, sub] = QUALITY_LABELS[q] || QUALITY_LABELS.best;
-  $("qualitySummaryTitle").textContent = title;
-  $("qualitySummarySub").textContent = sub;
-  if (mode === "simple") {
+  if ($("qualitySummaryTitle")) $("qualitySummaryTitle").textContent = title;
+  if ($("qualitySummarySub")) $("qualitySummarySub").textContent = sub;
+  if (mode === "simple" && $("qualitySummary")) {
     document.body.classList.remove("quality-open");
     $("qualitySummary").setAttribute("aria-expanded", "false");
-    $("qualitySummary").querySelector(".change-label").textContent = "Change";
+    const lbl = $("qualitySummary").querySelector(".change-label");
+    if (lbl) lbl.textContent = "Change";
   }
   syncGoLabel();
 }
@@ -360,13 +365,13 @@ document.querySelectorAll("[data-sub-lang]").forEach((b) =>
     subLang = b.dataset.subLang; store.set("subLang", subLang);
     setSeg("[data-sub-lang]", "subLang", subLang);
   }));
-$("moreBtn").addEventListener("click", () => {
+on("moreBtn", "click", () => {
   const open = $("moreOptions").hidden;
   $("moreOptions").hidden = !open;
   $("moreBtn").setAttribute("aria-expanded", String(open));
   $("moreBtn").textContent = open ? "Fewer options" : "More options";
 });
-$("subtitlesToggle").addEventListener("change", (e) => {
+on("subtitlesToggle", "change", (e) => {
   $("subtitleLangRow").hidden = !e.target.checked;
 });
 
@@ -387,7 +392,7 @@ function renderPresets() {
       toast(`Preset “${p.name}” applied`);
     }));
 }
-$("savePresetBtn").addEventListener("click", () => {
+on("savePresetBtn", "click", () => {
   const name = prompt("Preset name", quality === "audio" ? "Music" : "My preset");
   if (!name) return;
   const presets = store.get("presets", []).filter((p) => p.name !== name).slice(-5);
@@ -434,7 +439,7 @@ async function analyze() {
     btn.disabled = false; btn.textContent = "Check link";
   }
 }
-$("analyzeBtn").addEventListener("click", analyze);
+on("analyzeBtn", "click", analyze);
 
 /* ---------------- Recents ---------------- */
 function pushRecent(url) {
@@ -460,7 +465,7 @@ function renderRecents() {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }));
 }
-$("clearRecent").addEventListener("click", () => { store.del("recents"); renderRecents(); });
+on("clearRecent", "click", () => { store.del("recents"); renderRecents(); });
 
 /* ---------------- Submit / queue ---------------- */
 async function submit() {
@@ -510,7 +515,7 @@ async function submit() {
     startPolling();
   }
 }
-$("go").addEventListener("click", submit);
+on("go", "click", submit);
 
 const STAGE_LABELS = ["Checking link", "Downloading", "Preparing file", "Ready"];
 const STAGE_KEYS = ["checking", "downloading", "preparing", "ready"];
@@ -735,8 +740,8 @@ function startPolling() {
   tick();
 }
 function stopPolling() { clearTimeout(pollTimer); }
-$("refreshQueue").addEventListener("click", () => refreshJobs());
-$("clearFailedBtn").addEventListener("click", async () => {
+on("refreshQueue", "click", () => refreshJobs());
+on("clearFailedBtn", "click", async () => {
   try {
     const r = await api("/api/jobs/clear-failed", { method: "POST", body: "{}" });
     toast(r.removed ? `Cleared ${r.removed} failed` : "Nothing to clear");
@@ -752,8 +757,8 @@ document.querySelectorAll("[data-lib-filter]").forEach((b) =>
     setSeg("[data-lib-filter]", "libFilter", libFilter);
     refreshLibrary();
   }));
-$("librarySearch").addEventListener("input", () => refreshLibrary());
-$("librarySort").addEventListener("change", () => refreshLibrary());
+on("librarySearch", "input", () => refreshLibrary());
+on("librarySort", "change", () => refreshLibrary());
 async function refreshLibrary() {
   try {
     const q = encodeURIComponent($("librarySearch").value.trim());
@@ -819,8 +824,8 @@ function closePlayer() {
   if (el) el.pause();
   $("playerSheet").hidden = true;
 }
-$("playerClose").addEventListener("click", closePlayer);
-$("playerSheet").addEventListener("click", (e) => { if (e.target === e.currentTarget) closePlayer(); });
+on("playerClose", "click", closePlayer);
+on("playerSheet", "click", (e) => { if (e.target === e.currentTarget) closePlayer(); });
 function stepPlayer(dir) {
   if (!playerQueue.length || !playerJob) return;
   let i = playerQueue.findIndex((j) => j.id === playerJob.id);
@@ -828,17 +833,17 @@ function stepPlayer(dir) {
               : (i + dir + playerQueue.length) % playerQueue.length;
   openPlayer(playerQueue[i]);
 }
-$("nextBtn").addEventListener("click", () => stepPlayer(1));
-$("prevBtn").addEventListener("click", () => stepPlayer(-1));
-$("shuffleBtn").addEventListener("click", (e) => {
+on("nextBtn", "click", () => stepPlayer(1));
+on("prevBtn", "click", () => stepPlayer(-1));
+on("shuffleBtn", "click", (e) => {
   shuffle = !shuffle; e.currentTarget.setAttribute("aria-pressed", String(shuffle));
   toast("Shuffle " + (shuffle ? "on" : "off"));
 });
-$("repeatBtn").addEventListener("click", (e) => {
+on("repeatBtn", "click", (e) => {
   repeat = !repeat; e.currentTarget.setAttribute("aria-pressed", String(repeat));
   toast("Repeat " + (repeat ? "on" : "off"));
 });
-$("speedSelect").addEventListener("change", (e) => {
+on("speedSelect", "change", (e) => {
   const el = mediaEl(); if (el) el.playbackRate = Number(e.target.value);
 });
 [$("playerAudio"), $("playerVideo")].forEach((el) => {
@@ -890,30 +895,30 @@ function saveSettings() {
 }
 ["setQuality", "setConcurrent", "setTtl", "setSubtitles", "setCoverArt"].forEach((id) =>
   $(id).addEventListener("change", saveSettings));
-$("setClipboard").addEventListener("change", (e) =>
+on("setClipboard", "change", (e) =>
   store.set("offerClipboard", e.target.checked));
 document.querySelectorAll(".choice").forEach((b) =>
   b.addEventListener("click", () => store.set("qualityTouched", true)));
 
 /* Guide / feedback / update / reset */
-$("guideBtn").addEventListener("click", () => { $("guideSheet").hidden = false; });
-$("guideClose").addEventListener("click", () => {
+on("guideBtn", "click", () => { $("guideSheet").hidden = false; });
+on("guideClose", "click", () => {
   $("guideSheet").hidden = true; store.set("guideSeen", true);
 });
-$("guideSheet").addEventListener("click", (e) => {
+on("guideSheet", "click", (e) => {
   if (e.target === e.currentTarget) $("guideSheet").hidden = true;
 });
-$("crashLink").addEventListener("click", () => {
+on("crashLink", "click", () => {
   const body = encodeURIComponent(
     `What happened:\n\n\nAce Web version: ${$("versionInfo").textContent}\n` +
     `Device: ${navigator.userAgent}\nPage: ${location.href}`);
   location.href = `mailto:ace-reviews@muse.ai?subject=${encodeURIComponent("Ace Web problem report")}&body=${body}`;
 });
-$("updateBtn").addEventListener("click", async () => {
+on("updateBtn", "click", async () => {
   $("updateInfo").textContent = "Checking…";
   try {
     const me = await api("/api/me");
-    $("versionInfo").textContent = "Ace Web " + me.version;
+    if ($("versionInfo")) $("versionInfo").textContent = "Ace Web " + me.version;
     if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) await reg.update();
@@ -923,7 +928,7 @@ $("updateBtn").addEventListener("click", async () => {
     $("updateInfo").textContent = e.message;
   }
 });
-$("resetBtn").addEventListener("click", async () => {
+on("resetBtn", "click", async () => {
   if (!confirm("Reset Ace on this iPhone? This clears recents, presets, and playback positions here. Server files and settings stay.")) return;
   Object.keys(localStorage).filter((k) => k.startsWith("ace."))
     .forEach((k) => localStorage.removeItem(k));
@@ -1085,7 +1090,7 @@ async function loadPlaylist(url) {
     $("playlistStatus").textContent = e.message;
   } finally { btn.disabled = false; syncGoLabel(); }
 }
-$("playlistDownloadAll").addEventListener("click", async () => {
+on("playlistDownloadAll", "click", async () => {
   if (!currentPlaylist) return;
   const tracks = currentPlaylist.tracks.filter((t) => t.matched).map((t) => ({
     url: t.match.url, title: t.title, artist: t.artist,
@@ -1105,14 +1110,14 @@ $("playlistDownloadAll").addEventListener("click", async () => {
 });
 
 /* ---------------- Queue bulk pause/resume ---------------- */
-$("pauseAllBtn").addEventListener("click", async () => {
+on("pauseAllBtn", "click", async () => {
   try {
     const data = await api("/api/jobs/pause-all", { method: "POST", body: "{}" });
     toast(data.changed ? `Paused ${data.changed} download${data.changed > 1 ? "s" : ""}` : "Nothing to pause");
     await refreshJobs();
   } catch (e) { if (e.status === 401) sessionExpired(); else toast(e.message); }
 });
-$("resumeAllBtn").addEventListener("click", async () => {
+on("resumeAllBtn", "click", async () => {
   try {
     const data = await api("/api/jobs/resume-all", { method: "POST", body: "{}" });
     toast(data.changed ? `Resumed ${data.changed} download${data.changed > 1 ? "s" : ""}` : "Nothing paused");
@@ -1215,7 +1220,7 @@ async function playlistApi(path, body) {
     return false;
   }
 }
-$("createPlaylistBtn").addEventListener("click", async () => {
+on("createPlaylistBtn", "click", async () => {
   $("playlistError").textContent = "";
   const name = $("newPlaylistName").value.trim();
   if (!name) { $("playlistError").textContent = "Give the playlist a name first."; return; }
@@ -1224,7 +1229,7 @@ $("createPlaylistBtn").addEventListener("click", async () => {
     toast(`Playlist “${name}” created`);
   }
 });
-$("newPlaylistName").addEventListener("keydown", (e) => {
+on("newPlaylistName", "keydown", (e) => {
   if (e.key === "Enter") $("createPlaylistBtn").click();
 });
 async function addToPlaylistFlow(job) {
@@ -1271,24 +1276,32 @@ async function enterApp() {
   offerClipboard();
 }
 async function boot() {
+  try { bootSetup(); } catch (e) { console.warn("boot setup", e); }
+  await bootAuth();
+}
+function bootSetup() {
   document.body.dataset.mode = mode;
   setQuality(quality);
   applyMode(mode);
-  setSearchSource(searchSource);
   setSeg("[data-audio-format]", "audioFormat", audioFormat);
   setSeg("[data-sub-lang]", "subLang", subLang);
   // Shortcut flow: https://HOST/?url=<encoded shared link or text>
-  const shared = new URLSearchParams(location.search).get("url");
+  sharedParam = new URLSearchParams(location.search).get("url");
+  const shared = sharedParam;
   if (shared) {
     const urls = extractUrls(shared);
     $("url").value = urls.length ? urls.join("\n") : shared;
     history.replaceState(null, "", location.pathname);
   }
   syncUrlUi();
+}
+let sharedParam = null;
+async function bootAuth() {
+  const shared = sharedParam;
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   try {
     const me = await api("/api/me");
-    $("versionInfo").textContent = "Ace Web " + me.version;
+    if ($("versionInfo")) $("versionInfo").textContent = "Ace Web " + me.version;
     if (me.authed) {
       await enterApp();
       if (shared && extractUrls($("url").value).length === 1) analyze();

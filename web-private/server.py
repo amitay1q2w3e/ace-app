@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 import urllib.error
 import urllib.request
 
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.6.2"
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
@@ -613,7 +613,7 @@ def import_playlist(url: str) -> dict:
     embed = (f"https://open.spotify.com/embed/{info['playlist_type']}/"
              f"{info['id']}")
     req = urllib.request.Request(embed, headers={
-        "User-Agent": "Mozilla/5.0 (compatible; AceWebPrivate/1.6.1)"})
+        "User-Agent": "Mozilla/5.0 (compatible; AceWebPrivate/1.6.2)"})
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             html_text = resp.read(2_000_000).decode("utf-8", "replace")
@@ -2036,7 +2036,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", MIME.get(target.suffix, "application/octet-stream"))
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-cache" if target.suffix == ".html" else "public, max-age=3600")
+        versioned = "v=" in urlparse(self.path).query
+        self.send_header("Cache-Control",
+                         "public, max-age=31536000, immutable" if versioned
+                         else "no-cache")
         self._security_headers()
         self.end_headers()
         self.wfile.write(data)
