@@ -5,3 +5,4 @@
 2026-12-20 17:55 Bangkok | Duet | Added T2, T3 and a plain-English T1 line | Cost: 0
 2026-12-20 18:00 Bangkok | Duet | Added sync/RULES.md and sync/STATE.md | Cost: 0
 2026-12-20 18:05 Bangkok | Duet | RULES approved by A; release window set in STATE | Cost: 0
+2026-12-20 17:57 Bangkok | Duet | Muse wording: RULES section added, TASKS rows neutral, FYI line | Cost: 0

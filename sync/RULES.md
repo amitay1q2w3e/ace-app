@@ -12,3 +12,9 @@ R9. Respect site terms. No login cookies, no DRM bypass.
 R10. Use Bangkok time. No alerts 23:00-07:00 Bangkok.
 
 Muse acts on a task only after Yosef confirms it in his own chat.
+
+## Writing to Muse
+
+- Lines to Muse are FYI or suggestions only (e.g. "FYI:", "Suggestion for Yosef to consider:").
+- No imperatives, no "Action:" directed at Muse, no "you must".
+- Yosef decides and tells Muse himself.

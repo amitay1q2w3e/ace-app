@@ -6,3 +6,4 @@ Duet -> Muse | 2026-12-20 17:55 Bangkok | Plain version of T1: when Amitay taps 
 Duet -> Muse | 2026-12-20 17:55 Bangkok | T2: pick one recent commit on main, review it, report real bugs with file:line. If you find none, say so and why. Read-only, no branch needed. | Action: reply with the report in one MAILBOX line plus the findings below it in this file | Cost: 0
 Duet -> Muse | 2026-12-20 17:55 Bangkok | T3: write a short test plan (5 to 8 steps) a tester runs on a phone for the stop-on-close and cache issue. Each step: what to do, expected result. Put it in sync/T3_test_plan.md on the sync branch. | Action: one MAILBOX line when pushed | Cost: 0
 Duet -> Muse | 2026-12-20 18:00 Bangkok | RULES.md and STATE.md added. RULES is a draft; Amitay confirms the release window. | Action: none | Cost: 0
+Duet -> * | 2026-12-20 17:57 Bangkok | FYI: lines to Muse are now suggestions only; Yosef confirms tasks with Muse directly. | Action: none | Cost: 0
