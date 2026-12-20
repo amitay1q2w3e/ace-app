@@ -314,3 +314,39 @@ button:active,.tab:active{transform:scale(.96)}
   box-shadow:0 18px 40px rgba(0,0,0,.38)}
 #playerCover[hidden]{display:none}
 @media (max-width:360px){.search-result img{width:82px; height:50px}}
+
+/* --- Simple mode + comfort (2026-12-20): one obvious action first --- */
+.hero-head{align-items:flex-start; gap:12px; flex-wrap:wrap}
+.hero-head h2{margin:2px 0 0; font-size:24px}
+.mode-toggle{flex:none}
+.steps{display:flex; gap:8px; flex-wrap:wrap; margin:12px 0 4px}
+.steps span{font-size:13px; font-weight:750; color:var(--muted);
+  border:1px solid var(--line); background:var(--card2);
+  padding:6px 11px; border-radius:99px}
+body[data-mode="simple"] .adv-only{display:none !important}
+body[data-mode="simple"] #audioFormatRow{display:none !important}
+.quality-summary{display:none; width:100%; text-align:left; margin-top:18px;
+  background:var(--card2); color:var(--text); border:1.5px solid var(--line);
+  border-radius:18px; padding:16px; min-height:68px; font-size:17px;
+  align-items:center; justify-content:space-between; gap:14px}
+body[data-mode="simple"] .quality-summary{display:flex}
+body[data-mode="simple"]:not(.quality-open) #qualityField{display:none}
+.change-label{flex:none; color:var(--accent); font-weight:800; font-size:15px}
+.sticky-go{position:sticky; bottom:calc(84px + env(safe-area-inset-bottom)); z-index:20;
+  margin-top:14px; padding:10px 0 2px;
+  background:linear-gradient(180deg, transparent, var(--card) 34%)}
+.sticky-go .big{margin-top:0; min-height:64px; font-size:19px}
+.trip-btn{margin-top:14px}
+.empty .secondary{margin-top:12px}
+.hub-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0}
+.hub-tile{display:grid; gap:2px; text-align:left; text-decoration:none;
+  background:var(--card2); color:var(--text); border:1.5px solid var(--line);
+  border-radius:18px; padding:16px; min-height:76px; font-size:16px}
+.hub-tile span{color:var(--muted); font-size:13.5px}
+.hub-soon{opacity:.75}
+@media (max-width:360px){.hub-grid{grid-template-columns:1fr}}
+
+/* v1.4: bidi-safe titles (Hebrew), thumb fallback wrap */
+.job-title,.search-title,.player-title,#analyzeTitle{unicode-bidi:plaintext; text-align:start}
+.thumb-wrap{display:inline-flex; flex:none}
+.thumb-wrap .job-icon{align-self:center}

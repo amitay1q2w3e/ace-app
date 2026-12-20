@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import threading
@@ -26,8 +27,10 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
+import urllib.error
+import urllib.request
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.4.0"
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
@@ -39,6 +42,21 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
+def resolve_tool_path(name: str) -> str:
+    """Absolute executable path for a tool name/path, or "" if absent.
+
+    yt-dlp --ffmpeg-location needs a real path: passing the bare name
+    "ffmpeg" makes its postprocessor check report ffmpeg unavailable
+    even when /usr/bin/ffmpeg exists.
+    """
+    if not name:
+        return ""
+    p = Path(name)
+    if p.is_absolute():
+        return str(p) if p.is_file() and os.access(p, os.X_OK) else ""
+    return shutil.which(name) or ""
+
+
 class Config:
     def __init__(self) -> None:
         self.token = os.environ.get("ACE_TOKEN", "")
@@ -48,11 +66,16 @@ class Config:
             os.environ.get("ACE_DOWNLOAD_DIR", str(BASE_DIR / "downloads"))
         ).resolve()
         self.ttl_hours = _env_float("ACE_TTL_HOURS", 6)
-        self.max_concurrent = max(1, int(os.environ.get("ACE_MAX_CONCURRENT", "2")))
+        # Default 1 job x 8 connections = APK per-file socket budget.
+        self.max_concurrent = max(1, int(os.environ.get("ACE_MAX_CONCURRENT", "1")))
         # 0 = no quota guard. There is deliberately NO per-file size cap.
         self.disk_quota_gb = _env_float("ACE_DISK_QUOTA_GB", 0)
-        self.ytdlp = os.environ.get("ACE_YTDLP", "yt-dlp")
-        self.ffmpeg = os.environ.get("ACE_FFMPEG", "ffmpeg")
+        self.ytdlp = resolve_tool_path(os.environ.get("ACE_YTDLP", "yt-dlp")) \
+            or os.environ.get("ACE_YTDLP", "yt-dlp")
+        # BUG1 fix: yt-dlp's postprocessor check fails on a bare "ffmpeg"
+        # name, so always resolve to an absolute path (or "" if absent).
+        self.ffmpeg = resolve_tool_path(os.environ.get("ACE_FFMPEG", "ffmpeg"))
+        self.aria2c = resolve_tool_path(os.environ.get("ACE_ARIA2C", "aria2c"))
         self.cookie_secure = os.environ.get("ACE_COOKIE_SECURE", "").lower() in (
             "1", "true", "yes",
         )
@@ -113,16 +136,73 @@ def validate_url(url: str, resolve: bool = True) -> str:
         raise ValueError("Links with embedded credentials are not accepted.")
     if _host_is_private(parsed.hostname):
         raise ValueError("Private/local addresses are blocked.")
-    if resolve:
-        # SSRF guard: block hosts that resolve only to private addresses.
-        # If DNS fails here, let yt-dlp produce the real error later.
-        try:
-            infos = socket.getaddrinfo(parsed.hostname, None)
-        except OSError:
-            infos = []
-        ips = {info[4][0] for info in infos}
-        if ips and all(_host_is_private(ip) for ip in ips):
-            raise ValueError("Private/local addresses are blocked.")
+    if resolve and _resolves_only_private(parsed.hostname):
+        raise ValueError("Private/local addresses are blocked.")
+    return url
+
+
+def _resolves_only_private(host: str) -> bool:
+    """SSRF guard: True if DNS resolves and every answer is private.
+
+    If DNS fails, return False and let the real fetch produce its error.
+    """
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    ips = {info[4][0] for info in infos}
+    return bool(ips) and all(_host_is_private(ip) for ip in ips)
+
+
+# ---------------------------------------------------------------- thumbnails
+# Same-origin /thumb proxy: iOS Safari + CSP blocked hotlinked thumbs
+# (the broken "?" images). Only known cover-art hosts are proxied.
+THUMB_HOSTS = {"i.ytimg.com", "yt3.googleusercontent.com",
+               "lh3.googleusercontent.com"}
+THUMB_HOST_SUFFIXES = (".sndcdn.com",)
+THUMB_MAX_BYTES = 2 * 1024 * 1024
+
+
+def is_thumb_host_allowed(host: str) -> bool:
+    host = (host or "").lower().rstrip(".")
+    return host in THUMB_HOSTS or host == "sndcdn.com" \
+        or host.endswith(THUMB_HOST_SUFFIXES)
+
+
+def normalize_thumbnail_url(url: str) -> str:
+    """Clean a thumbnail URL: http->https, else "" if unusable. Pure."""
+    url = (url or "").strip()[:1000]
+    if not url:
+        return ""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return ""
+    if parsed.username or parsed.password \
+            or _host_is_private(parsed.hostname):
+        return ""
+    if parsed.scheme == "http":
+        url = "https://" + url[len("http://"):]
+    return url
+
+
+def thumb_proxy_url(url: str) -> str:
+    """Same-origin proxy URL for an allowlisted thumb, else ""."""
+    url = normalize_thumbnail_url(url)
+    if not url or not is_thumb_host_allowed(urlparse(url).hostname or ""):
+        return ""
+    return "/thumb?u=" + quote(url, safe="")
+
+
+def validate_thumb_url(url: str) -> str:
+    """Return normalized allowlisted thumb URL or raise ValueError."""
+    url = normalize_thumbnail_url(url)
+    if not url:
+        raise ValueError("Bad thumbnail URL.")
+    host = urlparse(url).hostname or ""
+    if not is_thumb_host_allowed(host):
+        raise ValueError("Thumbnail host not allowed.")
+    if _resolves_only_private(host):
+        raise ValueError("Private/local addresses are blocked.")
     return url
 
 
@@ -149,7 +229,8 @@ def build_ytdlp_args(url: str, quality: str, out_template: str,
                      format_id: str = "", subtitles: bool = False,
                      subtitle_langs: str = "en",
                      audio_format: str = "m4a",
-                     cover_art: bool = False) -> list[str]:
+                     cover_art: bool = False,
+                     aria2c: str = "") -> list[str]:
     """Construct yt-dlp argv safely (list form, never a shell string)."""
     if quality not in FORMATS:
         raise ValueError("Unknown quality choice.")
@@ -169,9 +250,13 @@ def build_ytdlp_args(url: str, quality: str, out_template: str,
         "--no-playlist",
         "--no-progress", "--progress", "--newline",
         "--no-warnings",
-        "--socket-timeout", "30",
-        "--retries", "3",
-        "--fragment-retries", "3",
+        # APK parity (fast protocol): 8 concurrent fragments, 64KiB
+        # buffer, 20s socket timeout, 10 retries/fragment-retries.
+        "--socket-timeout", "20",
+        "--retries", "10",
+        "--fragment-retries", "10",
+        "--concurrent-fragments", "8",
+        "--buffer-size", "64K",
         # Pause/resume: a paused job keeps its .part files; resuming
         # re-runs yt-dlp in the same folder and --continue picks up
         # where it left off instead of starting over.
@@ -180,8 +265,17 @@ def build_ytdlp_args(url: str, quality: str, out_template: str,
         "-f", selector,
         "-o", out_template,
     ]
-    if ffmpeg:
-        args += ["--ffmpeg-location", ffmpeg]
+    ffmpeg_abs = resolve_tool_path(ffmpeg)
+    if ffmpeg_abs:  # absolute path only; bare names break postprocessing
+        args += ["--ffmpeg-location", ffmpeg_abs]
+    aria2c_abs = resolve_tool_path(aria2c)
+    if aria2c_abs:
+        # Direct files: 8 connections like the APK segmented downloader
+        # (segment >=512KiB). Outbound only; no inbound/listening ports.
+        args += ["--downloader", "aria2c",
+                 "--downloader-args",
+                 "aria2c:-x 8 -s 8 -k 512K -c --max-tries=8 "
+                 "--retry-wait=2 --file-allocation=none"]
     if cover_art:
         # Saved next to the media as <title>.jpg/.webp/...; Ace then
         # embeds it into audio files itself (see embed_cover_art) and
@@ -233,7 +327,7 @@ def parse_analyze_info(info: dict) -> dict:
     formats.sort(key=lambda x: (x["audio_only"], -x["height"], -x["size_bytes"]))
     return {
         "title": str(info.get("title") or "")[:300],
-        "thumbnail": str(info.get("thumbnail") or "")[:1000],
+        "thumbnail": normalize_thumbnail_url(str(info.get("thumbnail") or "")),
         "duration": int(info.get("duration") or 0) if isinstance(info.get("duration"), (int, float)) else 0,
         "uploader": str(info.get("uploader") or info.get("channel") or "")[:120],
         "site": str(info.get("extractor_key") or info.get("extractor") or "")[:60],
@@ -275,9 +369,9 @@ def build_search_args(query: str, source: str = "youtube",
 
 
 def _best_thumbnail(entry: dict) -> str:
-    thumb = str(entry.get("thumbnail") or "")
+    thumb = normalize_thumbnail_url(str(entry.get("thumbnail") or ""))
     if thumb:
-        return thumb[:1000]
+        return thumb
     thumbs = [t for t in (entry.get("thumbnails") or [])
               if isinstance(t, dict) and t.get("url")]
     if not thumbs:
@@ -286,7 +380,7 @@ def _best_thumbnail(entry: dict) -> str:
     thumbs.sort(key=lambda t: (t.get("width") or 0))
     pick = next((t for t in thumbs if (t.get("width") or 0) >= 320),
                 thumbs[-1])
-    return str(pick["url"])[:1000]
+    return normalize_thumbnail_url(str(pick["url"]))
 
 
 def parse_search_info(info: dict, source: str = "youtube") -> list[dict]:
@@ -426,6 +520,10 @@ def parse_ytdlp_line(line: str) -> tuple[str | None, float | None]:
     Pure helper so the stage logic is unit-testable without yt-dlp.
     """
     low = line.lower()
+    # aria2c readout: "[#8a3f 1.2MiB/10MiB(12%) CN:8 DL:2MiB ETA:4s]"
+    m = re.search(r"\[#\w+[^\]]*\((\d{1,3}(?:\.\d+)?)%\)", line)
+    if m:
+        return "downloading", min(99.0, float(m.group(1)))
     if any(tag in low for tag in ("[merger]", "[extractaudio]",
                                   "[videoconvertor]", "[fixup")):
         return "preparing", None
@@ -438,6 +536,38 @@ def parse_ytdlp_line(line: str) -> tuple[str | None, float | None]:
         # Extractor chatter before any download starts.
         return "checking", None
     return None, None
+
+
+def terminate_proc(proc: subprocess.Popen | None) -> None:
+    """SIGTERM the whole process group (yt-dlp + aria2c/ffmpeg kids).
+
+    Jobs run with start_new_session=True, so pause/cancel cannot leave
+    an orphaned aria2c still holding connections or partial files.
+    """
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+    except (ProcessLookupError, PermissionError, OSError):
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+
+
+def finished_media_files(job_dir: Path) -> list[Path]:
+    """Completed media in a job folder (partials/control files excluded)."""
+    if not job_dir.is_dir():
+        return []
+    return [f for f in job_dir.iterdir()
+            if f.is_file() and not f.name.startswith(".")
+            and not f.name.endswith((".part", ".ytdl", ".aria2"))
+            and f.suffix.lower() not in COVER_EXTS]
+
+
+def redact_log_line(line: str) -> str:
+    line = re.sub(r"(?i)(token|password|authorization)=\S+", r"\1=…", line)
+    return re.sub(r"(?i)([?&](?:token|sig|signature)=)[^&\s]+", r"\1…", line)
 
 
 class Job:
@@ -471,7 +601,7 @@ class Job:
         self.subtitle_langs = subtitle_langs
         self.audio_format = audio_format
         self.title = title[:300]
-        self.thumbnail = thumbnail[:1000]
+        self.thumbnail = normalize_thumbnail_url(thumbnail)
         self.duration = duration
         self.uploader = uploader[:120]
         self.cover_art = cover_art
@@ -494,7 +624,8 @@ class Job:
             "quality": self.quality,
             "progress": round(self.progress, 1), "error": self.error,
             "filename": self.filename, "size_bytes": self.size_bytes,
-            "title": self.title, "thumbnail": self.thumbnail,
+            "title": self.title,
+            "thumbnail": thumb_proxy_url(self.thumbnail),
             "duration": self.duration, "kept": self.kept,
             "uploader": self.uploader,
             "cover_url": f"/cover/{self.id}"
@@ -850,7 +981,7 @@ class JobManager:
             job.error = ""
             proc = job.proc
             if proc is not None and proc.poll() is None:
-                proc.terminate()
+                terminate_proc(proc)
             with self._gate:
                 self._gate.notify_all()
         return job
@@ -910,7 +1041,7 @@ class JobManager:
             job.error = "Cancelled."
             proc = job.proc
             if proc is not None and proc.poll() is None:
-                proc.terminate()
+                terminate_proc(proc)
             with self._gate:
                 self._gate.notify_all()
             if not job.worker_active:
@@ -950,6 +1081,7 @@ class JobManager:
                 if job.cancelled or generation != job.generation:
                     return
                 job.status = "running"
+                tail: list[str] = []
                 job_dir = self.cfg.download_dir / job.id
                 try:
                     if self.cfg.disk_quota_gb > 0 and (
@@ -968,15 +1100,17 @@ class JobManager:
                         subtitle_langs=job.subtitle_langs,
                         audio_format=job.audio_format,
                         cover_art=job.cover_art,
+                        aria2c=self.cfg.aria2c,
                     )
                     proc = subprocess.Popen(
                         args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                         text=True, errors="replace",
+                        start_new_session=True,
                     )
                     job.proc = proc
                     if job.cancelled or job.paused:
-                        proc.terminate()
-                    tail: list[str] = []
+                        terminate_proc(proc)
+                    tail = []
                     assert proc.stdout is not None
                     for line in proc.stdout:
                         line = line.strip()
@@ -1000,10 +1134,7 @@ class JobManager:
                         return
                     if proc.returncode != 0:
                         raise RuntimeError(self._friendly_error(tail))
-                    files = [f for f in job_dir.iterdir()
-                             if f.is_file()
-                             and not f.name.endswith((".part", ".ytdl"))
-                             and f.suffix.lower() not in COVER_EXTS]
+                    files = finished_media_files(job_dir)
                     if not files:
                         raise RuntimeError(
                             "Download finished but no file was produced. Try again.")
@@ -1048,6 +1179,13 @@ class JobManager:
                         return
                     job.status = "error"
                     job.error = str(exc)[:600]
+                    # Persist the yt-dlp tail to stdout (redacted) so a
+                    # failure is diagnosable from container logs later.
+                    print(f"[ace] job {job.id} failed: {job.error}",
+                          flush=True)
+                    for line in tail[-6:]:
+                        print(f"[ace] job {job.id} | "
+                              f"{redact_log_line(line)[:300]}", flush=True)
         finally:
             job.worker_active = False
             job.proc = None
@@ -1060,19 +1198,33 @@ class JobManager:
     @staticmethod
     def _friendly_error(tail: list[str]) -> str:
         text = " ".join(tail)
-        low = text.lower()
+        low = text.lower().replace("’", "'")
+        # Bot-check first: "Sign in to confirm you're not a bot" is
+        # YouTube flagging the server's datacenter IP, NOT a login wall.
+        if "not a bot" in low or "confirm you're not" in low \
+                or "bot-check" in low or "unusual traffic" in low:
+            return ("YouTube is bot-checking the server right now. "
+                    "Wait a bit and retry, or try SoundCloud.")
+        if "ffmpeg" in low or "ffprobe" in low:
+            return ("The server's ffmpeg is unavailable, so converting/"
+                    "merging can't finish. Try again later, or tell "
+                    "Muse to check the server.")
         if "drm" in low:
             return "This content is DRM-protected; Ace Web will not bypass DRM."
+        if "age-restricted" in low or "confirm your age" in low \
+                or "inappropriate for some users" in low:
+            return ("This video is age-restricted and needs a signed-in "
+                    "account. Ace Web does not use login cookies.")
+        if "private video" in low or "this video is private" in low:
+            return "That video is private."
+        if "video unavailable" in low or "has been removed" in low:
+            return "That video is unavailable or was removed."
         if "sign in" in low or "login" in low or "cookies" in low:
             return "This link needs a login. Ace Web does not use login cookies."
         if "unsupported url" in low:
             return "That site/link is not supported by yt-dlp."
-        if "video unavailable" in low or "private video" in low:
-            return "That video is unavailable or private."
         last = tail[-1] if tail else "yt-dlp failed."
-        # Strip anything that looks like a token just in case.
-        last = re.sub(r"(?i)(token|password)=\S+", r"\1=…", last)
-        return f"Download failed: {last[:400]}"
+        return f"Download failed: {redact_log_line(last)[:400]}"
 
     def cleanup(self) -> None:
         # Kept and playlist items never auto-expire while kept/listed;
@@ -1163,8 +1315,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header(
             "Content-Security-Policy",
-            # https: images = search/analyze thumbnails + cover art.
-            "default-src 'self'; img-src 'self' data: https:; media-src 'self'; "
+            # Thumbs/cover art are same-origin (/thumb proxy, /cover).
+            "default-src 'self'; img-src 'self' data:; media-src 'self'; "
             "style-src 'self'; script-src 'self'",
         )
 
@@ -1241,6 +1393,11 @@ class Handler(BaseHTTPRequestHandler):
             if not self._require_auth():
                 return
             return self._download(path.rsplit("/", 1)[-1], inline=True)
+        if path == "/thumb":
+            if not self._require_auth():
+                return
+            qs = parse_qs(urlparse(self.path).query)
+            return self._thumb(qs.get("u", [""])[0])
         if path.startswith("/cover/"):
             if not self._require_auth():
                 return
@@ -1371,6 +1528,11 @@ class Handler(BaseHTTPRequestHandler):
                     "Search is not answering right now. "
                     "You can still paste a link above."})
             if proc.returncode != 0:
+                tail = (proc.stderr or proc.stdout or "") \
+                    .strip().splitlines()
+                friendly = JobManager._friendly_error(tail[-12:])
+                if "bot-checking" in friendly or "ffmpeg" in friendly:
+                    return self._send_json(502, {"error": friendly})
                 return self._send_json(502, {"error":
                     "Search failed. Check the spelling, or paste a "
                     "link above instead."})
@@ -1560,6 +1722,46 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _thumb(self, raw_url: str) -> None:
+        """Proxy an allowlisted cover thumbnail same-origin.
+
+        Auth required, host allowlist + SSRF guard, redirects re-checked,
+        image/* only, 2MB cap. Fixes broken hotlinked "?" thumbnails.
+        """
+        try:
+            url = validate_thumb_url(raw_url)
+        except ValueError:
+            return self._send_json(400, {"error": "Thumbnail not allowed."})
+
+        class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                validate_thumb_url(newurl)  # raises on non-allowlisted hop
+                return super().redirect_request(
+                    req, fp, code, msg, headers, newurl)
+
+        req = urllib.request.Request(
+            url, headers={"User-Agent": "AceWebPrivate/1.4"})
+        opener = urllib.request.build_opener(_CheckedRedirect())
+        try:
+            with opener.open(req, timeout=10) as resp:
+                ctype = (resp.headers.get("Content-Type") or "") \
+                    .split(";")[0].strip().lower()
+                if not ctype.startswith("image/"):
+                    return self._send_json(
+                        502, {"error": "Thumbnail was not an image."})
+                data = resp.read(THUMB_MAX_BYTES + 1)
+        except (OSError, ValueError, urllib.error.URLError):
+            return self._send_json(502, {"error": "Thumbnail unavailable."})
+        if len(data) > THUMB_MAX_BYTES:
+            return self._send_json(502, {"error": "Thumbnail too large."})
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self._security_headers()
+        self.end_headers()
+        self.wfile.write(data)
+
     def _cover(self, job_id: str, download: bool = False) -> None:
         job = JOBS.get(job_id)
         if not job or job.status != "done" or not job.cover_path:
@@ -1636,6 +1838,27 @@ def _cleanup_loop() -> None:
         JOBS.cleanup()
 
 
+def startup_self_check(cfg: Config) -> dict:
+    """Tool availability for the boot log (no secrets, paths only)."""
+    ytdlp_version = ""
+    try:
+        out = subprocess.run([cfg.ytdlp, "--version"], capture_output=True,
+                             text=True, timeout=10)
+        ytdlp_version = out.stdout.strip().splitlines()[0][:40] \
+            if out.stdout.strip() else ""
+    except (OSError, subprocess.TimeoutExpired, IndexError):
+        pass
+    return {
+        "version": APP_VERSION,
+        "ytdlp": cfg.ytdlp, "ytdlp_version": ytdlp_version,
+        "ffmpeg": cfg.ffmpeg or "MISSING",
+        "postprocessor": "available" if cfg.ffmpeg else "UNAVAILABLE",
+        "aria2c": cfg.aria2c or "absent (native downloader)",
+        "deno": resolve_tool_path("deno") or "absent",
+        "max_concurrent": cfg.max_concurrent,
+    }
+
+
 def main() -> None:
     if not CONFIG.token:
         raise SystemExit("ACE_TOKEN is required (private access token). See .env.example")
@@ -1644,6 +1867,8 @@ def main() -> None:
     JOBS.load_library()
     JOBS.load_playlists()
     JOBS.cleanup()
+    print("[ace] startup self-check: "
+          + json.dumps(startup_self_check(CONFIG)), flush=True)
     threading.Thread(target=_cleanup_loop, daemon=True).start()
     server = ThreadingHTTPServer((CONFIG.host, CONFIG.port), Handler)
     print(f"Ace Web (private) listening on {CONFIG.host}:{CONFIG.port}")

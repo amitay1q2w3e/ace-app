@@ -1,6 +1,6 @@
 // Ace Web private service worker: cache the app shell only.
 // API and downloads always go to the network (never cached).
-const CACHE = "ace-web-v2";
+const CACHE = "ace-web-v3";
 const SHELL = ["/", "/index.html", "/style.css", "/app.js",
                "/manifest.webmanifest", "/icon.svg"];
 self.addEventListener("install", (e) => {
@@ -14,9 +14,14 @@ self.addEventListener("activate", (e) => {
 });
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
+  // Never cache: cross-origin, API, media, cover art, thumb proxy.
   if (e.request.method !== "GET" ||
+      url.origin !== self.location.origin ||
       url.pathname.startsWith("/api/") ||
-      url.pathname.startsWith("/download/")) return;
+      url.pathname.startsWith("/download/") ||
+      url.pathname.startsWith("/stream/") ||
+      url.pathname.startsWith("/cover/") ||
+      url.pathname === "/thumb") return;
   e.respondWith(
     fetch(e.request).then((res) => {
       const copy = res.clone();

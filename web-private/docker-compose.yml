@@ -6,7 +6,7 @@ services:
       # Required. Put a long random value in .env (see .env.example).
       ACE_TOKEN: "${ACE_TOKEN:?Set ACE_TOKEN in .env}"
       ACE_TTL_HOURS: "${ACE_TTL_HOURS:-6}"
-      ACE_MAX_CONCURRENT: "${ACE_MAX_CONCURRENT:-2}"
+      ACE_MAX_CONCURRENT: "${ACE_MAX_CONCURRENT:-1}"
       # 0 = no disk-quota guard. No per-file size cap either way.
       ACE_DISK_QUOTA_GB: "${ACE_DISK_QUOTA_GB:-0}"
       ACE_COOKIE_SECURE: "${ACE_COOKIE_SECURE:-1}"

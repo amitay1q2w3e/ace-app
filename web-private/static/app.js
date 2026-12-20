@@ -32,6 +32,24 @@ const fmtLeft = (expiresAt) => {
   return `auto-deletes in ${Math.round(left / 86400)} d`;
 };
 const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
+/* Thumbnails go through the same-origin /thumb proxy (hotlinked
+   cross-origin thumbs rendered as broken "?" on iOS). Server already
+   proxies job thumbnails; search/analyze results are wrapped here. */
+const thumbSrc = (url) => {
+  if (!url) return "";
+  if (url.startsWith("/")) return url;  // /cover/..., /thumb?...
+  const https = url.replace(/^http:\/\//i, "https://");
+  return /^https:\/\//i.test(https)
+    ? "/thumb?u=" + encodeURIComponent(https) : "";
+};
+/* Broken thumb -> hide it, reveal the fallback icon beside it. */
+document.addEventListener("error", (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.dataset.thumbFallback) return;
+  img.hidden = true;
+  const icon = img.nextElementSibling;
+  if (icon && icon.classList.contains("job-icon")) icon.hidden = false;
+}, true);
 const extractUrls = (text) =>
   (String(text || "").match(/https?:\/\/[^\s<>"']+/gi) || [])
     .map((u) => u.replace(/[),.;]+$/, ""));
@@ -50,6 +68,7 @@ let pollTimer = null;
 let toastTimer = null;
 const toastedReady = new Set();
 let currentTab = "download";
+let mode = store.get("mode", "simple") === "all" ? "all" : "simple";
 
 /* Signature Y motion states: idle / open (paste) / working (orbit) / done (check) */
 let yTimer = null;
@@ -176,6 +195,55 @@ $("lockBtn").addEventListener("click", async () => {
   showLogin("Locked. Enter your token to use Ace again.");
 });
 
+/* ---------------- Simple / All features ---------------- */
+const QUALITY_LABELS = {
+  best: ["Best quality", "Sharpest video · MP4 for Files / VLC"],
+  smaller: ["Smaller file", "Up to 720p · faster, less storage · MP4"],
+  audio: ["Audio only", "Just the sound · tiny file · M4A"],
+};
+function applyMode(next) {
+  mode = next === "all" ? "all" : "simple";
+  store.set("mode", mode);
+  document.body.dataset.mode = mode;
+  document.querySelectorAll("[data-mode]").forEach((b) =>
+    b.setAttribute("aria-checked", b.dataset.mode === mode ? "true" : "false"));
+  if (mode === "all") document.body.classList.remove("quality-open");
+  syncGoLabel();
+}
+document.querySelectorAll("[data-mode]").forEach((b) =>
+  b.addEventListener("click", () => {
+    applyMode(b.dataset.mode);
+    toast(mode === "simple" ? "Simple: paste, download, save" : "All features shown");
+  }));
+$("qualitySummary").addEventListener("click", () => {
+  const open = document.body.classList.toggle("quality-open");
+  $("qualitySummary").setAttribute("aria-expanded", String(open));
+  $("qualitySummary").querySelector(".change-label").textContent = open ? "Done" : "Change";
+});
+function syncGoLabel() {
+  const btn = $("go");
+  if (!btn || btn.disabled) return;
+  const urls = extractUrls($("url").value);
+  if (!urls.length) btn.textContent = "Paste a link to start";
+  else if (urls.length > 1) btn.textContent = `Download ${urls.length} links`;
+  else if (quality === "audio") btn.textContent = "Download audio";
+  else if (quality === "smaller") btn.textContent = "Download · Smaller file";
+  else btn.textContent = "Download · Best quality";
+}
+$("tripBtn").addEventListener("click", () => {
+  setQuality("smaller");
+  $("subtitlesToggle").checked = true;
+  $("subtitleLangRow").hidden = false;
+  toast("Trip mode: smaller file + subtitles. Tap Keep in Library after.");
+  syncGoLabel();
+});
+document.querySelectorAll("[data-goto]").forEach((b) =>
+  b.addEventListener("click", () => {
+    if (b.dataset.gotoQuality) setQuality(b.dataset.gotoQuality);
+    switchTab(b.dataset.goto);
+    if (b.dataset.goto === "download") $("url").focus();
+  }));
+
 /* ---------------- Link input ---------------- */
 function syncUrlUi() {
   const urls = extractUrls($("url").value);
@@ -194,6 +262,7 @@ function syncUrlUi() {
     $("analyzeCard").hidden = true;
     $("formatWrap").hidden = true;
   }
+  syncGoLabel();
 }
 $("url").addEventListener("input", () => { $("urlError").textContent = ""; syncUrlUi(); });
 $("clearUrl").addEventListener("click", () => {
@@ -247,6 +316,15 @@ function setQuality(q) {
   document.querySelectorAll(".choice").forEach((b) =>
     b.setAttribute("aria-checked", b.dataset.quality === q ? "true" : "false"));
   $("audioFormatRow").hidden = q !== "audio";
+  const [title, sub] = QUALITY_LABELS[q] || QUALITY_LABELS.best;
+  $("qualitySummaryTitle").textContent = title;
+  $("qualitySummarySub").textContent = sub;
+  if (mode === "simple") {
+    document.body.classList.remove("quality-open");
+    $("qualitySummary").setAttribute("aria-expanded", "false");
+    $("qualitySummary").querySelector(".change-label").textContent = "Change";
+  }
+  syncGoLabel();
 }
 document.querySelectorAll(".choice").forEach((b) =>
   b.addEventListener("click", () => setQuality(b.dataset.quality)));
@@ -318,7 +396,7 @@ async function analyze() {
       info.duration ? fmtDuration(info.duration) : ""].filter(Boolean);
     $("analyzeSub").textContent = bits.join(" · ");
     const thumb = $("analyzeThumb");
-    if (info.thumbnail) { thumb.src = info.thumbnail; thumb.hidden = false; }
+    if (info.thumbnail) { thumb.src = thumbSrc(info.thumbnail); thumb.hidden = false; }
     else thumb.hidden = true;
     $("analyzeCard").hidden = false;
     const sel = $("formatSelect");
@@ -397,13 +475,13 @@ async function submit() {
       started++;
       pushRecent(url);
     } catch (e) {
-      if (e.status === 401) { btn.disabled = false; btn.textContent = "Download with Ace"; return sessionExpired(); }
+      if (e.status === 401) { btn.disabled = false; syncGoLabel(); return sessionExpired(); }
       $("urlError").textContent = e.message;
       break;
     }
   }
   btn.disabled = false;
-  btn.textContent = "Download with Ace";
+  syncGoLabel();
   if (started) {
     setY("working");
     toast(started > 1 ? `${started} downloads queued` : "Download started");
@@ -424,8 +502,12 @@ function stepperHtml(job) {
 }
 function suggestionFor(error) {
   const e = (error || "").toLowerCase();
+  if (e.includes("bot-check") || e.includes("not a bot")) return "YouTube is bot-checking the server right now. Wait a bit and retry, or try SoundCloud.";
+  if (e.includes("ffmpeg")) return "The server’s ffmpeg is unavailable, so converting/merging can’t finish. Try again later.";
   if (e.includes("drm")) return "This one is DRM-protected, so Ace can’t save it — try another source for the same video.";
-  if (e.includes("login") || e.includes("private")) return "It needs a login or is private. Ace never uses login cookies — try a public link.";
+  if (e.includes("age-restricted")) return "This video is age-restricted and needs a signed-in account. Ace never uses login cookies.";
+  if (e.includes("private")) return "That video is private — try a public link.";
+  if (e.includes("login")) return "It needs a login. Ace never uses login cookies — try a public link.";
   if (e.includes("unsupported")) return "That site isn’t supported yet. Updating yt-dlp on the server fixes most of these.";
   if (e.includes("unavailable")) return "The video is unavailable or was removed. Check the link opens in Safari.";
   if (e.includes("full") || e.includes("quota")) return "The server disk is full. Delete old Library files or wait for auto-delete.";
@@ -496,14 +578,15 @@ function jobCard(job, context) {
         <button type="button" class="secondary small-btn" data-act="edit" data-id="${job.id}">Edit link</button>
       </div>`;
   }
-  const thumbSrc = job.cover_url || job.thumbnail;
-  const thumb = thumbSrc
-    ? `<img class="job-thumb" src="${esc(thumbSrc)}" alt="" loading="lazy">`
-    : `<span class="job-icon" aria-hidden="true">${job.media_type === "audio" ? "♪" : "▶"}</span>`;
+  const jobThumb = thumbSrc(job.cover_url || job.thumbnail);
+  const icon = job.media_type === "audio" ? "♪" : "▶";
+  const thumb = jobThumb
+    ? `<span class="thumb-wrap"><img class="job-thumb" data-thumb-fallback="1" src="${esc(jobThumb)}" alt="" loading="lazy"><span class="job-icon" aria-hidden="true" hidden>${icon}</span></span>`
+    : `<span class="job-icon" aria-hidden="true">${icon}</span>`;
   return `<li>${context === "queue" || job.status !== "done" ? "" : ""}
     <div class="job-head">${thumb}
       <div class="job-main">
-        <div class="job-title">${esc(title)}</div>
+        <div class="job-title" dir="auto">${esc(title)}</div>
         <div class="job-sub">${esc(job.filename && job.filename !== title ? job.filename + " · " : "")}${esc(meta)}</div>
       </div>
       <span class="status-chip ${job.status}">${chip}</span>
@@ -586,6 +669,10 @@ async function refreshJobs(render = true) {
     const active = jobs.filter((j) => j.status === "queued" || j.status === "running").length;
     const paused = jobs.filter((j) => j.status === "paused").length;
     if (active) setY("working");
+    const hub = $("hubStatus");
+    if (hub) hub.textContent = active
+      ? `Ace is downloading ${active} file${active > 1 ? "s" : ""} for you. Derech is Yosef’s scenic motorcycle navigation.`
+      : "Ace is ready. Derech is Yosef’s scenic motorcycle navigation (private beta).";
     const badge = $("queueBadge");
     badge.hidden = !(active + paused);
     badge.textContent = active + paused;
@@ -663,7 +750,7 @@ function openPlayer(job, queue) {
   $("playerTitle").textContent = job.title || job.filename;
   $("playerDownload").href = job.download_url;
   const cover = $("playerCover");
-  const coverSrc = job.cover_url || job.thumbnail;
+  const coverSrc = thumbSrc(job.cover_url || job.thumbnail);
   if (coverSrc && job.media_type === "audio") {
     cover.src = coverSrc; cover.hidden = false;
   } else cover.hidden = true;
@@ -835,10 +922,10 @@ async function runSearch() {
       : "No results. Try different words, or paste a link above.";
     $("searchResults").innerHTML = searchResults.map((r, i) => `
       <li><div class="search-result">
-        ${r.thumbnail ? `<img src="${esc(r.thumbnail)}" alt="" loading="lazy">`
+        ${r.thumbnail ? `<span class="thumb-wrap"><img class="search-thumb" data-thumb-fallback="1" src="${esc(thumbSrc(r.thumbnail))}" alt="" loading="lazy"><span class="job-icon" aria-hidden="true" hidden>♪</span></span>`
                       : `<span class="job-icon" aria-hidden="true">♪</span>`}
         <div class="search-main">
-          <div class="search-title">${esc(r.title)}</div>
+          <div class="search-title" dir="auto">${esc(r.title)}</div>
           <div class="job-sub">${esc([r.uploader, r.duration ? fmtDuration(r.duration) : "", r.site].filter(Boolean).join(" · "))}</div>
           <div class="job-actions">
             <button type="button" class="secondary small-btn" data-search-check="${i}">Check</button>
@@ -933,10 +1020,10 @@ function renderPlaylists() {
       ${p.count ? `<ol class="playlist-items">${p.items.map((item, i) => `
         <li>
           ${item.cover_url || item.thumbnail
-            ? `<img class="job-thumb" src="${esc(item.cover_url || item.thumbnail)}" alt="" loading="lazy">`
+            ? `<span class="thumb-wrap"><img class="job-thumb" data-thumb-fallback="1" src="${esc(thumbSrc(item.cover_url || item.thumbnail))}" alt="" loading="lazy"><span class="job-icon" aria-hidden="true" hidden>${item.media_type === "audio" ? "♪" : "▶"}</span></span>`
             : `<span class="job-icon" aria-hidden="true">${item.media_type === "audio" ? "♪" : "▶"}</span>`}
           <div class="playlist-item-main">
-            <div class="job-title">${esc(item.title || item.filename)}</div>
+            <div class="job-title" dir="auto">${esc(item.title || item.filename)}</div>
             <div class="job-sub">${esc([item.uploader, item.duration ? fmtDuration(item.duration) : "", item.size_bytes ? fmtBytes(item.size_bytes) : ""].filter(Boolean).join(" · "))}</div>
           </div>
           <button type="button" class="mini-btn" data-pl-item-play="${p.id}:${item.id}" aria-label="Play ${esc(item.title || item.filename)}">▶</button>
@@ -1054,7 +1141,9 @@ async function enterApp() {
   offerClipboard();
 }
 async function boot() {
+  document.body.dataset.mode = mode;
   setQuality(quality);
+  applyMode(mode);
   setSearchSource(searchSource);
   setSeg("[data-audio-format]", "audioFormat", audioFormat);
   setSeg("[data-sub-lang]", "subLang", subLang);

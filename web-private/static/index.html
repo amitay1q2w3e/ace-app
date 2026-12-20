@@ -66,8 +66,15 @@
   <div id="appView" hidden>
     <!-- DOWNLOAD -->
     <section id="tab-download" class="tab-panel" aria-label="Download">
-      <div class="card">
-        <h2 class="sr-only">Download a link</h2>
+      <div class="card hero-card">
+        <div class="row between hero-head">
+          <h2>What do you want to save?</h2>
+          <div class="segmented mode-toggle" role="radiogroup" aria-label="Ace mode">
+            <button type="button" data-mode="simple" class="seg" role="radio" aria-checked="true">Simple</button>
+            <button type="button" data-mode="all" class="seg" role="radio" aria-checked="false">All features</button>
+          </div>
+        </div>
+        <p class="steps" aria-hidden="true"><span>1 Paste</span><span>2 Download</span><span>3 Save to Files</span></p>
         <label for="url">Link</label>
         <div class="url-wrap">
           <textarea id="url" rows="2" inputmode="url" autocomplete="off"
@@ -81,7 +88,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4a3 3 0 0 1 6 0"/></svg>
             Paste
           </button>
-          <button id="analyzeBtn" class="secondary" type="button">Check link</button>
+          <button id="analyzeBtn" class="secondary adv-only" type="button">Check link</button>
           <button id="openLinkBtn" class="secondary" type="button" hidden>Open link</button>
         </div>
         <p id="clipHint" class="hint" hidden></p>
@@ -89,14 +96,19 @@
         <p id="urlError" class="error" role="alert"></p>
 
         <div id="analyzeCard" class="analyze" hidden>
-          <img id="analyzeThumb" alt="" hidden>
+          <img id="analyzeThumb" data-thumb-fallback="1" alt="" hidden>
           <div class="analyze-meta">
-            <strong id="analyzeTitle"></strong>
+            <strong id="analyzeTitle" dir="auto"></strong>
             <span id="analyzeSub" class="muted small"></span>
           </div>
         </div>
 
-        <fieldset class="quality-field">
+        <button id="qualitySummary" class="quality-summary" type="button" aria-expanded="false" aria-controls="qualityField">
+          <span><strong id="qualitySummaryTitle">Best quality</strong>
+          <span class="muted small block" id="qualitySummarySub">Sharpest video · MP4 for Files / VLC</span></span>
+          <span class="change-label">Change</span>
+        </button>
+        <fieldset class="quality-field" id="qualityField">
           <legend>Quality</legend>
           <div class="choices" role="radiogroup" aria-label="Quality">
             <button type="button" data-quality="best" class="choice" role="radio" aria-checked="false">
@@ -125,7 +137,7 @@
           </div>
         </div>
 
-        <button id="moreBtn" class="text-btn" type="button" aria-expanded="false" aria-controls="moreOptions">More options</button>
+        <button id="moreBtn" class="text-btn adv-only" type="button" aria-expanded="false" aria-controls="moreOptions">More options</button>
         <div id="moreOptions" hidden>
           <div id="formatWrap" hidden>
             <label for="formatSelect">Exact format</label>
@@ -150,11 +162,14 @@
           </div>
         </div>
 
-        <button id="go" class="primary big" type="button">Download with Ace</button>
-        <p class="muted small center">Nothing downloads until you tap. No file-size limit from Ace.</p>
+        <button id="tripBtn" class="secondary wide trip-btn" type="button">✈ Save for trip — smaller file + subtitles</button>
+        <div class="sticky-go">
+          <button id="go" class="primary big" type="button">Paste a link to start</button>
+          <p class="muted small center">Nothing downloads until you tap. No file-size limit from Ace.</p>
+        </div>
       </div>
 
-      <div class="card" id="searchCard">
+      <div class="card adv-only" id="searchCard">
         <h3>Search</h3>
         <p class="muted small">Find a song or video, then check or download it — no link needed.</p>
         <div class="segmented" role="radiogroup" aria-label="Search source">
@@ -171,7 +186,7 @@
         <ul id="searchResults" class="list"></ul>
       </div>
 
-      <div id="recentCard" class="card" hidden>
+      <div id="recentCard" class="card adv-only" hidden>
         <div class="row between">
           <h3>Recent links</h3>
           <button id="clearRecent" class="text-btn danger" type="button">Clear</button>
@@ -192,10 +207,11 @@
           <button id="pauseAllBtn" class="secondary small-btn" type="button">Pause all</button>
           <button id="resumeAllBtn" class="secondary small-btn" type="button">Resume all</button>
         </div>
-        <p class="muted small">Downloads run on your server — you can close Ace and come back. Pausing keeps what already downloaded; Resume continues from there. Saving to Files happens in Safari when a file is ready.</p>
+        <p class="muted small">Downloads run on your server — close Ace and come back anytime.</p>
         <div id="queueEmpty" class="empty" hidden>
           <p><strong>Nothing downloading</strong></p>
           <p class="muted">Paste a link in Download and it will appear here.</p>
+          <button class="secondary" type="button" data-goto="download">Paste a link</button>
         </div>
         <ul id="queueList" class="list jobs"></ul>
       </div>
@@ -228,6 +244,7 @@
         <div id="libraryEmpty" class="empty" hidden>
           <p><strong>Your library is empty</strong></p>
           <p class="muted">Finished downloads land here. Tap “Keep” on a file and it never auto-deletes.</p>
+          <button class="secondary" type="button" data-goto="download">Download something</button>
         </div>
         <ul id="libraryList" class="list jobs"></ul>
       </div>
@@ -256,6 +273,7 @@
         <div id="musicEmpty" class="empty" hidden>
           <p><strong>No music yet</strong></p>
           <p class="muted">Download something as Audio only and it will appear here.</p>
+          <button class="secondary" type="button" data-goto="download" data-goto-quality="audio">Download audio</button>
         </div>
         <ul id="musicList" class="list jobs"></ul>
       </div>
@@ -286,14 +304,24 @@
           <input type="checkbox" id="setSubtitles" role="switch" aria-label="Subtitles by default">
         </label>
         <label class="switch-row">
-          <span><strong>Offer copied links</strong><span class="muted small block">When you open Ace with a link copied</span></span>
+          <span><strong>Offer copied links</strong></span>
           <input type="checkbox" id="setClipboard" role="switch" aria-label="Offer copied links" checked>
         </label>
         <label class="switch-row">
-          <span><strong>Cover art</strong><span class="muted small block">Download the artwork, show it in Ace, and embed it inside audio files</span></span>
+          <span><strong>Cover art</strong><span class="muted small block">Shown in Ace, embedded in audio</span></span>
           <input type="checkbox" id="setCoverArt" role="switch" aria-label="Download cover art" checked>
         </label>
         <p id="settingsSaved" class="hint" role="status"></p>
+      </div>
+      <div class="card hub-card">
+        <h3>Yalla Labs</h3>
+        <p class="muted small" id="hubStatus">Ace saves links. Derech navigates scenic rides.</p>
+        <div class="hub-grid">
+          <button class="hub-tile" type="button" data-goto="download"><strong>Ace</strong><span>Save a link</span></button>
+          <button class="hub-tile" type="button" data-goto="library"><strong>Library</strong><span>Your saved files</span></button>
+          <span class="hub-tile hub-soon" aria-label="Derech, private beta"><strong>Derech</strong><span>Private beta · with Yosef</span></span>
+          <a class="hub-tile" href="mailto:ace-reviews@muse.ai?subject=Yalla%20Labs%20feedback"><strong>Feedback</strong><span>Tell us what to fix</span></a>
+        </div>
       </div>
       <div class="card">
         <h3>Help &amp; about</h3>
@@ -306,7 +334,7 @@
           <button id="updateBtn" class="text-btn" type="button">Check for updates</button>
         </div>
         <p id="updateInfo" class="hint" role="status"></p>
-        <p class="muted small">Private, single-user. No account, no analytics, no login cookies, no DRM bypass. Respect site terms and copyright law.</p>
+        <p class="muted small">Private, single-user. No account, analytics, login cookies, or DRM bypass.</p>
       </div>
     </section>
   </div>
@@ -343,10 +371,10 @@
 <div id="playerSheet" class="sheet-backdrop" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="playerTitle">
     <div class="row between">
-      <strong id="playerTitle" class="player-title"></strong>
+      <strong id="playerTitle" class="player-title" dir="auto"></strong>
       <button id="playerClose" class="icon-btn" type="button" aria-label="Close player">✕</button>
     </div>
-    <img id="playerCover" alt="" hidden>
+    <img id="playerCover" data-thumb-fallback="1" alt="" hidden>
     <video id="playerVideo" controls playsinline hidden></video>
     <audio id="playerAudio" controls hidden></audio>
     <a id="playerCoverDownload" class="secondary wide btnlink" href="#" hidden>Save cover art</a>
@@ -374,7 +402,7 @@
     <h2 id="guideTitle">How Ace works</h2>
     <ol class="guide-steps">
       <li><strong>Share, paste, or search.</strong> In any app: Share → <em>Save with Ace</em>. Or copy a link and tap Paste here — several links at once works too. Or use <em>Search</em> to find a song or video by name.</li>
-      <li><strong>Pick a quality.</strong> Best, Smaller, or Audio only. “Check link” shows the title, length, and exact formats first.</li>
+      <li><strong>Tap Download.</strong> Simple mode already picked Best quality — tap Change only if you want Smaller or Audio only. “All features” adds search, exact formats, subtitles, and recents.</li>
       <li><strong>Save to Files.</strong> When it’s ready, tap <em>Save file to Files</em> — Safari downloads it, any size.</li>
       <li><strong>Play in VLC.</strong> Open Files, tap the file, Share → VLC. Or play it right here from Library.</li>
     </ol>

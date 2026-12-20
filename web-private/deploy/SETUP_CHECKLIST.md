@@ -60,7 +60,7 @@ them. Scripts refuse to run while required placeholders are present.
       an explicit decision; Free plan cannot auto-charge.
 
 ### 2. Launch the instance (guided, ~10 minutes)
-- [ ] Region: **Singapore `ap-southeast-1`** (default) or
+- [ ] Region: **eu-north-1 (project selected Region; resources only there)
       Thailand `ap-southeast-7` (opt-in; smaller catalogue).
       One region only.
 - [ ] Ubuntu 24.04 LTS AMI, architecture matching the type:
@@ -137,7 +137,7 @@ Once the holes above are filled through Secure Vault / local files
 
 | Placeholder | Where it goes | Secret? |
 |---|---|---|
-| `PLACEHOLDER_AWS_REGION` | checklist/tracker (`ap-southeast-1` default) | No |
+| `PLACEHOLDER_AWS_REGION` | checklist/tracker (`eu-north-1`) | No |
 | `PLACEHOLDER_AWS_INSTANCE_TYPE` | checklist/tracker (`t4g.small`) | No |
 | `PLACEHOLDER_AWS_PUBLIC_IP` | SSH target only; changes on stop/start | No, keep private |
 | `PLACEHOLDER_SSH_ALLOWED_CIDR` | EC2 security group (`x.x.x.x/32`) | No, keep private |

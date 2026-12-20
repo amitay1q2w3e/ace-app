@@ -118,7 +118,8 @@ class TestHttpSmoke(unittest.TestCase):
         self.assertIn("version", json.loads(body))
         status, _, body = self.req("/?url=https%3A%2F%2Fexample.com%2Fx")
         self.assertEqual(status, 200)
-        self.assertIn(b"Download with Ace", body)
+        self.assertIn(b"Paste a link to start", body)
+        self.assertIn(b"All features", body)
         self.assertIn(b"Check link", body)
         self.assertIn(b"Library", body)
         self.assertIn(b"Audio only", body)
@@ -691,3 +692,133 @@ class TestDecisionsHttp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestV14Fixes(unittest.TestCase):
+    """v1.4.0: ffmpeg absolute path, bot-check classifier, APK-parity
+    speed args, aria2 progress, thumbnail proxy allowlist, kill group."""
+
+    def test_ffmpeg_location_absolute_only(self):
+        import shutil as _shutil
+        args = server.build_ytdlp_args("https://example.com/x", "audio",
+                                       "/tmp/x.%(ext)s", ffmpeg="ffmpeg")
+        if _shutil.which("ffmpeg"):
+            loc = args[args.index("--ffmpeg-location") + 1]
+            self.assertTrue(loc.startswith("/"), loc)
+            self.assertNotEqual(loc, "ffmpeg")
+        else:
+            self.assertNotIn("--ffmpeg-location", args)
+        # Nonexistent bare name -> flag omitted entirely, never bare.
+        args = server.build_ytdlp_args("https://example.com/x", "audio",
+                                       "/tmp/x.%(ext)s",
+                                       ffmpeg="ffmpeg-nope-xyz")
+        self.assertNotIn("--ffmpeg-location", args)
+        self.assertEqual(server.resolve_tool_path(""), "")
+        self.assertEqual(server.resolve_tool_path("/nope/ffmpeg"), "")
+
+    def test_bot_check_classifier(self):
+        bot = server.JobManager._friendly_error(
+            ["ERROR: [youtube] abc: Sign in to confirm you're not a bot. "
+             "This helps protect our community."])
+        self.assertIn("bot-checking the server", bot)
+        self.assertIn("SoundCloud", bot)
+        self.assertNotIn("needs a login", bot)
+        # ffmpeg branch wins over login wording.
+        ff = server.JobManager._friendly_error(
+            ["ERROR: ffmpeg not found. Please install or provide the path "
+             "using --ffmpeg-location", "sign in"])
+        self.assertIn("ffmpeg is unavailable", ff)
+        age = server.JobManager._friendly_error(
+            ["ERROR: Sign in to confirm your age. This video may be "
+             "inappropriate for some users."])
+        self.assertIn("age-restricted", age)
+        priv = server.JobManager._friendly_error(
+            ["ERROR: Private video. Sign in if you've been granted access"])
+        self.assertEqual(priv, "That video is private.")
+        login = server.JobManager._friendly_error(
+            ["ERROR: This video is available to this channel's members. "
+             "Please sign in."])
+        self.assertIn("needs a login", login)
+
+    def test_apk_parity_speed_args(self):
+        import shutil as _shutil
+        aria = _shutil.which("aria2c") or "/usr/bin/aria2c"
+        args = server.build_ytdlp_args("https://example.com/x", "best",
+                                       "/tmp/x.%(ext)s", aria2c=aria)
+        self.assertEqual(args[args.index("--concurrent-fragments") + 1], "8")
+        self.assertEqual(args[args.index("--buffer-size") + 1], "64K")
+        self.assertEqual(args[args.index("--socket-timeout") + 1], "20")
+        self.assertEqual(args[args.index("--fragment-retries") + 1], "10")
+        if _shutil.which("aria2c"):
+            self.assertEqual(args[args.index("--downloader") + 1], "aria2c")
+            dl = args[args.index("--downloader-args") + 1]
+            for bit in ("-x 8", "-s 8", "-k 512K", "--file-allocation=none"):
+                self.assertIn(bit, dl)
+        # No aria2c resolved -> native downloader, fragments still 8.
+        args = server.build_ytdlp_args("https://example.com/x", "best",
+                                       "/tmp/x.%(ext)s",
+                                       aria2c="aria2c-nope-xyz")
+        self.assertNotIn("--downloader", args)
+        self.assertIn("--concurrent-fragments", args)
+
+    def test_aria2_progress_parse(self):
+        stage, pct = server.parse_ytdlp_line(
+            "[#8a3f2b 1.2MiB/10MiB(12%) CN:8 DL:2.1MiB ETA:4s]")
+        self.assertEqual((stage, pct), ("downloading", 12.0))
+        stage, pct = server.parse_ytdlp_line(
+            "[#abc123 9.9MiB/10MiB(99%) CN:8 DL:0B]")
+        self.assertEqual(pct, 99.0)
+
+    def test_thumbnail_normalize_and_proxy_allowlist(self):
+        self.assertEqual(
+            server.normalize_thumbnail_url("http://i.ytimg.com/vi/x/hq.jpg"),
+            "https://i.ytimg.com/vi/x/hq.jpg")
+        self.assertEqual(server.normalize_thumbnail_url("javascript:alert(1)"), "")
+        self.assertEqual(server.normalize_thumbnail_url("http://127.0.0.1/x.jpg"), "")
+        # Sandbox DNS may resolve public hosts to private proxy IPs;
+        # the allowlist logic is what is under test here.
+        orig = server._resolves_only_private
+        server._resolves_only_private = lambda host: False
+        self.addCleanup(setattr, server, "_resolves_only_private", orig)
+        for ok in ("https://i.ytimg.com/vi/x/hq.jpg",
+                   "https://i1.sndcdn.com/artworks-x.jpg",
+                   "https://yt3.googleusercontent.com/ytc/x",
+                   "https://lh3.googleusercontent.com/x"):
+            self.assertTrue(server.thumb_proxy_url(ok).startswith("/thumb?u="), ok)
+            self.assertEqual(server.validate_thumb_url(ok), ok)
+        for bad in ("https://evil.example.com/x.jpg",
+                    "https://i.ytimg.com.evil.com/x.jpg",
+                    "https://127.0.0.1/x.jpg",
+                    "https://user:pass@i.ytimg.com/x.jpg"):
+            self.assertEqual(server.thumb_proxy_url(bad), "", bad)
+            with self.assertRaises(ValueError, msg=bad):
+                server.validate_thumb_url(bad)
+        # Job public view exposes only the same-origin proxy URL.
+        job = server.Job("https://example.com/x", "audio",
+                         thumbnail="http://i.ytimg.com/vi/x/hq.jpg")
+        self.assertTrue(job.public(6)["thumbnail"].startswith("/thumb?u="))
+        job2 = server.Job("https://example.com/x", "audio",
+                          thumbnail="https://evil.example.com/x.jpg")
+        self.assertEqual(job2.public(6)["thumbnail"], "")
+
+    def test_finished_scan_excludes_aria2_and_partials(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            for name in ("Song.mp3", "Song.mp3.aria2", "Song.mp3.part",
+                         "Song.ytdl", "Song.jpg", ".ace-hidden"):
+                (d / name).write_bytes(b"x")
+            names = [f.name for f in server.finished_media_files(d)]
+            self.assertEqual(names, ["Song.mp3"])
+
+    def test_terminate_proc_kills_process_group(self):
+        import subprocess as _sp
+        import time as _time
+        proc = _sp.Popen(
+            ["python3", "-c",
+             "import subprocess,time; "
+             "subprocess.Popen(['sleep','30']); time.sleep(30)"],
+            start_new_session=True)
+        _time.sleep(0.5)
+        server.terminate_proc(proc)
+        self.assertIsNotNone(proc.wait(timeout=5))
+        server.terminate_proc(None)  # no-op, must not raise

@@ -18,6 +18,10 @@ and Safari is the only way to save large files into Files. Downloads run
 on the server; the iPhone saves finished files to Files and plays in VLC
 (or streams in Ace Web's own player).
 
+## Comfort / simplification (2026-12-20)
+
+Simple mode is the default first screen (paste → sticky Download → Save to Files; quality collapsed to a summary with Change; search/check-link/more-options/recents hidden until **All features**). Nothing was removed — parity features remain one tap away. Added: dynamic Download label, empty-state actions, one-tap Save-for-trip preset, Yalla Labs hub in Settings. Dropped features stay dropped.
+
 ## Downloading
 
 | APK feature | Web status |
@@ -32,15 +36,15 @@ on the server; the iPhone saves finished files to Files and plays in VLC
 | Subtitles embedded, chosen languages | **Done** — toggle + English / עברית / Both (`--embed-subs`). |
 | Batch paste (“Add many links”) | **Done** — paste many links, one per line; all queued. |
 | Download presets | **Done** — save/apply presets (quality + audio format + subtitles), stored on the iPhone. |
-| Queue: parallel 1–4 | **Done** — server queue, Settings controls concurrency 1–4. |
+| Queue: parallel 1–4 | **Done** — server queue, Settings controls concurrency 1–4; default 1 job × 8 connections (APK per-file socket budget). |
 | Queue: cancel / retry | **Done** — per-job Cancel and Try again, with plain-language errors + suggestions. |
 | Queue: pause/resume a running video download | **Done** (kept by Amitay, 2026-12-20) — Pause terminates yt-dlp and keeps `.part` files; Resume re-runs in the same folder with `--continue`, continuing from the partial. Progress/stage are kept and shown honestly. Cancel cleans partials up. |
 | Pause all / resume all | **Done** — Queue header buttons; paused jobs hold no download slot. |
 | Wi-Fi-only mode / waiting for Wi-Fi | **Equivalent** — downloads run on the server, not the phone, so phone Wi-Fi doesn't gate them. Saving to Files is user-tapped in Safari. |
 | Foreground service, screen-off downloads | **Equivalent** — server queue continues with Ace closed / phone locked. The final save to Files is a foreground Safari download (iOS rule). |
 | Watch while it downloads / stream fragments | **Dropped by Amitay (2026-12-20) — do not build.** Finished files still stream in the built-in player. |
-| Direct-file multi-connection engine, pause/resume with unchanged-file check | **Planned** — yt-dlp handles direct links today in one connection. A segmented server downloader is feasible; no size cap either way. |
-| Fragment parallelism | **Planned** — one-line yt-dlp flag (`-N`); waiting on a real-server test so it doesn't trip site rate limits. |
+| Direct-file multi-connection engine, pause/resume with unchanged-file check | **Done (v1.4.0)** — aria2c `-x 8 -s 8 -k 512K` (APK: 8 connections, segment ≥512KiB), process-group kill on pause/cancel, `.aria2` control files excluded from finished scan; resume continues partials. |
+| Fragment parallelism | **Done (v1.4.0)** — `--concurrent-fragments 8` (APK `-N` default 8), `--buffer-size 64K`, socket-timeout 20s, retries/fragment-retries 10. Server runs 1 job by default so total sockets = one APK job (8), limiting bot-check risk; Settings can raise jobs. |
 | Engine self-update (daily, Wi-Fi) | **Equivalent** — yt-dlp updates by rebuilding the Docker image / `pip install --upgrade yt-dlp`; documented in README. Automatic scheduled update on the server is a deploy choice, not app code. |
 | “Not encrypted” label for http links | **Done** — validation rejects non-http(s); http links are accepted but the host preview shows the site. (Explicit “not encrypted” chip: planned polish.) |
 | No login cookies, no DRM bypass | **Done** — same rule, enforced in argv construction + tests. |

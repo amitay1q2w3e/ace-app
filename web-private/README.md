@@ -2,9 +2,12 @@
 
 A **private, single-user** Ace for iPhone. Not a public product.
 
-Share a link → **Save with Ace** Shortcut → Ace Web → pick
-**Best / Smaller / Audio only** → Safari saves the finished file into
-**Files** → open it from Files in **VLC**.
+Share a link → **Save with Ace** Shortcut → Ace Web (**Simple mode** by
+default: paste → Download, Best quality pre-picked; **All features**
+reveals search, exact formats, subtitles, recents) → Safari saves the
+finished file into **Files** → open it from Files in **VLC**.
+One-tap **Save for trip** = Smaller file + subtitles. Settings has a
+**Yalla Labs** hub (Ace / Library / Derech private beta / feedback).
 
 Full Android-APK feature parity matrix (done / iOS equivalent /
 impossible on iOS / planned): **[PARITY.md](PARITY.md)**. In short, the
@@ -160,10 +163,34 @@ streams them to Files; keep enough free iPhone storage.
 | `ACE_HOST` / `ACE_PORT` | `0.0.0.0` / `8765` | Listen address. |
 | `ACE_DOWNLOAD_DIR` | `./downloads` | Job files (auto-deleted). |
 | `ACE_TTL_HOURS` | `6` | Auto-delete finished files after this. |
-| `ACE_MAX_CONCURRENT` | `2` | Simultaneous downloads. |
+| `ACE_MAX_CONCURRENT` | `1` | Simultaneous downloads (1 job × 8 connections = APK socket budget; Settings can raise to 4). |
 | `ACE_DISK_QUOTA_GB` | `0` (off) | Optional guard so downloads can't fill the disk. No per-file cap. |
 | `ACE_COOKIE_SECURE` | auto via HTTPS proxy | Force `Secure` session cookie. |
 | `ACE_YTDLP` / `ACE_FFMPEG` | `yt-dlp` / `ffmpeg` | Tool paths. |
+
+## Download speed — APK parity (v1.4.0)
+
+The APK's fast protocol is the base; Ace Web replicates its numbers 1:1:
+
+| APK | Ace Web |
+|---|---|
+| yt-dlp `-N` stream fragments: 8 (range 1–16) | `--concurrent-fragments 8` |
+| Direct-file segmented downloader: 8 connections (1–16) | aria2c `-x 8 -s 8` |
+| Segment size ≥ 512 KiB | aria2c `-k 512K` |
+| 64 KiB buffer | `--buffer-size 64K` |
+| Socket timeout 20s, retries/fragment-retries 10 | `--socket-timeout 20 --retries 10 --fragment-retries 10` |
+| Parallel jobs: 2 default | Server `ACE_MAX_CONCURRENT=1`, so total sockets (8) equal **one** APK job — same speed per file, lower bot-check/rate-limit risk from a datacenter IP. Settings can raise jobs to 4 (up to 32 sockets). |
+
+aria2c is outbound-only (no inbound/listening ports), runs in the job's
+process group so Pause/Cancel kills it too, and its progress readout is
+parsed into the Queue bar. Pause keeps partials; Resume continues them.
+
+v1.4.0 also fixes: ffmpeg passed to yt-dlp as an absolute path (bare
+`ffmpeg` made MP3/merge postprocessing report unavailable), YouTube
+bot-checks classified honestly (not "needs login"), Deno JS runtime +
+`yt-dlp[default]` in the image, and thumbnails served via a same-origin
+`/thumb` proxy (host allowlist, auth, 2MB cap) so they stop rendering
+as broken "?" images on iOS.
 
 ## Updating yt-dlp
 
@@ -180,11 +207,12 @@ cd web-private
 python3 -m unittest discover -s tests -v
 ```
 
-25 tests cover auth, filename sanitizing, yt-dlp argument construction
+32 tests cover auth, filename sanitizing, yt-dlp argument construction
 (incl. exact formats/subtitles/MP3), Analyze parsing, stage parsing,
 URL/SSRF validation, Range parsing, Library keep/rename/delete/stream,
-settings clamping, cancel/retry, kept-files-survive-cleanup, and HTTP
-smoke tests using locally generated files.
+settings clamping, cancel/retry, kept-files-survive-cleanup, ffmpeg absolute-path,
+bot-check classification, APK-parity speed args, aria2 progress parsing,
+thumbnail proxy allowlist, process-group kill, and HTTP smoke tests using locally generated files.
 No copyrighted media is downloaded in tests.
 
 ## Honest limits
