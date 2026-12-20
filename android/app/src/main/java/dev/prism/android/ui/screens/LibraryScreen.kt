@@ -66,6 +66,7 @@ import dev.prism.android.ui.Format
 import dev.prism.android.ui.MainViewModel
 import dev.prism.android.ui.components.EmptyState
 import dev.prism.android.ui.components.LargeTitleHeader
+import dev.prism.android.ui.components.PillButton
 import dev.prism.android.ui.components.SegmentedControl
 import dev.prism.android.ui.components.Thumb
 import dev.prism.android.ui.theme.Prism
@@ -155,7 +156,7 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                     if (all.isNotEmpty()) {
                         Text(
                             if (selecting) "Done" else "Select", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { selecting = !selecting; picked = emptyList() }.padding(8.dp),
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { selecting = !selecting; picked = emptyList() }.padding(horizontal = 10.dp, vertical = 12.dp),
                         )
                     }
                 }
@@ -169,7 +170,7 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                             var sortMenu by remember { mutableStateOf(false) }
                             Text(
                                 SORTS[sort], style = PrismType.footnote, color = Prism.colors.accent,
-                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { sortMenu = true }.padding(6.dp),
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { sortMenu = true }.padding(horizontal = 10.dp, vertical = 12.dp),
                             )
                             androidx.compose.material3.DropdownMenu(sortMenu, onDismissRequest = { sortMenu = false }) {
                                 SORTS.forEachIndexed { i, name ->
@@ -179,7 +180,7 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                         }
                         Text(
                             "Check storage", style = PrismType.footnote, color = Prism.colors.accent,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { assistant = true }.padding(6.dp),
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { assistant = true }.padding(horizontal = 10.dp, vertical = 12.dp),
                         )
                     }
                 }
@@ -224,7 +225,20 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                 if (all.isEmpty()) {
                     EmptyState("Your library is empty", "Finished downloads appear here, and in your phone's gallery, music and files apps.")
                 } else {
-                    Text("Nothing matches.", style = PrismType.subhead, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(24.dp))
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("Nothing matches", style = PrismType.title3, color = Prism.colors.label)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "No downloads match this search and filter.",
+                            style = PrismType.subhead, color = Prism.colors.secondaryLabel,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        PillButton("Clear search and filter", onClick = { query = ""; filter = 0 }, filled = false)
+                    }
                 }
             }
         }
