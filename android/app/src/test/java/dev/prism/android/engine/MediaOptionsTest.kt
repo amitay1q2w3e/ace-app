@@ -108,6 +108,22 @@ class MediaOptionsTest {
     }
 
     @Test
+    fun quickChoicesArePlainAndOnlyRealOptions() {
+        val opts = MediaOptions.build(youtube, 300, preferH264 = true)
+        val quick = MediaOptions.quickChoices(opts, "mp3")
+        assertEquals(listOf("Best quality", "Smaller file", "Audio only"), quick.map { it.first })
+        assertEquals(listOf("1080p60", "360p", "MP3"), quick.map { it.second.label })
+        // The saved audio format wins the audio choice.
+        assertEquals("M4A", MediaOptions.quickChoices(opts, "m4a").last().second.label)
+        // One video quality only: no duplicate Smaller file row.
+        val single = listOf(QualityOption("v360", Kind.VIDEO, "360p", "MP4", 100, "b", height = 360))
+        assertEquals(listOf("Best quality"), MediaOptions.quickChoices(single).map { it.first })
+        // Audio-only media: just the audio choice.
+        val audioOnly = opts.filter { it.kind == Kind.AUDIO }
+        assertEquals(listOf("Audio only"), MediaOptions.quickChoices(audioOnly).map { it.first })
+    }
+
+    @Test
     fun parsesRealProgressLines() {
         val first = MediaOptions.parseProgress("[download]   0.0% of   59.01MiB at  Unknown B/s ETA Unknown")!!
         assertEquals(0f, first.percent)
