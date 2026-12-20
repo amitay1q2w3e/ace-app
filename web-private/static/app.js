@@ -1,107 +1,807 @@
 "use strict";
+/* Ace Web (private) — single-user iPhone PWA client.
+   Plain choices first; exact formats under More options.
+   Local-only storage: quality, recents, presets, playback positions.
+   The access token is NEVER stored here (HttpOnly cookie only). */
 const $ = (id) => document.getElementById(id);
-let quality = "best";
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("ace." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("ace." + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem("ace." + k); } catch {} },
+};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtBytes = (n) => {
+  if (!n) return "";
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (i === 0 ? n : n.toFixed(n >= 100 ? 0 : 1)) + " " + u[i];
+};
+const fmtDuration = (s) => {
+  if (!s) return "";
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`
+           : `${m}:${String(x).padStart(2, "0")}`;
+};
+const fmtLeft = (expiresAt) => {
+  const left = expiresAt - Date.now() / 1000;
+  if (left <= 0) return "expiring now";
+  if (left < 3600) return `auto-deletes in ${Math.max(1, Math.round(left / 60))} min`;
+  if (left < 86400) return `auto-deletes in ${Math.round(left / 3600)} h`;
+  return `auto-deletes in ${Math.round(left / 86400)} d`;
+};
+const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
+const extractUrls = (text) =>
+  (String(text || "").match(/https?:\/\/[^\s<>"']+/gi) || [])
+    .map((u) => u.replace(/[),.;]+$/, ""));
+
+let quality = store.get("quality", "best");
+let audioFormat = store.get("audioFormat", "m4a");
+let subLang = store.get("subLang", "en");
+let analyzed = null;          // last /api/analyze result for current link
+let jobs = [];
+let libraryItems = [];
+let settings = null;
 let pollTimer = null;
+let toastTimer = null;
+const toastedReady = new Set();
+let currentTab = "download";
 
-// Shortcut flow: https://HOST/?url=<encoded shared link>
-const shared = new URLSearchParams(location.search).get("url");
-if (shared) $("url").value = shared;
+/* Signature Y motion states: idle / open (paste) / working (orbit) / done (check) */
+let yTimer = null;
+function setY(state, holdMs) {
+  const el = $("signatureY");
+  if (!el) return;
+  el.classList.remove("y-open", "y-working", "y-done");
+  if (state) el.classList.add("y-" + state);
+  clearTimeout(yTimer);
+  if (holdMs) yTimer = setTimeout(() => setY(jobs.some(
+    (j) => j.status === "queued" || j.status === "running") ? "working" : ""), holdMs);
+}
+function confetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const colors = ["#ff6b4a", "#ffb020", "#3ddc97", "#7ab8ff"];
+  for (let i = 0; i < 26; i++) {
+    const d = document.createElement("div");
+    d.className = "confetti";
+    d.style.background = colors[i % colors.length];
+    document.body.appendChild(d);
+    const angle = Math.random() * Math.PI * 2, dist = 90 + Math.random() * 170;
+    d.animate([
+      { transform: "translate(0,0) rotate(0deg)", opacity: 1 },
+      { transform: `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist + 190}px) rotate(${Math.random() * 560 - 280}deg)`, opacity: 0 },
+    ], { duration: 950 + Math.random() * 450, easing: "cubic-bezier(.17,.84,.44,1)" })
+      .onfinish = () => d.remove();
+  }
+}
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3400);
+}
 
-document.querySelectorAll(".choice").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    quality = btn.dataset.quality;
-    document.querySelectorAll(".choice").forEach((b) => {
-      b.classList.toggle("selected", b === btn);
-      b.setAttribute("aria-checked", b === btn ? "true" : "false");
+/* ---------------- API ---------------- */
+class ApiError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
+async function api(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(path, {
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin", ...options,
     });
-  });
-});
-
-async function api(path, options) {
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    credentials: "same-origin",
-    ...options,
-  });
+  } catch {
+    throw new ApiError("No connection to your Ace server. Check Tailscale / Wi-Fi and try again.", 0);
+  }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || ("Error " + res.status));
+  if (!res.ok) throw new ApiError(data.error || ("Error " + res.status), res.status);
   return data;
 }
-
-async function refreshAuth() {
-  const me = await api("/api/me").catch(() => ({ authed: false }));
-  $("login").hidden = me.authed;
-  $("app").hidden = !me.authed;
+function sessionExpired() {
+  stopPolling();
+  showLogin("Your session expired. Enter your token again — your link and choices are kept.");
 }
 
-$("loginBtn").addEventListener("click", async () => {
+/* ---------------- Views / tabs ---------------- */
+function showLogin(message) {
+  $("loginView").hidden = false;
+  $("appView").hidden = true;
+  $("tabbar").hidden = true;
+  $("lockBtn").hidden = true;
+  if (message) $("loginIntro").textContent = message;
+}
+function showApp() {
+  $("loginView").hidden = true;
+  $("appView").hidden = false;
+  $("tabbar").hidden = false;
+  $("lockBtn").hidden = false;
+}
+function switchTab(name) {
+  if (document.startViewTransition &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+      currentTab !== name) {
+    document.startViewTransition(() => switchTabNow(name));
+    return;
+  }
+  switchTabNow(name);
+}
+function switchTabNow(name) {
+  currentTab = name;
+  document.querySelectorAll(".tab").forEach((b) =>
+    b.setAttribute("aria-current", b.dataset.tab === name ? "page" : "false"));
+  ["download", "queue", "library", "music", "settings"].forEach((t) =>
+    { $("tab-" + t).hidden = t !== name; });
+  if (name === "queue") refreshJobs();
+  if (name === "library" || name === "music") refreshLibrary();
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll(".tab").forEach((b) =>
+  b.addEventListener("click", () => switchTab(b.dataset.tab)));
+
+/* ---------------- Login ---------------- */
+$("toggleToken").addEventListener("click", () => {
+  const input = $("token");
+  const show = input.type === "password";
+  input.type = show ? "text" : "password";
+  $("toggleToken").textContent = show ? "Hide" : "Show";
+  $("toggleToken").setAttribute("aria-label", show ? "Hide token" : "Show token");
+});
+async function login() {
   $("loginError").textContent = "";
+  const token = $("token").value.trim();
+  if (!token) { $("loginError").textContent = "Paste your access token first."; return; }
+  $("loginBtn").disabled = true;
+  $("loginBtn").textContent = "Unlocking…";
   try {
-    await api("/api/login", {
-      method: "POST",
-      body: JSON.stringify({ token: $("token").value.trim() }),
-    });
+    await api("/api/login", { method: "POST", body: JSON.stringify({ token }) });
     $("token").value = "";
-    await refreshAuth();
-  } catch (e) { $("loginError").textContent = e.message; }
+    await enterApp();
+    toast("Welcome back to Ace");
+  } catch (e) {
+    $("loginError").textContent = e.status === 401
+      ? "That token didn’t match. Check for extra spaces and try again."
+      : e.message;
+  } finally {
+    $("loginBtn").disabled = false;
+    $("loginBtn").textContent = "Unlock Ace";
+  }
+}
+$("loginBtn").addEventListener("click", login);
+$("token").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+$("lockBtn").addEventListener("click", async () => {
+  await api("/api/logout", { method: "POST", body: "{}" }).catch(() => {});
+  showLogin("Locked. Enter your token to use Ace again.");
 });
 
-function setStatus(text, pct) {
-  $("status").hidden = false;
-  $("statusText").textContent = text;
-  $("barFill").style.width = Math.max(0, Math.min(100, pct || 0)) + "%";
-}
-
-async function poll(jobId) {
-  try {
-    const job = await api("/api/jobs/" + jobId);
-    if (job.status === "done") {
-      setStatus("Ready: " + job.filename, 100);
-      const btn = $("downloadBtn");
-      btn.href = job.download_url;
-      btn.hidden = false;
-      $("retry").hidden = true;
-      $("go").disabled = false;
-      return;
-    }
-    if (job.status === "error") {
-      setStatus(job.error || "Download failed.", 0);
-      $("retry").hidden = false;
-      $("go").disabled = false;
-      return;
-    }
-    setStatus(job.status === "queued" ? "Waiting…" :
-      "Downloading… " + Math.round(job.progress) + "%", job.progress);
-    pollTimer = setTimeout(() => poll(jobId), 1200);
-  } catch (e) {
-    setStatus(e.message, 0);
-    $("retry").hidden = false;
-    $("go").disabled = false;
+/* ---------------- Link input ---------------- */
+function syncUrlUi() {
+  const urls = extractUrls($("url").value);
+  $("clearUrl").hidden = !$("url").value;
+  $("openLinkBtn").hidden = urls.length !== 1;
+  const hint = $("urlHint");
+  if (urls.length > 1) {
+    hint.textContent = `${urls.length} links — Ace will queue them all, one by one.`;
+    hint.hidden = false;
+  } else if (urls.length === 1) {
+    hint.textContent = `Link from ${hostOf(urls[0])}`;
+    hint.hidden = false;
+  } else hint.hidden = true;
+  if (analyzed && analyzed.url !== urls[0]) {
+    analyzed = null;
+    $("analyzeCard").hidden = true;
+    $("formatWrap").hidden = true;
   }
 }
-
-async function start() {
-  $("error").textContent = "";
-  $("downloadBtn").hidden = true;
-  $("retry").hidden = true;
-  clearTimeout(pollTimer);
-  const url = $("url").value.trim();
-  if (!url) { $("error").textContent = "Paste a link first."; return; }
-  $("go").disabled = true;
-  setStatus("Starting…", 2);
+$("url").addEventListener("input", () => { $("urlError").textContent = ""; syncUrlUi(); });
+$("clearUrl").addEventListener("click", () => {
+  $("url").value = ""; analyzed = null;
+  $("analyzeCard").hidden = true; $("formatWrap").hidden = true;
+  syncUrlUi(); $("url").focus();
+});
+$("openLinkBtn").addEventListener("click", () => {
+  const [url] = extractUrls($("url").value);
+  if (url) window.open(url, "_blank", "noopener");
+});
+$("pasteBtn").addEventListener("click", async () => {
+  $("urlError").textContent = "";
   try {
-    const job = await api("/api/jobs", {
-      method: "POST", body: JSON.stringify({ url, quality }),
+    const text = await navigator.clipboard.readText();
+    if (!text.trim()) { $("urlError").textContent = "Clipboard is empty — copy a link first."; return; }
+    $("url").value = text.trim();
+    syncUrlUi();
+    const urls = extractUrls(text);
+    setY("open", 1600);
+    toast(urls.length ? "Link pasted" : "Pasted — no link found in that text");
+    if (urls.length === 1) analyze();
+  } catch {
+    $("url").focus();
+    $("clipHint").textContent = "Safari needs your OK to read the clipboard. Long-press the box above and tap Paste.";
+    $("clipHint").hidden = false;
+  }
+});
+async function offerClipboard() {
+  if (!store.get("offerClipboard", true)) return;
+  if ($("url").value.trim()) return;
+  try {
+    const perm = await navigator.permissions.query({ name: "clipboard-read" });
+    if (perm.state !== "granted") return;
+    const text = await navigator.clipboard.readText();
+    const [url] = extractUrls(text);
+    if (!url) return;
+    const hint = $("clipHint");
+    hint.innerHTML = `Link on your clipboard from <strong>${esc(hostOf(url))}</strong> — ` +
+      `<button type="button" class="text-btn" id="useClip">Use it</button>`;
+    hint.hidden = false;
+    $("useClip").addEventListener("click", () => {
+      $("url").value = url; hint.hidden = true; syncUrlUi(); analyze();
     });
-    poll(job.id);
+  } catch { /* clipboard permission unavailable: stay quiet */ }
+}
+
+/* ---------------- Quality / options ---------------- */
+function setQuality(q) {
+  quality = q; store.set("quality", q);
+  document.querySelectorAll(".choice").forEach((b) =>
+    b.setAttribute("aria-checked", b.dataset.quality === q ? "true" : "false"));
+  $("audioFormatRow").hidden = q !== "audio";
+}
+document.querySelectorAll(".choice").forEach((b) =>
+  b.addEventListener("click", () => setQuality(b.dataset.quality)));
+function setSeg(selector, attr, value) {
+  document.querySelectorAll(selector).forEach((b) =>
+    b.setAttribute("aria-checked", b.dataset[attr] === value ? "true" : "false"));
+}
+document.querySelectorAll("[data-audio-format]").forEach((b) =>
+  b.addEventListener("click", () => {
+    audioFormat = b.dataset.audioFormat; store.set("audioFormat", audioFormat);
+    setSeg("[data-audio-format]", "audioFormat", audioFormat);
+  }));
+document.querySelectorAll("[data-sub-lang]").forEach((b) =>
+  b.addEventListener("click", () => {
+    subLang = b.dataset.subLang; store.set("subLang", subLang);
+    setSeg("[data-sub-lang]", "subLang", subLang);
+  }));
+$("moreBtn").addEventListener("click", () => {
+  const open = $("moreOptions").hidden;
+  $("moreOptions").hidden = !open;
+  $("moreBtn").setAttribute("aria-expanded", String(open));
+  $("moreBtn").textContent = open ? "Fewer options" : "More options";
+});
+$("subtitlesToggle").addEventListener("change", (e) => {
+  $("subtitleLangRow").hidden = !e.target.checked;
+});
+
+/* Presets (local only) */
+function renderPresets() {
+  const presets = store.get("presets", []);
+  $("presetRow").innerHTML = presets.map((p, i) =>
+    `<button type="button" class="secondary small-btn" data-preset="${i}">${esc(p.name)}</button>`).join("");
+  document.querySelectorAll("[data-preset]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const p = presets[Number(b.dataset.preset)];
+      if (!p) return;
+      setQuality(p.quality);
+      audioFormat = p.audioFormat || "m4a";
+      setSeg("[data-audio-format]", "audioFormat", audioFormat);
+      $("subtitlesToggle").checked = !!p.subtitles;
+      $("subtitleLangRow").hidden = !p.subtitles;
+      toast(`Preset “${p.name}” applied`);
+    }));
+}
+$("savePresetBtn").addEventListener("click", () => {
+  const name = prompt("Preset name", quality === "audio" ? "Music" : "My preset");
+  if (!name) return;
+  const presets = store.get("presets", []).filter((p) => p.name !== name).slice(-5);
+  presets.push({ name: name.slice(0, 24), quality, audioFormat,
+                 subtitles: $("subtitlesToggle").checked });
+  store.set("presets", presets);
+  renderPresets();
+  toast("Preset saved on this iPhone");
+});
+
+/* ---------------- Analyze ---------------- */
+async function analyze() {
+  const [url] = extractUrls($("url").value);
+  $("urlError").textContent = "";
+  if (!url) { $("urlError").textContent = "Paste a link first, then tap Check link."; return; }
+  const btn = $("analyzeBtn");
+  btn.disabled = true; btn.textContent = "Checking…";
+  try {
+    const info = await api("/api/analyze", { method: "POST", body: JSON.stringify({ url }) });
+    analyzed = { ...info, url };
+    setY("open", 1600);
+    $("analyzeTitle").textContent = info.title || "Link looks good";
+    const bits = [info.site, info.uploader,
+      info.duration ? fmtDuration(info.duration) : ""].filter(Boolean);
+    $("analyzeSub").textContent = bits.join(" · ");
+    const thumb = $("analyzeThumb");
+    if (info.thumbnail) { thumb.src = info.thumbnail; thumb.hidden = false; }
+    else thumb.hidden = true;
+    $("analyzeCard").hidden = false;
+    const sel = $("formatSelect");
+    sel.innerHTML = `<option value="">Automatic (${quality === "audio" ? "best audio" : "best MP4"})</option>` +
+      info.formats.map((f) => {
+        const label = f.audio_only
+          ? `Audio · ${f.ext.toUpperCase()}${f.size_bytes ? " · " + fmtBytes(f.size_bytes) : ""}`
+          : `${f.height ? f.height + "p" : f.ext.toUpperCase()}${f.fps > 30 ? " " + Math.round(f.fps) + "fps" : ""}` +
+            ` · ${f.ext.toUpperCase()} · ${f.vcodec}${f.size_bytes ? " · ~" + fmtBytes(f.size_bytes) : ""}`;
+        return `<option value="${esc(f.format_id)}">${esc(label)}</option>`;
+      }).join("");
+    $("formatWrap").hidden = !info.formats.length;
   } catch (e) {
-    setStatus(e.message, 0);
-    $("retry").hidden = false;
-    $("go").disabled = false;
+    if (e.status === 401) return sessionExpired();
+    $("urlError").textContent = e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = "Check link";
   }
 }
-$("go").addEventListener("click", start);
-$("retry").addEventListener("click", start);
+$("analyzeBtn").addEventListener("click", analyze);
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
-refreshAuth();
+/* ---------------- Recents ---------------- */
+function pushRecent(url) {
+  const recents = store.get("recents", []).filter((r) => r.url !== url);
+  recents.unshift({ url, quality, at: Date.now() });
+  store.set("recents", recents.slice(0, 5));
+  renderRecents();
+}
+function renderRecents() {
+  const recents = store.get("recents", []);
+  $("recentCard").hidden = !recents.length;
+  $("recentList").innerHTML = recents.map((r, i) =>
+    `<li><button type="button" class="recent-btn" data-recent="${i}">
+       ${esc(hostOf(r.url) || r.url)}
+       <span class="muted">${esc(r.url)}</span>
+     </button></li>`).join("");
+  document.querySelectorAll("[data-recent]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const r = recents[Number(b.dataset.recent)];
+      $("url").value = r.url;
+      if (r.quality) setQuality(r.quality);
+      syncUrlUi(); analyze();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }));
+}
+$("clearRecent").addEventListener("click", () => { store.del("recents"); renderRecents(); });
+
+/* ---------------- Submit / queue ---------------- */
+async function submit() {
+  const urls = extractUrls($("url").value);
+  $("urlError").textContent = "";
+  if (!urls.length) {
+    $("urlError").textContent = $("url").value.trim()
+      ? "That doesn’t look like a link. Paste the full https:// link."
+      : "Paste a link first — or share one here with “Save with Ace”.";
+    $("url").focus();
+    return;
+  }
+  const btn = $("go");
+  btn.disabled = true;
+  btn.textContent = urls.length > 1 ? `Queueing ${urls.length} links…` : "Starting…";
+  let started = 0;
+  for (const url of urls) {
+    const useAnalyzed = analyzed && analyzed.url === url;
+    try {
+      await api("/api/jobs", { method: "POST", body: JSON.stringify({
+        url, quality,
+        format_id: useAnalyzed ? $("formatSelect").value : "",
+        subtitles: $("subtitlesToggle").checked,
+        subtitle_langs: subLang, audio_format: audioFormat,
+        title: useAnalyzed ? analyzed.title : "",
+        thumbnail: useAnalyzed ? analyzed.thumbnail : "",
+        duration: useAnalyzed ? analyzed.duration : 0,
+      }) });
+      started++;
+      pushRecent(url);
+    } catch (e) {
+      if (e.status === 401) { btn.disabled = false; btn.textContent = "Download with Ace"; return sessionExpired(); }
+      $("urlError").textContent = e.message;
+      break;
+    }
+  }
+  btn.disabled = false;
+  btn.textContent = "Download with Ace";
+  if (started) {
+    setY("working");
+    toast(started > 1 ? `${started} downloads queued` : "Download started");
+    switchTab("queue");
+    startPolling();
+  }
+}
+$("go").addEventListener("click", submit);
+
+const STAGE_LABELS = ["Checking link", "Downloading", "Preparing file", "Ready"];
+const STAGE_KEYS = ["checking", "downloading", "preparing", "ready"];
+function stepperHtml(job) {
+  const idx = job.status === "done" ? 3 : STAGE_KEYS.indexOf(job.stage || "checking");
+  return `<ol class="stepper" aria-label="Progress: ${STAGE_LABELS[idx]}">` +
+    STAGE_LABELS.map((label, i) =>
+      `<li class="${i < idx ? "done" : i === idx ? "now" : ""}">${label}</li>`).join("") +
+    "</ol>";
+}
+function suggestionFor(error) {
+  const e = (error || "").toLowerCase();
+  if (e.includes("drm")) return "This one is DRM-protected, so Ace can’t save it — try another source for the same video.";
+  if (e.includes("login") || e.includes("private")) return "It needs a login or is private. Ace never uses login cookies — try a public link.";
+  if (e.includes("unsupported")) return "That site isn’t supported yet. Updating yt-dlp on the server fixes most of these.";
+  if (e.includes("unavailable")) return "The video is unavailable or was removed. Check the link opens in Safari.";
+  if (e.includes("full") || e.includes("quota")) return "The server disk is full. Delete old Library files or wait for auto-delete.";
+  return "Check the link opens in Safari, then try again. Smaller file or Audio only sometimes works when Best fails.";
+}
+function jobCard(job, context) {
+  const title = job.title || job.filename || hostOf(job.url || "") || "Download";
+  const active = job.status === "queued" || job.status === "running";
+  const chip = job.status === "done" ? "Ready"
+    : job.status === "queued" ? "Waiting"
+    : job.status === "running" ? (STAGE_LABELS[STAGE_KEYS.indexOf(job.stage)] || "Working")
+    : job.status === "cancelled" ? "Cancelled" : "Failed";
+  const meta = [
+    job.media_type === "audio" ? "Audio" : "Video",
+    job.quality === "best" ? "Best" : job.quality === "smaller" ? "Smaller" : "Audio only",
+    job.duration ? fmtDuration(job.duration) : "",
+    job.size_bytes ? fmtBytes(job.size_bytes) : "",
+    job.status === "done" ? (job.kept ? "Kept — never auto-deletes" : fmtLeft(job.expires_at)) : "",
+  ].filter(Boolean).join(" · ");
+  let body = "";
+  if (active) {
+    const known = job.stage === "downloading" && job.progress > 0;
+    body = stepperHtml(job) +
+      `<div class="bar${known ? "" : " indeterminate"}" role="progressbar"
+         aria-valuemin="0" aria-valuemax="100" ${known ? `aria-valuenow="${Math.round(job.progress)}"` : ""}>
+         <div class="bar-fill" style="width:${known ? job.progress : 38}%"></div></div>
+       <div class="progress-line"><span>${job.status === "queued"
+         ? "Waiting for a free slot…" : STAGE_LABELS[STAGE_KEYS.indexOf(job.stage)] + "…"}</span>
+       <span>${known ? Math.round(job.progress) + "%" : ""}</span></div>
+       <div class="job-actions">
+         <button type="button" class="secondary small-btn" data-act="cancel" data-id="${job.id}">Cancel</button>
+       </div>`;
+  } else if (job.status === "done") {
+    body = `<div class="guidance"><strong>Ready to save.</strong>
+        <ol><li>Tap <em>Save file to Files</em> — Safari downloads it.</li>
+        <li>Open <em>Files</em> and find “${esc(job.filename)}”.</li>
+        <li>Tap it, then Share → <em>VLC</em> to play.</li></ol></div>
+      <div class="job-actions">
+        <a class="primary" href="${esc(job.download_url)}">Save file to Files</a>
+        <button type="button" class="secondary small-btn" data-act="play" data-id="${job.id}">▶ Play here</button>
+        ${context === "library" || context === "music" ? `
+        <button type="button" class="secondary small-btn" data-act="keep" data-id="${job.id}">${job.kept ? "Kept ✓" : "Keep"}</button>
+        <button type="button" class="secondary small-btn" data-act="rename" data-id="${job.id}">Rename</button>
+        <button type="button" class="secondary small-btn" data-act="delete" data-id="${job.id}">Delete</button>` : `
+        <button type="button" class="secondary small-btn" data-act="keep" data-id="${job.id}">${job.kept ? "Kept ✓" : "Keep in Library"}</button>`}
+      </div>`;
+  } else {
+    body = `<div class="error-box"><strong>${job.status === "cancelled" ? "Cancelled." : "That download didn’t work."}</strong>
+        ${esc(job.error || "")}<br><span class="muted">${esc(suggestionFor(job.error))}</span></div>
+      <div class="job-actions">
+        <button type="button" class="secondary small-btn" data-act="retry" data-id="${job.id}">Try again</button>
+        <button type="button" class="secondary small-btn" data-act="edit" data-id="${job.id}">Edit link</button>
+      </div>`;
+  }
+  const thumb = job.thumbnail
+    ? `<img class="job-thumb" src="${esc(job.thumbnail)}" alt="" loading="lazy">`
+    : `<span class="job-icon" aria-hidden="true">${job.media_type === "audio" ? "♪" : "▶"}</span>`;
+  return `<li>${context === "queue" || job.status !== "done" ? "" : ""}
+    <div class="job-head">${thumb}
+      <div class="job-main">
+        <div class="job-title">${esc(title)}</div>
+        <div class="job-sub">${esc(job.filename && job.filename !== title ? job.filename + " · " : "")}${esc(meta)}</div>
+      </div>
+      <span class="status-chip ${job.status}">${chip}</span>
+    </div>${body}</li>`;
+}
+function bindJobActions(root) {
+  root.querySelectorAll("[data-act]").forEach((b) =>
+    b.addEventListener("click", () => jobAction(b.dataset.act, b.dataset.id)));
+}
+async function jobAction(act, id) {
+  const job = jobs.find((j) => j.id === id) || libraryItems.find((j) => j.id === id);
+  try {
+    if (act === "cancel") {
+      await api(`/api/jobs/${id}/cancel`, { method: "POST", body: "{}" });
+      toast("Download cancelled");
+    } else if (act === "retry") {
+      await api(`/api/jobs/${id}/retry`, { method: "POST", body: "{}" });
+      toast("Trying again");
+      switchTab("queue");
+    } else if (act === "edit" && job) {
+      $("url").value = job.url || "";
+      switchTab("download"); syncUrlUi(); $("url").focus();
+      return;
+    } else if (act === "keep" && job) {
+      await api(`/api/library/${id}/keep`, { method: "POST",
+        body: JSON.stringify({ kept: !job.kept }) });
+      toast(job.kept ? "Will auto-delete again" : "Kept — never auto-deletes");
+      await refreshLibrary(); await refreshJobs(false);
+      return;
+    } else if (act === "rename" && job) {
+      const name = prompt("New name", job.filename.replace(/\.[^.]+$/, ""));
+      if (!name) return;
+      await api(`/api/library/${id}/rename`, { method: "POST",
+        body: JSON.stringify({ filename: name }) });
+      toast("Renamed");
+      await refreshLibrary();
+      return;
+    } else if (act === "delete" && job) {
+      if (!confirm(`Delete “${job.filename}” from the server?`)) return;
+      await api(`/api/library/${id}`, { method: "DELETE" });
+      toast("Deleted");
+      await refreshLibrary(); await refreshJobs(false);
+      return;
+    } else if (act === "play" && job) {
+      openPlayer(job);
+      return;
+    }
+    await refreshJobs(false);
+  } catch (e) {
+    if (e.status === 401) return sessionExpired();
+    toast(e.message);
+  }
+}
+
+/* ---------------- Polling ---------------- */
+async function refreshJobs(render = true) {
+  try {
+    const data = await api("/api/jobs");
+    const before = new Set(jobs.filter((j) => j.status === "done").map((j) => j.id));
+    jobs = data.jobs;
+    for (const j of jobs) {
+      if (j.status === "done" && !before.has(j.id) && !toastedReady.has(j.id)) {
+        toastedReady.add(j.id);
+        setY("done", 2600);
+        if (currentTab === "queue") confetti();
+        if (currentTab !== "queue") toast("Ready: " + (j.title || j.filename));
+        refreshLibrary();
+      }
+    }
+    const active = jobs.filter((j) => j.status === "queued" || j.status === "running").length;
+    if (active) setY("working");
+    const badge = $("queueBadge");
+    badge.hidden = !active;
+    badge.textContent = active;
+    if (render || currentTab === "queue") {
+      const visible = jobs.filter((j) => j.status !== "done" ||
+        Date.now() / 1000 - j.created_at < 3600);
+      $("queueEmpty").hidden = visible.length > 0;
+      $("queueList").innerHTML = visible.map((j) => jobCard(j, "queue")).join("");
+      bindJobActions($("queueList"));
+    }
+    return active;
+  } catch (e) {
+    if (e.status === 401) { sessionExpired(); return 0; }
+    return 1; // keep polling through a network blip
+  }
+}
+function startPolling() {
+  stopPolling();
+  const tick = async () => {
+    const active = await refreshJobs(false);
+    pollTimer = setTimeout(tick, active ? 2000 : 15000);
+  };
+  tick();
+}
+function stopPolling() { clearTimeout(pollTimer); }
+$("refreshQueue").addEventListener("click", () => refreshJobs());
+
+/* ---------------- Library / Music ---------------- */
+let libFilter = "all";
+document.querySelectorAll("[data-lib-filter]").forEach((b) =>
+  b.addEventListener("click", () => {
+    libFilter = b.dataset.libFilter;
+    setSeg("[data-lib-filter]", "libFilter", libFilter);
+    refreshLibrary();
+  }));
+$("librarySearch").addEventListener("input", () => refreshLibrary());
+$("librarySort").addEventListener("change", () => refreshLibrary());
+async function refreshLibrary() {
+  try {
+    const q = encodeURIComponent($("librarySearch").value.trim());
+    const data = await api(`/api/library?q=${q}&type=${libFilter}&sort=${$("librarySort").value}`);
+    libraryItems = data.items;
+    $("storageInfo").textContent = data.storage_bytes
+      ? fmtBytes(data.storage_bytes) + " on server" : "";
+    $("retentionNote").textContent =
+      `Files auto-delete ${data.ttl_hours >= 24 ? "after " + Math.round(data.ttl_hours / 24) + " day(s)" : "after " + data.ttl_hours + " hours"} unless you tap Keep. Kept files stay until you delete them.`;
+    $("libraryEmpty").hidden = libraryItems.length > 0;
+    $("libraryList").innerHTML = libraryItems.map((j) => jobCard(j, "library")).join("");
+    bindJobActions($("libraryList"));
+    const music = libraryItems.filter((j) => j.media_type === "audio");
+    // Music ignores the library filter/search: fetch all audio if filtered out.
+    const musicItems = libFilter === "video" || q
+      ? (await api("/api/library?type=audio&sort=newest")).items : music;
+    $("musicEmpty").hidden = musicItems.length > 0;
+    $("musicList").innerHTML = musicItems.map((j) => jobCard(j, "music")).join("");
+    bindJobActions($("musicList"));
+    playerQueue = musicItems;
+  } catch (e) {
+    if (e.status === 401) sessionExpired();
+  }
+}
+
+/* ---------------- Player ---------------- */
+let playerQueue = [];
+let playerJob = null;
+let shuffle = false, repeat = false;
+function mediaEl() { return playerJob && playerJob.media_type === "audio" ? $("playerAudio") : $("playerVideo"); }
+function openPlayer(job) {
+  playerJob = job;
+  if (!playerQueue.some((j) => j.id === job.id)) playerQueue = [job];
+  $("playerTitle").textContent = job.title || job.filename;
+  $("playerDownload").href = job.download_url;
+  const video = $("playerVideo"), audio = $("playerAudio");
+  const el = job.media_type === "audio" ? audio : video;
+  const other = job.media_type === "audio" ? video : audio;
+  other.hidden = true; other.pause(); other.removeAttribute("src");
+  el.hidden = false;
+  el.src = "/stream/" + job.id;
+  el.playbackRate = Number($("speedSelect").value);
+  const pos = store.get("pos." + job.id, 0);
+  el.addEventListener("loadedmetadata", function seek() {
+    if (pos > 5 && pos < el.duration - 10) el.currentTime = pos;
+    el.removeEventListener("loadedmetadata", seek);
+  });
+  $("playerSheet").hidden = false;
+  el.play().catch(() => {});
+}
+function closePlayer() {
+  const el = mediaEl();
+  if (el && playerJob) store.set("pos." + playerJob.id, el.currentTime || 0);
+  if (el) el.pause();
+  $("playerSheet").hidden = true;
+}
+$("playerClose").addEventListener("click", closePlayer);
+$("playerSheet").addEventListener("click", (e) => { if (e.target === e.currentTarget) closePlayer(); });
+function stepPlayer(dir) {
+  if (!playerQueue.length || !playerJob) return;
+  let i = playerQueue.findIndex((j) => j.id === playerJob.id);
+  i = shuffle ? Math.floor(Math.random() * playerQueue.length)
+              : (i + dir + playerQueue.length) % playerQueue.length;
+  openPlayer(playerQueue[i]);
+}
+$("nextBtn").addEventListener("click", () => stepPlayer(1));
+$("prevBtn").addEventListener("click", () => stepPlayer(-1));
+$("shuffleBtn").addEventListener("click", (e) => {
+  shuffle = !shuffle; e.currentTarget.setAttribute("aria-pressed", String(shuffle));
+  toast("Shuffle " + (shuffle ? "on" : "off"));
+});
+$("repeatBtn").addEventListener("click", (e) => {
+  repeat = !repeat; e.currentTarget.setAttribute("aria-pressed", String(repeat));
+  toast("Repeat " + (repeat ? "on" : "off"));
+});
+$("speedSelect").addEventListener("change", (e) => {
+  const el = mediaEl(); if (el) el.playbackRate = Number(e.target.value);
+});
+[$("playerAudio"), $("playerVideo")].forEach((el) => {
+  el.addEventListener("timeupdate", () => {
+    if (playerJob && Math.floor(el.currentTime) % 5 === 0)
+      store.set("pos." + playerJob.id, el.currentTime);
+  });
+  el.addEventListener("ended", () => {
+    if (playerJob) store.del("pos." + playerJob.id);
+    if (repeat) { el.currentTime = 0; el.play().catch(() => {}); }
+    else if (playerQueue.length > 1) stepPlayer(1);
+  });
+});
+
+/* ---------------- Settings ---------------- */
+async function loadSettings() {
+  try {
+    settings = await api("/api/settings");
+    $("setQuality").value = settings.default_quality;
+    $("setConcurrent").value = String(settings.max_concurrent);
+    $("setTtl").value = String(Math.round(settings.ttl_hours));
+    $("setSubtitles").checked = !!settings.subtitles_default;
+    if (!store.get("qualityTouched", false)) setQuality(settings.default_quality);
+    $("subtitlesToggle").checked = !!settings.subtitles_default;
+    $("subtitleLangRow").hidden = !settings.subtitles_default;
+  } catch (e) { if (e.status === 401) sessionExpired(); }
+  $("setClipboard").checked = store.get("offerClipboard", true);
+}
+let settingsTimer = null;
+function saveSettings() {
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(async () => {
+    try {
+      settings = await api("/api/settings", { method: "POST", body: JSON.stringify({
+        default_quality: $("setQuality").value,
+        max_concurrent: Number($("setConcurrent").value),
+        ttl_hours: Number($("setTtl").value),
+        subtitles_default: $("setSubtitles").checked,
+      }) });
+      $("settingsSaved").textContent = "Saved ✓";
+      setTimeout(() => { $("settingsSaved").textContent = ""; }, 2200);
+    } catch (e) {
+      if (e.status === 401) return sessionExpired();
+      $("settingsSaved").textContent = e.message;
+    }
+  }, 350);
+}
+["setQuality", "setConcurrent", "setTtl", "setSubtitles"].forEach((id) =>
+  $(id).addEventListener("change", saveSettings));
+$("setClipboard").addEventListener("change", (e) =>
+  store.set("offerClipboard", e.target.checked));
+document.querySelectorAll(".choice").forEach((b) =>
+  b.addEventListener("click", () => store.set("qualityTouched", true)));
+
+/* Guide / feedback / update / reset */
+$("guideBtn").addEventListener("click", () => { $("guideSheet").hidden = false; });
+$("guideClose").addEventListener("click", () => {
+  $("guideSheet").hidden = true; store.set("guideSeen", true);
+});
+$("guideSheet").addEventListener("click", (e) => {
+  if (e.target === e.currentTarget) $("guideSheet").hidden = true;
+});
+$("crashLink").addEventListener("click", () => {
+  const body = encodeURIComponent(
+    `What happened:\n\n\nAce Web version: ${$("versionInfo").textContent}\n` +
+    `Device: ${navigator.userAgent}\nPage: ${location.href}`);
+  location.href = `mailto:ace-reviews@muse.ai?subject=${encodeURIComponent("Ace Web problem report")}&body=${body}`;
+});
+$("updateBtn").addEventListener("click", async () => {
+  $("updateInfo").textContent = "Checking…";
+  try {
+    const me = await api("/api/me");
+    $("versionInfo").textContent = "Ace Web " + me.version;
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update();
+    }
+    $("updateInfo").textContent = "You’re on the latest Ace Web (" + me.version + "). New versions load automatically when the server updates.";
+  } catch (e) {
+    $("updateInfo").textContent = e.message;
+  }
+});
+$("resetBtn").addEventListener("click", async () => {
+  if (!confirm("Reset Ace on this iPhone? This clears recents, presets, and playback positions here. Server files and settings stay.")) return;
+  Object.keys(localStorage).filter((k) => k.startsWith("ace."))
+    .forEach((k) => localStorage.removeItem(k));
+  if ("caches" in window) {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((k) => caches.delete(k)));
+  }
+  toast("Ace reset on this iPhone");
+  renderRecents(); renderPresets();
+});
+
+/* ---------------- Boot ---------------- */
+async function enterApp() {
+  showApp();
+  await loadSettings();
+  renderRecents();
+  renderPresets();
+  await refreshJobs();
+  await refreshLibrary();
+  startPolling();
+  if (!store.get("guideSeen", false)) $("guideSheet").hidden = false;
+  offerClipboard();
+}
+async function boot() {
+  setQuality(quality);
+  setSeg("[data-audio-format]", "audioFormat", audioFormat);
+  setSeg("[data-sub-lang]", "subLang", subLang);
+  // Shortcut flow: https://HOST/?url=<encoded shared link or text>
+  const shared = new URLSearchParams(location.search).get("url");
+  if (shared) {
+    const urls = extractUrls(shared);
+    $("url").value = urls.length ? urls.join("\n") : shared;
+    history.replaceState(null, "", location.pathname);
+  }
+  syncUrlUi();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  try {
+    const me = await api("/api/me");
+    $("versionInfo").textContent = "Ace Web " + me.version;
+    if (me.authed) {
+      await enterApp();
+      if (shared && extractUrls($("url").value).length === 1) analyze();
+    } else {
+      showLogin();
+      if (shared) $("loginIntro").textContent =
+        "Link received. Unlock Ace and it will be ready to download.";
+    }
+  } catch {
+    showLogin("Couldn’t reach your Ace server. Check Tailscale / Wi-Fi, then unlock.");
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !$("appView").hidden) { refreshJobs(false); offerClipboard(); }
+});
+boot();

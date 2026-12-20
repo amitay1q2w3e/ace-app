@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0b0f1a"/>
-  <path d="M256 96 L416 416 H336 L256 240 L176 416 H96 Z" fill="#ff6b4a"/>
-  <path d="M206 340 H306 L256 228 Z" fill="#ffb020"/>
+  <rect width="512" height="512" rx="112" fill="#0d1530"/>
+  <!-- Yalla Labs Y: two paths converging into one upward arrow -->
+  <path d="M112 104 L256 304 L400 104 L336 104 L256 216 L176 104 Z" fill="#ff6b4a"/>
+  <path d="M224 272 h64 l-32 144 z" fill="#ffb020"/>
 </svg>

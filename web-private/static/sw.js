@@ -1,6 +1,6 @@
 // Ace Web private service worker: cache the app shell only.
 // API and downloads always go to the network (never cached).
-const CACHE = "ace-web-v1";
+const CACHE = "ace-web-v2";
 const SHELL = ["/", "/index.html", "/style.css", "/app.js",
                "/manifest.webmanifest", "/icon.svg"];
 self.addEventListener("install", (e) => {

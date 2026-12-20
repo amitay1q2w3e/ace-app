@@ -6,6 +6,16 @@ Share a link → **Save with Ace** Shortcut → Ace Web → pick
 **Best / Smaller / Audio only** → Safari saves the finished file into
 **Files** → open it from Files in **VLC**.
 
+Full Android-APK feature parity matrix (done / iOS equivalent /
+impossible on iOS / planned): **[PARITY.md](PARITY.md)**. In short, the
+web app now has: paste/clipboard offer, **Check link** analyze (title,
+thumbnail, duration, exact formats with sizes), batch paste, presets,
+subtitles (English/עברית), M4A/MP3, a server **Queue** (cancel/retry,
+1–4 parallel), a persistent **Library** (search/filter/sort, Keep vs
+auto-delete, rename/delete, storage, re-download, stream/play with
+resume), a **Music** player (queue/shuffle/repeat/speed), first-run
+guide, feedback/problem-report mail, settings, and version display.
+
 - Video: MP4, preferring H.264 + AAC (remux when possible) so Files/VLC play it.
 - Audio: M4A.
 - **No artificial file-size limit in this code.** Real limits are the
@@ -106,8 +116,10 @@ as a public downloader.
      **URL Encoded Text** variable.
    - Add action **Open URLs** → input: that Text.
 4. Use it: in any app, Share → **Save with Ace** → Ace opens with the
-   link filled in → pick quality → **Download with Ace** →
-   **Save file to Files** → in Files, open/share the file to **VLC**.
+   link filled in → pick quality → **Download with Ace** → watch the
+   Queue → **Save file to Files** → in Files, open/share the file to
+   **VLC**. Finished files also stay in Ace's **Library**: tap **Keep**
+   to stop auto-delete, or play/stream them in Ace itself.
 
 Tip: in Safari Settings → Downloads, set the download location to a
 Files folder you like (e.g. Downloads). Large files are fine — Safari
@@ -141,9 +153,11 @@ cd web-private
 python3 -m unittest discover -s tests -v
 ```
 
-Tests cover auth, filename sanitizing, yt-dlp argument construction,
-URL/SSRF validation, Range parsing, and an HTTP smoke test
-(health/UI/login/download + Range) using a locally generated file.
+18 tests cover auth, filename sanitizing, yt-dlp argument construction
+(incl. exact formats/subtitles/MP3), Analyze parsing, stage parsing,
+URL/SSRF validation, Range parsing, Library keep/rename/delete/stream,
+settings clamping, cancel/retry, kept-files-survive-cleanup, and HTTP
+smoke tests using locally generated files.
 No copyrighted media is downloaded in tests.
 
 ## Honest limits
