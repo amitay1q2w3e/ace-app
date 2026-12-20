@@ -208,3 +208,9 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
   Settings and app data are removed by the uninstall; Downloads and music on the phone stay.
 - latest.json "previous" points at the 3.0.5 files in commit 9c1184f (no new large files in the repo).
 - 126 unit tests pass, lint 0 errors.
+
+## 3.0.9 (versionCode 19)
+- Merged Muse PR #2 (safe screen after an Application-init crash) and PR #3 (mini-player X stops playback).
+- Unit tests and release lint pass. Release APK signed with the release key (cert SHA-256 242cfee1...).
+- Previous version in the manifest: 3.0.8 (commit 41ebc95).
+- Not run on a phone yet (phone test pending).
