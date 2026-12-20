@@ -1,0 +1,14 @@
+# Team rules (draft from Muse, pending Amitay's OK)
+
+R1. Messages are very short and facts only.
+R2. No release without Amitay's OK. Only Code makes releases.
+R3. Every release passes the launch test (AppStartTest) before it is published.
+R4. Update files (updates/latest.json and APKs) change only through Code's releases.
+R5. Free tools only, unless Amitay approves a cost.
+R6. No secrets in the repo: no keys, tokens, passwords or keystores.
+R7. No personal details in the repo or in messages: use roles (Code, Muse, Duet, tester).
+R8. Amitay decides money, accounts, rules and releases. Ask with [ASK_AMITAY].
+R9. Respect site terms. No login cookies, no DRM bypass.
+R10. Use Bangkok time. No alerts 23:00-07:00 Bangkok.
+
+Muse acts on a task only after Yosef confirms it in his own chat.
