@@ -51,6 +51,7 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         player.skipSilenceEnabled = prefs.skipSilence
+        SleepTimer.attach(player)
         // A session of Ace's own, so the equalizer and bass boost act on Ace's sound only.
         val audioSession = (getSystemService(AUDIO_SERVICE) as android.media.AudioManager).generateAudioSessionId()
         player.setAudioSessionId(audioSession)
@@ -81,6 +82,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         scope.cancel()
+        SleepTimer.detach()
         sound?.release()
         sound = null
         session?.run {

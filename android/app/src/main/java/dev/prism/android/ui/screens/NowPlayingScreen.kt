@@ -1,5 +1,13 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.online.Audiobooks
+import dev.prism.android.playback.SleepTimer
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.FlowRow
 import dev.prism.android.ui.components.pressable
 import dev.prism.android.ui.components.PlayPauseIcon
 import kotlinx.coroutines.launch
@@ -95,6 +103,8 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit, s
     var dragging by remember { mutableStateOf(false) }
     var dragPos by remember { mutableFloatStateOf(0f) }
     var queueOpen by remember { mutableStateOf(false) }
+    val sleep by SleepTimer.state.collectAsStateWithLifecycle()
+    var sleepOpen by remember { mutableStateOf(false) }
     var lyricsOpen by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(1f) }
     val duration = now.durationMs.coerceAtLeast(1)
@@ -167,11 +177,11 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit, s
                 )
             } }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!now.track.isVideo) Text(
                     tr("Lyrics"), style = PrismType.subhead, color = Color.White,
                     modifier = Modifier.glass(RoundedCornerShape(14.dp), onDark = true, strength = 0.8f).clickable { lyricsOpen = true }
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
                 )
                 Text(
                     tr("Speed {0}×", if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()),
@@ -179,13 +189,20 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit, s
                     modifier = Modifier.glass(RoundedCornerShape(14.dp), onDark = true, strength = 0.8f).clickable {
                         speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size]
                         playback.setSpeed(speed)
-                    }.padding(horizontal = 14.dp, vertical = 6.dp),
+                    }.padding(horizontal = 14.dp, vertical = 11.dp),
+                )
+                Text(
+                    sleepLabel(sleep), style = PrismType.subhead, color = Color.White,
+                    modifier = Modifier.glass(RoundedCornerShape(14.dp), onDark = true, strength = 0.8f).clickable { sleepOpen = true }
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
                 )
             }
             }
             Spacer(Modifier.weight(0.4f))
         }
     }
+
+    if (sleepOpen) SleepSheet(sleep, Audiobooks.isBook(now.track.id), onDismiss = { sleepOpen = false })
 
     if (lyricsOpen) LyricsSheet(now, playback, onDismiss = { lyricsOpen = false })
 
@@ -210,6 +227,35 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit, s
                     }
                 }
             }
+        }
+    }
+}
+
+/** "Sleep", or how long until it stops. */
+@Composable
+private fun sleepLabel(s: SleepTimer.State?): String {
+    if (s == null) return tr("Sleep")
+    if (s.atEnd) return tr("Stops at the end")
+    val left by androidx.compose.runtime.produceState(SleepTimer.minutesLeft(s.until), s) {
+        while (true) { value = SleepTimer.minutesLeft(s.until); kotlinx.coroutines.delay(5_000) }
+    }
+    return tr("Stops in {0} min", left)
+}
+
+/** When should it stop by itself? One tap answers and closes. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun SleepSheet(current: SleepTimer.State?, book: Boolean, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xF0141419)) {
+        Text(tr("Stop playing in"), style = PrismType.title3, color = Color.White, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+            @Composable fun choice(text: String, set: () -> Unit) = Text(
+                text, style = PrismType.headline, color = Color.White,
+                modifier = Modifier.fillMaxWidth().clickable { set(); onDismiss() }.padding(horizontal = 20.dp, vertical = 16.dp),
+            )
+            for (m in listOf(15, 30, 45, 60)) choice(tr("{0} minutes", m)) { SleepTimer.inMinutes(m) }
+            choice(if (book) tr("At the end of this chapter") else tr("At the end of this song")) { SleepTimer.atEnd() }
+            if (current != null) choice(tr("Don't stop")) { SleepTimer.off() }
         }
     }
 }
