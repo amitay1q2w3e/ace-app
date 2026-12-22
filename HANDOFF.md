@@ -13,7 +13,7 @@ Good first message: "Read HANDOFF.md, then do what I ask."
 | Files | arm64 63,535,743 bytes `228f9a9f…0549a`, 32-bit 56,599,683 bytes `b4ff6279…203e0`, both downloaded again and compared |
 | Checks | 197 unit tests, 0 failed, 3 skipped; Android Lint 0 errors |
 | **Not tried on a phone** | 3.2.0. No version since 3.0.9 has a confirmed phone test |
-| Being released | 3.3.0 (versionCode 26): Movies tab, continue watching, shows, video size limit, the fixes of #16, #21, #22, and a privacy fix. Check `updates/latest.json` to see if the run finished. See PROGRESS.md |
+| Released | 3.4.0 (versionCode 27: glass look, monkey). Was: Movies tab, continue watching, shows, video size limit, the fixes of #16, #21, #22, and a privacy fix. Check `updates/latest.json` to see if the run finished. See PROGRESS.md |
 | Unfinished code | None. `main` is all there is; the branch `next/3.2.0` is the release commit and can be ignored |
 | Waiting for the owner | The first release run (section 3), and what the phone test shows |
 
@@ -36,7 +36,7 @@ Good first message: "Read HANDOFF.md, then do what I ask."
 
 - **Answers: very short, facts only, plain words.** No long lists, no reports nobody asked for.
 - **The best option the first time.** Do every step you can do yourself. Ask only when it is really the owner's choice.
-- **Publish only on the owner's go**, given for that one release in your own chat. Finish everything, then ask one question.
+- **Publish only on the owner's OK in chat** (standing rule below). Outside a speed run, finish everything, then ask one question.
 - **No agent handles signing keys.** Never ask for the keystore or its passwords, never read, copy, print or move them.
 - **First look at the saved repos**, on every task: is there code or an idea that helps, or another way to do it?
   The list is `company/inspiration-repos.md` in the owner's private company repo. This repo is public, so its name isn't
@@ -211,3 +211,8 @@ git finds no conflict. #16, #21 and #22 are merged.
 - `sync/STATE.md` (3.1.1 is live) is out of date.
 - The promo film is waiting for the owner's notes on the sound. How to render it again, and everything about the first
   versions: `git show 1e69dee:HANDOFF.md`. Clips: `tools/wan22/README.md`.
+
+## Releases: the owner's standing rule (2026-12-22, approved by the owner in chat)
+- Releases go out on the owner's OK in chat, with no GitHub approval step. In a speed run of several changes, publish without asking.
+- Sessions may push release commits to `main` for ace-app.
+- The signing key is the environment secret `KEY_ACE`.
