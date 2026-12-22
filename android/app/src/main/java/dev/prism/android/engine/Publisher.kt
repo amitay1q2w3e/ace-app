@@ -20,6 +20,11 @@ import java.io.IOException
 
 data class Saved(val uri: Uri, val name: String, val size: Long, val mime: String)
 
+class ChosenFolderException(cause: Throwable) : IOException(
+    "Couldn't save to the chosen folder. Choose a new folder in Settings, then retry.",
+    cause,
+)
+
 /**
  * Puts finished files where the person (and every other app) can find them: videos in
  * Movies/Ace, audio in Music/Ace, everything else in Download/Ace. Needs no storage
@@ -53,8 +58,23 @@ object Publisher {
     fun publish(context: Context, file: File, kind: Kind, displayName: String = file.name, mimeHint: String? = null, treeUri: String = ""): Saved {
         val size = file.length()
         val mime = mimeHint?.takeIf { it.contains('/') && it != "application/octet-stream" } ?: mimeOf(displayName, kind)
-        // A folder the person picked in Settings; if it is gone or no longer allowed, the usual folders.
-        if (treeUri.isNotEmpty()) runCatching { return publishToTree(context, file, Uri.parse(treeUri), displayName, mime) }
+        return withChosenFolder(
+            treeUri,
+            { publishToTree(context, file, Uri.parse(treeUri), displayName, mime) },
+            { publishToDefault(context, file, displayName, mime, size) },
+        )
+    }
+
+    internal fun <T> withChosenFolder(treeUri: String, chosen: () -> T, default: () -> T): T {
+        if (treeUri.isEmpty()) return default()
+        return try {
+            chosen()
+        } catch (e: Exception) {
+            throw ChosenFolderException(e)
+        }
+    }
+
+    private fun publishToDefault(context: Context, file: File, displayName: String, mime: String, size: Long): Saved {
         ensureSpace(context, size)
         val r = context.contentResolver
         val uri = when {
