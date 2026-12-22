@@ -137,7 +137,10 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
             onBack = { stack = stack.dropLast(1) },
             onRetry = { attempt++ },
             onOpen = { stack = stack + it },
-            onDownload = ::download,
+            onDownload = { items, name ->
+                // The whole Spotify list also becomes a playlist in My music; a single song from it doesn't.
+                if (SpotifyImport.isId(opened.id) && items.size > 1) vm.downloadList(name ?: "Spotify", items) else download(items, name)
+            },
             onDownloadArtist = vm::downloadArtist,
         )
         return
@@ -193,6 +196,7 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
     var queryFocused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     fun submit(q: String) {
+        if (SpotifyImport.idsOf(q).size > 1) { query = ""; submitted = ""; return vm.importLinks(q) }
         query = q
         submitted = q.trim()
         if (submitted.isNotBlank() && YtMusic.pageIdOf(submitted) == null && "spotify" !in submitted) RecentSearches.add(context, RecentSearches.MUSIC, submitted)
@@ -226,7 +230,19 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
         item(key = "kinds") {
             SegmentedControl(MusicKind.entries.map { it.label }, kindIdx, onSelect = { kindIdx = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         }
-        item(key = "batch") { BatchProgress(tasks) }
+        item(key = "batch") {
+            val work by vm.batchWork.collectAsStateWithLifecycle()
+            work?.let { Text(it, style = PrismType.subhead, color = Prism.colors.accent, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+            BatchProgress(tasks)
+        }
+        if (submitted.isBlank()) item(key = "import") {
+            // Many phones don't know the CSV type, so any file can be picked; a wrong one only gives a message.
+            val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importFile) }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                PillButton("Download playlists from a file (CSV)", onClick = { runCatching { pick.launch(arrayOf("*/*")) } }, icon = AceIcons.PlaylistAdd, filled = false)
+                Text("Or paste one or more Spotify links above: every list downloads at once and becomes a playlist.", style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
         when {
             spotify -> item(key = "spotify") {
                 Note("Ace opens public Spotify playlist, album and song links. This one isn't one of those: in Spotify, tap Share, then Copy link.")

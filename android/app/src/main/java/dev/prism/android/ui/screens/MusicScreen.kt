@@ -261,7 +261,7 @@ private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Un
                 }
                 items(playlists, key = { "p" + it.id }) { p ->
                     val first = music.songsOf(p).firstOrNull()
-                    GroupLine(p.name, "${p.songs.size} song${if (p.songs.size == 1) "" else "s"}", first?.art) { open = Open.Playlist(p.id) }
+                    GroupLine(p.name, "${p.songs.size} song${if (p.songs.size == 1) "" else "s"}" + music.waiting(p).let { if (it > 0) " · $it not on the phone yet" else "" }, first?.art) { open = Open.Playlist(p.id) }
                 }
             }
         }

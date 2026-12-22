@@ -20,6 +20,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableIntStateOf
 import dev.prism.android.ui.theme.PrismType
@@ -348,6 +351,16 @@ fun PrismRoot(
             onEnd = { if (w.backToNews) vm.welcome.value = Welcome.News else closeWelcome() },
         )
         null -> {}
+    }
+
+    val report by vm.importReport.collectAsStateWithLifecycle()
+    report?.let { r ->
+        AlertDialog(
+            onDismissRequest = { vm.importReport.value = null },
+            title = { Text("Playlists") },
+            text = { Text(r, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { vm.importReport.value = null }) { Text("OK") } },
+        )
     }
 
     if (confirmDeleteMany.isNotEmpty()) {

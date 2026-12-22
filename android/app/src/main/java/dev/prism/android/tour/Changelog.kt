@@ -10,6 +10,11 @@ object Changelog {
     data class Version(val version: String, val changes: List<Change>)
 
     val all = listOf(
+        Version("3.2.0", listOf(
+            Change("Paste one or more Spotify playlist links in Get music: every song downloads at once, and each list becomes a playlist in My music.", Spot.GET_MUSIC),
+            Change("Have a song list in a file (CSV)? Get music can download all of it."),
+            Change("Report a bug or send an idea from Settings. It opens your own email app."),
+        )),
         Version("3.1.1", listOf(Change("Ace tells you about a new version sooner, usually within an hour or two. Allow notifications to get it."))),
         Version("3.1.0", listOf(
             Change("A guided tour of Ace, and this “What's new” after every update.", Spot.SETTINGS_TOUR),

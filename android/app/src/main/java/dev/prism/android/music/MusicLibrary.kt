@@ -88,6 +88,43 @@ class MusicLibrary(private val context: Context) {
             }
         }
         _songs.value = out.distinctBy { it.id }
+        fillPlaylists()
+    }
+
+    /**
+     * A playlist from an import: its songs are still downloading, so each has a note of the title and
+     * artist in its place, swapped for the real song once it is on the phone (see [fillPlaylists]).
+     * Importing a list again adds only what it doesn't have yet.
+     */
+    @Synchronized
+    fun expect(name: String, items: List<MusicItem>) {
+        val title = name.trim().ifBlank { "My playlist" }.take(60)
+        val list = _playlists.value
+        val old = list.firstOrNull { it.id != LIKED && it.name == title }
+        val notes = items.map { WANTED + SpotifyImport.key(it.title) + "\t" + SpotifyImport.key(it.artist) }
+        val have = old?.songs.orEmpty().mapNotNull(::byId).map(::noteOf).toSet()
+        val p = (old ?: UserPlaylist("p" + java.util.UUID.randomUUID(), title)).let { it.copy(songs = (it.songs + notes.filter { n -> n !in have }).distinct()) }
+        savePlaylists(if (old == null) list + p else list.map { if (it.id == p.id) p else it })
+        fillPlaylists()
+    }
+
+    /** How many of an imported playlist's songs aren't on the phone yet. */
+    fun waiting(p: UserPlaylist) = p.songs.count { it.startsWith(WANTED) }
+
+    private fun noteOf(s: Song) = WANTED + SpotifyImport.key(s.title) + "\t" + SpotifyImport.key(s.artist)
+
+    @Synchronized
+    private fun fillPlaylists() {
+        val list = _playlists.value
+        if (list.none { p -> p.songs.any { it.startsWith(WANTED) } }) return
+        val byNote = HashMap<String, String>()
+        for (s in _songs.value.asReversed()) {
+            byNote[noteOf(s)] = s.id
+            // Saved without tags, Android shows the file name: "Artist - Title".
+            s.title.split(" - ", limit = 2).takeIf { it.size == 2 }?.let { (a, t) -> byNote.putIfAbsent(WANTED + SpotifyImport.key(t) + "\t" + SpotifyImport.key(a), s.id) }
+        }
+        val filled = list.map { p -> p.copy(songs = p.songs.map { byNote[it] ?: it }.distinct()) }
+        if (filled != list) savePlaylists(filled)
     }
 
     fun byId(id: String) = _songs.value.firstOrNull { it.id == id }
@@ -104,16 +141,16 @@ class MusicLibrary(private val context: Context) {
         _playlists.value = list
     }
 
-    fun create(name: String): UserPlaylist {
+    @Synchronized fun create(name: String): UserPlaylist {
         val p = UserPlaylist("p" + System.currentTimeMillis(), name.trim().ifBlank { "My playlist" }.take(60))
         savePlaylists(_playlists.value + p)
         return p
     }
 
-    fun rename(id: String, name: String) = savePlaylists(_playlists.value.map { if (it.id == id && id != LIKED) it.copy(name = name.trim().take(60).ifBlank { it.name }) else it })
-    fun delete(id: String) { if (id != LIKED) savePlaylists(_playlists.value.filterNot { it.id == id }) }
-    fun add(id: String, songId: String) = savePlaylists(_playlists.value.map { if (it.id == id && songId !in it.songs) it.copy(songs = it.songs + songId) else it })
-    fun remove(id: String, songId: String) = savePlaylists(_playlists.value.map { if (it.id == id) it.copy(songs = it.songs - songId) else it })
+    @Synchronized fun rename(id: String, name: String) = savePlaylists(_playlists.value.map { if (it.id == id && id != LIKED) it.copy(name = name.trim().take(60).ifBlank { it.name }) else it })
+    @Synchronized fun delete(id: String) { if (id != LIKED) savePlaylists(_playlists.value.filterNot { it.id == id }) }
+    @Synchronized fun add(id: String, songId: String) = savePlaylists(_playlists.value.map { if (it.id == id && songId !in it.songs) it.copy(songs = it.songs + songId) else it })
+    @Synchronized fun remove(id: String, songId: String) = savePlaylists(_playlists.value.map { if (it.id == id) it.copy(songs = it.songs - songId) else it })
     fun isLiked(songId: String) = _playlists.value.firstOrNull { it.id == LIKED }?.songs?.contains(songId) == true
     fun toggleLike(songId: String) = if (isLiked(songId)) remove(LIKED, songId) else add(LIKED, songId)
 
@@ -131,6 +168,7 @@ class MusicLibrary(private val context: Context) {
 
     companion object {
         const val LIKED = "liked"
+        private const val WANTED = "wanted:"
         private const val PLAYLISTS = "playlists"
         private const val RECENT = "recent"
     }

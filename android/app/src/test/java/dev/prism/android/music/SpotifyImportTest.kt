@@ -41,6 +41,24 @@ class SpotifyImportTest {
         assertEquals(hebrew, SpotifyImport.pick(SpotifyImport.Wanted("שיר", "זמר", 181), listOf(hebrew)))
     }
 
+    @Test fun readsSeveralLinksEvenWhenTheyRunTogether() {
+        val a = "37i9dQZF1DXcBWIGoYBM5M"; val b = "37i9dQZF1DX0XUsuxWHRQd"
+        assertEquals(listOf("spotify:playlist:$a", "spotify:album:$b"), SpotifyImport.idsOf("https://open.spotify.com/playlist/${a}https://open.spotify.com/album/$b?si=1 https://open.spotify.com/playlist/$a"))
+    }
+
+    @Test fun readsSongListFiles() {
+        val l = SongList.parse("\uFEFFPlaylist,Song,Artist\r\nGym,\"Hello, Again\",\"A \"\"B\"\"\"\r\nCar,Two,C\r\nGym,Three,D\r\n", "x.csv")
+        assertEquals(listOf("Gym", "Car"), l.map { it.name })
+        assertEquals(listOf(SpotifyImport.Wanted("Hello, Again", "A \"B\"", 0), SpotifyImport.Wanted("Three", "D", 0)), l[0].songs)
+        // An exporter's file: other column names, no playlist column.
+        val e = SongList.parse("\"Track URI\",\"Track Name\",\"Artist Name(s)\",\"Duration (ms)\"\n\"spotify:track:1\",\"One\",\"A;B\",\"200500\"", "Road trip.csv").single()
+        assertEquals("Road trip", e.name); assertEquals(SpotifyImport.Wanted("One", "A;B", 200), e.songs.single())
+        // No column names, and semicolons.
+        assertEquals(SpotifyImport.Wanted("S", "A", 0), SongList.parse("P;S;A", "f").single().songs.single())
+        assertThrows(IOException::class.java) { SongList.parse("", "f") }
+        assertThrows(IOException::class.java) { SongList.parse("just some words\nmore words", "f") }
+    }
+
     /** The real services, only when asked for (ACE_LIVE=1). */
     @Test fun opensARealPlaylist() {
         assumeTrue(System.getenv("ACE_LIVE") == "1")
@@ -49,5 +67,14 @@ class SpotifyImportTest {
         println("LIVE spotify: ${p.title} · ${p.artist} · ${p.tracks.size} matched, progress $last; " + p.tracks.take(3).joinToString { "${it.artist} - ${it.title}" })
         assertTrue(p.tracks.size >= last.second / 2)
         assertEquals(last.second, last.first)
+    }
+
+    @Test fun matchesARealSongList() {
+        assumeTrue(System.getenv("ACE_LIVE") == "1")
+        val l = SongList.parse("Playlist,Song,Artist\nA,Bohemian Rhapsody,Queen\nA,Billie Jean,Michael Jackson\nB,Hello,Adele\nB,Zzqx Nothing Here,Nobodyqq", "f")
+        val m = l.map { SpotifyImport.match(it.songs) }
+        println("LIVE list: " + m.map { r -> r.found.map { "${it.artist} - ${it.title} [${it.album}] ${it.cover.take(30)}" } to r.missing })
+        assertEquals(listOf(2, 1), m.map { it.found.size })
+        assertEquals("Zzqx Nothing Here", m[1].missing.single().title)
     }
 }

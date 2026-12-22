@@ -26,37 +26,56 @@ object SpotifyImport {
     const val LIMIT = 100
     private const val PREFIX = "spotify:"
     private const val MAX_PAGE = 4 * 1024 * 1024
-    private val LINK = Regex("""(?:https?://)?open\.spotify\.com/(?:intl-[a-z-]+/)?(?:embed/)?(playlist|album|track)/([A-Za-z0-9]{10,40})""", RegexOption.IGNORE_CASE)
-    private val URI = Regex("""spotify:(playlist|album|track):([A-Za-z0-9]{10,40})""")
+    private val LINK = Regex("""(?:https?://)?open\.spotify\.com/(?:intl-[a-z-]+/)?(?:embed/)?(playlist|album|track)/([A-Za-z0-9]{22})""", RegexOption.IGNORE_CASE)
+    private val URI = Regex("""spotify:(playlist|album|track):([A-Za-z0-9]{22})""")
 
     /** "spotify:playlist:ID" for a Spotify link or address, or null. */
     fun idOf(text: String): String? =
         (LINK.find(text) ?: URI.find(text))?.let { PREFIX + it.groupValues[1].lowercase() + ":" + it.groupValues[2] }
 
+    /** Every Spotify link in [text], each once. */
+    fun idsOf(text: String): List<String> = (LINK.findAll(text) + URI.findAll(text)).sortedBy { it.range.first }
+        .map { PREFIX + it.groupValues[1].lowercase() + ":" + it.groupValues[2] }.distinct().toList()
+
     fun isId(id: String) = id.startsWith(PREFIX)
 
-    /** The playlist with each song matched on YouTube Music. Blocks; an interrupt stops it. [progress] gets the songs done and the total. */
-    fun open(id: String, progress: (Int, Int) -> Unit = { _, _ -> }): MusicPage {
+    /** Songs found on YouTube Music, in the list's order, and the ones that weren't. [offline]: some couldn't be looked up. */
+    data class Matched(val found: List<MusicItem>, val missing: List<Wanted>, val offline: Boolean)
+
+    /** Reads the names behind a link. Blocks. */
+    fun read(id: String): Source {
         val (_, type, key) = id.split(':')
-        val src = parse(get("https://open.spotify.com/embed/$type/$key"))
+        return parse(get("https://open.spotify.com/embed/$type/$key"))
+    }
+
+    /** Finds each song on YouTube Music, four at a time. Blocks; an interrupt stops it. */
+    fun match(songs: List<Wanted>, progress: (Int, Int) -> Unit = { _, _ -> }): Matched {
         val pool = Executors.newFixedThreadPool(4)
         val failed = AtomicInteger()
-        val found = try {
+        try {
             val done = AtomicInteger()
-            src.songs.map { w ->
+            val got = songs.map { w ->
                 pool.submit<MusicItem?> {
-                    runCatching { pick(w, YtMusic.search("${w.title} ${w.artist}", MusicKind.SONG)) }
-                        .onFailure { failed.incrementAndGet() }.getOrNull().also { progress(done.incrementAndGet(), src.songs.size) }
+                    val look = { YtMusic.search("${w.title} ${w.artist}", MusicKind.SONG) }
+                    runCatching(look).recoverCatching { Thread.sleep(1_500); look() } // one slow answer shouldn't lose a song
+                        .onFailure { failed.incrementAndGet() }.getOrNull()?.let { pick(w, it) }.also { progress(done.incrementAndGet(), songs.size) }
                 }
-            }.mapNotNull { it.get() }.distinctBy { it.id }
+            }.map { it.get() }
+            return Matched(got.filterNotNull().distinctBy { it.id }, songs.filterIndexed { i, _ -> got[i] == null }, failed.get() > 0)
         } finally {
             pool.shutdownNow()
         }
-        if (found.isEmpty()) throw IOException(if (failed.get() > 0) "YouTube Music couldn't be reached" else "None of these songs were found")
+    }
+
+    /** The playlist with each song matched on YouTube Music. Blocks; an interrupt stops it. [progress] gets the songs done and the total. */
+    fun open(id: String, progress: (Int, Int) -> Unit = { _, _ -> }): MusicPage {
+        val src = read(id)
+        val m = match(src.songs, progress)
+        if (m.found.isEmpty()) throw IOException(if (m.offline) "YouTube Music couldn't be reached" else "None of these songs were found")
         val note = if (src.songs.size >= LIMIT) "Spotify shows only the first $LIMIT songs" else src.by
         return MusicPage(
-            MusicKind.PLAYLIST, src.name, listOf(note, "${found.size} of ${src.songs.size} found").filter { it.isNotBlank() }.joinToString(" · "),
-            cover = src.cover, tracks = found,
+            MusicKind.PLAYLIST, src.name, listOf(note, "${m.found.size} of ${src.songs.size} found").filter { it.isNotBlank() }.joinToString(" · "),
+            cover = src.cover, tracks = m.found,
         )
     }
 
@@ -79,7 +98,7 @@ object SpotifyImport {
     /** The result that is really this song: same title and artist, or same title and length. Null when unsure. */
     internal fun pick(w: Wanted, results: List<MusicItem>): MusicItem? {
         val title = key(w.title)
-        val artists = w.artist.split(',', '&').map(::key).filter { it.isNotEmpty() }
+        val artists = w.artist.split(',', '&', ';').map(::key).filter { it.isNotEmpty() }
         fun off(m: MusicItem) = if (w.durationSec > 0 && m.durationSec > 0) abs(m.durationSec - w.durationSec) else 0
         return results.take(10).filter { m ->
             val t = key(m.title)
@@ -91,7 +110,7 @@ object SpotifyImport {
     }
 
     /** Letters and digits only, without "(feat. …)" and " - Remastered", so small differences don't matter. */
-    private fun key(s: String): String {
+    internal fun key(s: String): String {
         val base = s.lowercase().replace(Regex("""\s*[(\[].*?[)\]]"""), "").substringBefore(" - ")
         return java.text.Normalizer.normalize(base.ifBlank { s.lowercase() }, java.text.Normalizer.Form.NFKD).filter { it.isLetterOrDigit() }
     }

@@ -192,6 +192,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val musicLink = MutableStateFlow<String?>(null)
 
     fun analyze(text: String) {
+        if (dev.prism.android.music.SpotifyImport.idsOf(text).size > 1) return importLinks(text)
         dev.prism.android.music.SpotifyImport.idOf(text)?.let { if (_clip.value == text) _clip.value = null; musicLink.value = it; return }
         if (prefs.value.search && Torrents.magnetIn(text) == null && Playlists.isSearchText(text)) return search(text, prefs.value.searchSite)
         val url = Torrents.magnetIn(text) ?: MediaOptions.extractUrl(text.trim()) ?: text.trim()
@@ -466,9 +467,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * ("ask" = the usual default: your video quality). Links already in Downloads are skipped.
      */
     fun downloadBatch(text: String) {
-        val links = MediaOptions.links(text)
-        if (links.isEmpty()) return show("No links found")
+        val lists = dev.prism.android.music.SpotifyImport.idsOf(text)
+        val links = MediaOptions.links(text).filter { dev.prism.android.music.SpotifyImport.idOf(it) == null }
+        if (links.isEmpty() && lists.isEmpty()) return show("No links found")
         if (_batchWork.value != null) return show("Still adding the last links")
+        if (links.isEmpty()) return importLinks(text)
         viewModelScope.launch {
             var added = 0; var failed = 0; var skipped = 0
             val p = prefs.value
@@ -495,6 +498,97 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             _batchWork.value = null
             show(listOfNotNull("Added $added", "$skipped already there".takeIf { skipped > 0 }, "$failed couldn't be read".takeIf { failed > 0 }).joinToString(" · "))
+            if (lists.isNotEmpty()) importLinks(text)
+        }
+    }
+
+    /** What the last import did, shown until closed, or null. */
+    val importReport = MutableStateFlow<String?>(null)
+
+    /** Downloads every Spotify list in [text], in one go. */
+    fun importLinks(text: String) {
+        val ids = dev.prism.android.music.SpotifyImport.idsOf(text)
+        importLists { ids.map { id -> { dev.prism.android.music.SpotifyImport.read(id) } } }
+    }
+
+    /** Downloads every playlist in a song list file (CSV), in one go. */
+    fun importFile(uri: android.net.Uri) = importLists {
+        val app = getApplication<Application>()
+        val name = runCatching {
+            app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull() ?: "Song list"
+        val limit = dev.prism.android.music.SongList.MAX_BYTES
+        val bytes = app.contentResolver.openInputStream(uri)?.use { i ->
+            val out = java.io.ByteArrayOutputStream(); val b = ByteArray(16 * 1024)
+            while (true) { val n = i.read(b); if (n < 0) break; out.write(b, 0, n); if (out.size() > limit) throw java.io.IOException("The file is too big for a song list") }
+            out.toByteArray()
+        } ?: throw java.io.IOException("The file can't be opened")
+        dev.prism.android.music.SongList.parse(String(bytes, Charsets.UTF_8), name).map { s -> { s } }
+    }
+
+    /**
+     * Finds the songs of each list and queues them, a list at a time, so what was found is already
+     * downloading if Ace is closed. Every list becomes a playlist in My music. Songs saved before
+     * aren't downloaded again.
+     */
+    private fun importLists(open: () -> List<() -> dev.prism.android.music.SpotifyImport.Source>) {
+        if (_batchWork.value != null) return show("Still adding the last ones")
+        _batchWork.value = "Reading the playlists…"
+        viewModelScope.launch {
+            val lines = mutableListOf<String>()
+            val missing = mutableListOf<String>()
+            var songs = 0
+            var left = dev.prism.android.music.SongList.MAX_SONGS
+            try {
+                val sources = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { open() }
+                for ((i, read) in sources.withIndex()) {
+                    val at = if (sources.size > 1) "Playlist ${i + 1} of ${sources.size}" else "Playlist"
+                    try {
+                        val src = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { read() }
+                        val take = src.songs.take(left)
+                        left -= take.size
+                        if (take.isEmpty()) { lines += "${src.name}: skipped, ${dev.prism.android.music.SongList.MAX_SONGS} songs at a time is the most"; continue }
+                        val m = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                            dev.prism.android.music.SpotifyImport.match(take) { d, n -> _batchWork.value = "$at · finding song $d of $n" }
+                        }
+                        val n = addList(src.name, m.found)
+                        songs += n
+                        lines += "${src.name}: ${m.found.size} of ${src.songs.size} songs" + (if (n < m.found.size) ", ${m.found.size - n} already there" else "") + if (m.offline) " (the connection dropped for some)" else ""
+                        missing += m.missing.map { listOf(it.artist, it.title).filter { t -> t.isNotBlank() }.joinToString(" - ") }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        lines += "$at couldn't be read: ${e.message?.take(100) ?: "no connection"}"
+                    }
+                }
+                importReport.value = "Downloading $songs song${if (songs == 1) "" else "s"}.\n\n" + lines.joinToString("\n") +
+                    if (missing.isEmpty()) "" else "\n\nNot found:\n" + missing.take(100).joinToString("\n") + if (missing.size > 100) "\nand ${missing.size - 100} more" else ""
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                importReport.value = e.message ?: "The list couldn't be read"
+            } finally {
+                _batchWork.value = null
+            }
+        }
+    }
+
+    /** Queues [items] and makes a playlist of them in My music. Returns how many are new. */
+    private suspend fun addList(name: String, items: List<dev.prism.android.music.MusicItem>): Int {
+        val done = tasks.value.filter { it.kind == Kind.AUDIO && it.status == Status.COMPLETED }.associateBy { it.url }
+        val fresh = withContext(Dispatchers.IO) {
+            val new = items.filterNot { m -> done[m.url]?.contentUri?.let { dev.prism.android.engine.Publisher.exists(getApplication(), android.net.Uri.parse(it)) } == true }
+            music.expect(name, items)
+            new
+        }
+        return downloads.addMusic(fresh, prefs.value, name)
+    }
+
+    /** One opened Spotify list: downloads it and makes it a playlist. */
+    fun downloadList(name: String, items: List<dev.prism.android.music.MusicItem>) {
+        viewModelScope.launch {
+            val n = addList(name, items)
+            show(if (n == 0) "Already in Downloads" else "Downloading $n song${if (n == 1) "" else "s"} to the playlist “${name.take(40)}”")
         }
     }
 
