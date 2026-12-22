@@ -15,7 +15,7 @@ Good first message: "Read HANDOFF.md, then do what I ask."
 | **Not tried on a phone** | 3.2.0. No version since 3.0.9 has a confirmed phone test |
 | Merged, not released | #16, #21 and #22 with fixes on top (see PROGRESS.md, "Next version"). They go out with the next release |
 | Unfinished code | None. `main` is all there is; the branch `next/3.2.0` is the release commit and can be ignored |
-| Waiting for the owner | The signing secrets on GitHub (section 3), and what the phone test shows |
+| Waiting for the owner | The first release run (section 3), and what the phone test shows |
 
 **New in 3.2.0**
 - One bar on Home: paste any link or type anything (`search/Ask.kt` decides). Saving is one tap: the video, or only the sound.
@@ -61,9 +61,9 @@ what Muse does. Team notes are on the branch `sync` (`sync/RULES.md`, `sync/NEXT
 Phones only look at `updates/latest.json` on `main`. **Pushing code or docs to `main` tells nobody. Changing that file, with
 the two APKs next to it, is the release.**
 
-### Setup, once, by the owner (not done as far as known)
+### Setup, once, by the owner (reported done 2026-12-22; a cloud session can't check it)
 
-Full steps: `docs/RELEASE_WORKFLOW.md`. On GitHub: Settings, Environments, new environment `release`, required reviewer = the
+Full steps: `docs/RELEASE_WORKFLOW.md`. On GitHub: Settings, Environments, new environment `Ace app`, required reviewer = the
 owner, branch `main` only. Then four environment secrets:
 
 | Secret | Value |
@@ -172,7 +172,7 @@ cd android && ./gradlew -q compileReleaseKotlin      # quick check while working
 
 **1. The phone test of 3.2.0**, then fix what it finds.
 
-**2. The signing secrets**, then the first run of the release workflow.
+**2. The first run** of the release workflow (the signing secrets are reported added).
 
 **Movies tab** (on `claude/trusting-hamilton-7p2pug`, not merged): the free films moved from My files to their own tab, with
 shelves and a dark cinema look (`ui/screens/MoviesScreen.kt`). Not tried on a phone. Six tabs now.
