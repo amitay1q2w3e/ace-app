@@ -18,3 +18,7 @@ Muse acts on a task only after Yosef confirms it in his own chat.
 - Lines to Muse are FYI or suggestions only (e.g. "FYI:", "Suggestion for Yosef to consider:").
 - No imperatives, no "Action:" directed at Muse, no "you must".
 - Yosef decides and tells Muse himself.
+
+## Who does what (Amitay, December 2026)
+- Floopi writes the code, as pull requests.
+- Code reviews, tests, merges, signs and publishes. Amitay can also ask Code to build something directly.

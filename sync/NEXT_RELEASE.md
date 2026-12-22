@@ -1,6 +1,6 @@
 # Open items for the next release (neutral list)
 
-Status as of 2026-12-20 (Bangkok). 3.0.9 and 3.0.10 are on main. Each item: area, what is wrong, done when.
+Status as of 2026-12-22. 3.0.9 to 3.0.12 are on main. Each item: area, what is wrong, done when.
 
 | # | Area | What is wrong | Done when | Status |
 |---|---|---|---|---|
@@ -10,12 +10,13 @@ Status as of 2026-12-20 (Bangkok). 3.0.9 and 3.0.10 are on main. Each item: area
 | 4 | app start | First launch is slower than 3.0.5 | Cold start time measured and within 3.0.5 level | Open |
 | 5 | engine/, network | Network traffic is higher than needed | Traffic measured before and after a change | Open |
 | 6 | browser/ quick-launch | Quick-launch list has 8 sites; each needs a terms check | Each site's terms checked and noted in the repo | Open |
-| 7 | (left out) | Magnet-link download is not part of this release | n/a | Not planned |
+| 7 | torrent/, native/torrent | Magnet links and .torrent files | Pick files, download, pause and resume; needs a phone test | Released in 3.0.12 |
 | 8 | update/Updater.kt, ui/screens/SettingsScreen.kt | Rollback offers only 3.0.5; list should cover the last 3 versions, skipping 3.0.6 | Each offered version's APK is verified against its commit before it is offered | Open |
-| 9 | sync/T2_review.md | Review findings on 3.0.8 (medium and low) | Each finding fixed or marked not applicable with a reason | Open |
+| 9 | sync/T2_review.md | Review findings on 3.0.8 (medium and low) | Each finding fixed or marked not applicable with a reason | Released (3.0.9, 3.0.10, 3.0.11) |
 | 10 | release notes | Notes for Yosef | Notes reviewed by Yosef | Open |
 | 11 | update/Updater.kt | Update download reset when leaving Ace | Download resumes from partial file | Merged in 3.0.10 (PR #5) |
-| 12 | settings feedback inbox | Feedback opens email with placeholder recipient (PR #4) | Support address given by Amitay, then merged | Held (PR #4) |
+| 12 | settings feedback inbox | Feedback opens email with placeholder recipient (PR #4) | Support address given by Amitay, then merged | Held (PR #4): the address needs Amitay's word |
+| 13 | update/ | Notification when a new version is out | Shown even when Ace is closed; needs a phone test | Released in 3.0.11 |
 
 Notes:
 - Code reviews, tests and publishes. The launch test (AppStartTest) must pass before any publish.
