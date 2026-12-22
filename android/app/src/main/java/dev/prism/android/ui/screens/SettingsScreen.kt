@@ -521,7 +521,7 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 }) { Text(if (saving) "Saving…" else "Save to Downloads") }
             },
             dismissButton = {
-                TextButton(onClick = {
+                TextButton(enabled = saved != null, onClick = {
                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:${context.packageName}")))
                 }) { Text("Uninstall Ace") }
             },

@@ -229,3 +229,10 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
   CONTRIBUTING.md, SECURITY.md, and .github issue/PR templates. No app code,
   updates/, or APK changes. Markdown links verified against repo paths; no
   Android tests needed for a docs-only change.
+
+## 3.0.11 (versionCode 21)
+- New-version notification: `update/UpdateCheckJob.kt` checks about every 12 hours, also while Ace is closed; one notification per version. Tapping it opens Ace, where the update window has the update button. Android may delay the check to save battery.
+- Muse's 3.0.8 review (sync/T2_review.md), all 8 confirmed in the code. 1 was fixed in 3.0.9 and 5 in 3.0.10; 2, 3, 4, 6, 7 and 8 are fixed here (8 by a longer startup window, 45 s).
+- GPL-3.0 LICENSE was already in the repo.
+- 137 unit tests (including the app start test) and release lint pass. Not run on a phone yet.
+- Previous version in the manifest: 3.0.10 (commit 1010d4e).

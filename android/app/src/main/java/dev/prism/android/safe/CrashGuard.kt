@@ -13,7 +13,8 @@ object CrashGuard {
     private const val STARTUP_CRASH = "startupCrash"
     private const val ERROR = "error"
     /** A crash this soon after the app started counts as a crash while starting. */
-    private const val STARTUP_MS = 15_000L
+    private const val STARTUP_MS = 45_000L
+    private const val VERSION = "versionCode"
     @Volatile private var startedAt = 0L
     @Volatile private var healthy = false
 
@@ -26,7 +27,8 @@ object CrashGuard {
             runCatching {
                 if (isStartupCrash(healthy, SystemClock.elapsedRealtime() - startedAt)) {
                     // commit(), not apply(): the process is about to end.
-                    prefs(app).edit().putBoolean(STARTUP_CRASH, true).putString(ERROR, describe(error)).commit()
+                    prefs(app).edit().putBoolean(STARTUP_CRASH, true).putString(ERROR, describe(error))
+                        .putInt(VERSION, dev.prism.android.BuildConfig.VERSION_CODE).commit()
                 }
             }
             previous?.uncaughtException(thread, error)
@@ -41,8 +43,11 @@ object CrashGuard {
         prefs(context).edit().remove(STARTUP_CRASH).remove(ERROR).apply()
     }
 
-    /** True when the last launch closed while starting. */
-    fun crashedLastTime(context: Context) = prefs(context).getBoolean(STARTUP_CRASH, false)
+    /** True when the last launch of this same version closed while starting: an update gets a fresh start. */
+    fun crashedLastTime(context: Context): Boolean {
+        val now = dev.prism.android.BuildConfig.VERSION_CODE
+        return prefs(context).getBoolean(STARTUP_CRASH, false) && prefs(context).getInt(VERSION, now) == now
+    }
 
     /**
      * Starts the startup-crash window again. Used when the person leaves the safe screen and the

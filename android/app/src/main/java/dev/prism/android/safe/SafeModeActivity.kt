@@ -1,5 +1,7 @@
 package dev.prism.android.safe
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -43,6 +45,12 @@ class SafeModeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val error = CrashGuard.lastError(this)
+        // The installer was cancelled or failed: say so and let the person try again.
+        lifecycleScope.launch {
+            Updater.error.collect { why ->
+                if (why != null) { busy = false; progress = null; status = "Not updated: $why. You can try again."; Updater.clearError() }
+            }
+        }
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) {
@@ -81,8 +89,8 @@ class SafeModeActivity : ComponentActivity() {
                 }
                 runOnUiThread { status = "Downloading Ace ${r.version}…"; progress = 0f }
                 val apk = Updater.download(this, r) { p -> runOnUiThread { progress = p } }
-                // Installed over this version, the new one starts fresh: no safe screen next time.
-                CrashGuard.clear(this)
+                // The crash note stays until the install works: it belongs to this version only.
+                Updater.clearError()
                 runOnUiThread { status = "Installing… confirm on the next screen." }
                 Updater.install(this, apk, r)
             } catch (t: Throwable) {

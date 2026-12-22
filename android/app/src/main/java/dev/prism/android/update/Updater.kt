@@ -111,12 +111,43 @@ object Updater {
         return Previous(version, url, sha, (a["size"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: -1)
     }
 
+    private const val MAX_MANIFEST = 256 * 1024
+
+    /** Reads text, refusing more than [max] bytes. */
+    internal fun readCapped(input: java.io.InputStream, max: Int): String {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            if (out.size() + n > max) throw IOException("The update file is too large")
+            out.write(buf, 0, n)
+        }
+        return out.toString("UTF-8")
+    }
+
+    /** True once per version: the first time the person is told about [version]. */
+    fun firstMention(context: Context, version: String): Boolean {
+        val sp = state(context)
+        if (sp.getString(MENTIONED, null) == version) return false
+        sp.edit { putString(MENTIONED, version) }
+        return true
+    }
+
+    /** The installer said no (cancelled, no space, ...): the UI shows it and lets the person try again. */
+    internal fun installFailed(status: Int) {
+        _error.value = if (status == PackageInstaller.STATUS_FAILURE_ABORTED) "the installation was cancelled"
+            else if (status == PackageInstaller.STATUS_FAILURE_STORAGE) "not enough free space"
+            else "Android couldn't install it"
+    }
+
     fun check(context: Context): Release? {
         val c = open(API).apply { setRequestProperty("Cache-Control", "no-cache") }
         try {
             if (c.responseCode != 200) throw IOException("GitHub answered ${c.responseCode}")
-            val body = c.inputStream.bufferedReader().readText()
-            lastPrevious = parsePrevious(body, Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
+            val body = c.inputStream.use { readCapped(it, MAX_MANIFEST) }
+            // Only a version older than this one is a "previous" version.
+            lastPrevious = parsePrevious(body, Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())?.takeIf { isNewer(current(), it.version) }
             val r = parse(body, Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
             state(context).edit { putLong(LAST_CHECK, System.currentTimeMillis()) }
             return r?.takeIf { isNewer(it.version, current()) }
@@ -208,6 +239,10 @@ object Updater {
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0) break
+                        if (r.apkSize > 0 && done + n > r.apkSize) {
+                            part.delete()
+                            throw IOException("The download is larger than published")
+                        }
                         o.write(buf, 0, n); done += n
                         if (total > 0) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
                     }
@@ -238,14 +273,17 @@ object Updater {
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("Can't write to Downloads")
         try {
             resolver.openOutputStream(uri)?.use { o -> apk.inputStream().use { it.copyTo(o) } } ?: throw IOException("Can't write to Downloads")
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            val shown = resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            if (shown < 1) throw IOException("Can't write to Downloads")
+            // Android may have renamed it ("Ace-3.0.8 (1).apk"): return the name the person will see.
+            return resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: name
         } catch (t: Throwable) {
             resolver.delete(uri, null, null)
             throw t
         } finally {
             apk.delete()
         }
-        return name
     }
 
     /** Hands the APK to Android's installer, which asks the person to confirm. */
@@ -298,6 +336,7 @@ object Updater {
     }
 
     private fun state(context: Context) = context.applicationContext.getSharedPreferences("ace_update", Context.MODE_PRIVATE)
+    private const val MENTIONED = "mentionedVersion"
     private const val LAST_CHECK = "lastCheck"
     private const val SEEN_CODE = "seenVersionCode"
     private const val PENDING_NOTES = "pendingNotes"
@@ -307,7 +346,10 @@ object Updater {
 /** Gets the installer's answer; when Android needs the person's OK, opens its confirm screen. */
 class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
+        // Failure statuses are the positive ones; success (0) restarts Ace by itself.
+        if (status > PackageInstaller.STATUS_SUCCESS) Updater.installFailed(status)
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
             val confirm = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                 else intent.getParcelableExtra(Intent.EXTRA_INTENT)) ?: return

@@ -65,6 +65,7 @@ class PrismApp : Application() {
     private fun init() {
         settings = Settings(this)
         Notifications.ensureChannels(this)
+        runCatching { dev.prism.android.update.UpdateCheckJob.schedule(this) }
         runCatching { dev.prism.android.appicon.AppIcons.apply(this) } // ends a special icon whose days are over
         downloads = DownloadManager(this, settings)
         playback = Playback(this) { settings.prefs.value }

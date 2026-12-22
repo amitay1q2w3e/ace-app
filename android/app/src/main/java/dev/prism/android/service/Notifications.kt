@@ -21,6 +21,7 @@ import kotlin.math.roundToInt
 object Notifications {
     const val CHANNEL_PROGRESS = "progress"
     const val CHANNEL_DONE = "done"
+    const val CHANNEL_UPDATES = "updates"
     const val ID_FOREGROUND = 1
 
     const val ACTION_SHOW_DOWNLOADS = "dev.prism.android.SHOW_DOWNLOADS"
@@ -98,6 +99,28 @@ object Notifications {
     fun completed(context: Context, task: DownloadTask) = post(context, task, "Downloaded", task.savedName ?: task.title, ACTION_SHOW_LIBRARY)
 
     fun failed(context: Context, task: DownloadTask) = post(context, task, "Download failed", "${task.title}: ${task.error ?: "something went wrong"}", ACTION_SHOW_DOWNLOADS)
+
+    /** Tells the person a newer Ace is out. Tapping opens Ace, where the update window offers one-tap update. */
+    fun updateAvailable(context: Context, version: String) {
+        if (!canPost(context)) return
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_UPDATES, "New versions of Ace", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(
+            context, 4,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_ace)
+            .setContentTitle("Ace $version is out")
+            .setContentText("Tap to update.")
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        runCatching { nm.notify(UPDATE_ID, n) }
+    }
+
+    private const val UPDATE_ID = 0x5550
 
     private fun post(context: Context, task: DownloadTask, title: String, text: String, action: String) {
         if (!canPost(context)) return

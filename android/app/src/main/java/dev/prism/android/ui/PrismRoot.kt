@@ -140,6 +140,15 @@ fun PrismRoot(
         }
     }
 
+    // "Later" on an update is also a good moment to ask: a notification tells them about the next version.
+    val later: () -> Unit = {
+        vm.dismissUpdate()
+        if (!asked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Notifications.canPost(context)) {
+            asked = true
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val id = pendingDeleteId
         pendingDeleteId = null
@@ -274,7 +283,7 @@ fun PrismRoot(
     val whatsNew by vm.whatsNew.collectAsStateWithLifecycle()
     update?.let { r ->
         AlertDialog(
-            onDismissRequest = vm::dismissUpdate,
+            onDismissRequest = later,
             title = { Text("Ace ${r.version} is available") },
             text = {
                 Text(
@@ -298,7 +307,7 @@ fun PrismRoot(
                 }
             },
             dismissButton = {
-                if (updateProgress == null) TextButton(onClick = vm::dismissUpdate) { Text("Later") }
+                if (updateProgress == null) TextButton(onClick = later) { Text("Later") }
             },
         )
     }

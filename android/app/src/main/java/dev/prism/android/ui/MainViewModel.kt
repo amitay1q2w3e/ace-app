@@ -144,7 +144,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { Updater.check(getApplication()) } }
             r.onSuccess { checked ->
-                val found = checked?.takeIf { it.version != laterVersion }
+                // A manual check always reports a newer version, even one closed with Later.
+                val found = checked?.takeIf { !quiet || it.version != laterVersion }
+                if (found != null) Updater.firstMention(getApplication(), found.version) // the window tells them
                 previous.value = Updater.previous()
                 if (updateProgress.value == null) _update.value = found
                 if (found == null && !quiet) show("Ace ${Updater.current()} is the newest version")
