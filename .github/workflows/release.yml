@@ -18,7 +18,7 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: release # holds the signing secrets; add yourself as required reviewer
+    environment: "Ace app" # holds the signing secrets; add yourself as required reviewer
     steps:
       - uses: actions/checkout@v4
         with:

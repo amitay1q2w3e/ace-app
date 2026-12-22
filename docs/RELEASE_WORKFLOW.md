@@ -5,7 +5,7 @@
 
 ## Setup, once (the owner only)
 
-1. Settings, Environments, New environment, name it `release`.
+1. Settings, Environments, New environment, name it `Ace app`.
 2. In it, turn on "Required reviewers" and pick yourself, so nobody can sign a release without your OK.
    Under "Deployment branches", allow `main` only.
 3. Add four environment secrets. Never put these values in a file in the repo, in chat or in an issue.
