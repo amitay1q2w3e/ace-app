@@ -1,309 +1,213 @@
 # Ace: handoff
 
-Written on 2026-12-17 at the end of the session that built the Ace Android app and its investor
-promo video, so that a new session can continue with no other context.
+Written 2026-12-22, right after 3.2.0 went live, for the next session. Read this file first; you need nothing
+else to start. **Where another file says something different, this one wins** (see "Old notes" at the end).
 
-Updated on 2026-12-18: Ace moved to its own public repository. This update added `CLAUDE.md`, the 8
-motion-graphics tips and the WAN 2.2 tool. Read `CLAUDE.md` first, then this file.
+Good first message: "Read HANDOFF.md, then do what I ask."
 
-**Next work:** the owner's master prompt for Ace's next phases is in
-[`docs/DUET_MASTER_PROMPT.md`](docs/DUET_MASTER_PROMPT.md). Its first section says how to run it
-efficiently:
-- one phase per session;
-- at most 3 subagents;
-- a plan for the owner's OK before phases 3-6.
+## 1. Where things are
 
-Start a session with: "Read CLAUDE.md, HANDOFF.md and PROGRESS.md, then start the next phase in
-docs/DUET_MASTER_PROMPT.md." Track phases in [`PROGRESS.md`](PROGRESS.md).
-
-**Where this lives:** this public repository is Ace's home. Push work to `main`.
-
-| Part | State |
+| | |
 |---|---|
-| Ace for Android 1.1.0 | Built, signed, tested on an emulator and given to the owner. A tester tried it on a real phone. The bugs found are bugs A-D in section 3 of the master prompt, and below under "Known issues". |
-| Investor promo video v1 | Picture approved by the owner. The version with sound was sent to the owner and is waiting for their notes. |
-| WAN 2.2 tool (`tools/wan22/`) | Ready for image-to-video clips on a rented GPU. The dry run and upload were tested live. A paid run needs the owner's OK. Not used in the promo. |
+| Live version | **Ace 3.2.0** (versionCode 25), commit `1e69dee`, optional update, published 2026-12-22 |
+| Files | arm64 63,535,743 bytes `228f9a9f…0549a`, 32-bit 56,599,683 bytes `b4ff6279…203e0`, both downloaded again and compared |
+| Checks | 197 unit tests, 0 failed, 3 skipped; Android Lint 0 errors |
+| **Not tried on a phone** | 3.2.0. No version since 3.0.9 has a confirmed phone test |
+| Unfinished code | None. `main` is all there is; the branch `next/3.2.0` is the release commit and can be ignored |
+| Waiting for the owner | The signing secrets on GitHub (section 3), and what the phone test shows |
 
-## Repo layout
+**New in 3.2.0**
+- One bar on Home: paste any link or type anything (`search/Ask.kt` decides). Saving is one tap: the video, or only the sound.
+- Hebrew (right to left), and "make your own language". Bigger buttons, clearer text, brighter background.
+- Updates in one tap, downloaded ahead on Wi-Fi.
+- Several Spotify playlist links at once, or a CSV song list. Every list becomes a playlist.
+- Sleep timer. New music motion. "Report a bug" by email.
+
+**First things to try on the phone**
+1. Paste a YouTube link, tap "Save the video". Then the same with "Only the sound".
+2. Play a song, open the player, pull it down.
+3. Switch to Hebrew, then back.
+4. Paste two Spotify playlist links in Get music.
+5. Does the notification for the next version arrive, and does Update need only one tap?
+6. Still open from before: the guided tour, closing a video (does it stop at once?), an audiobook, a torrent of a free film.
+
+## 2. The owner's rules
+
+- **Answers: very short, facts only, plain words.** No long lists, no reports nobody asked for.
+- **The best option the first time.** Do every step you can do yourself. Ask only when it is really the owner's choice.
+- **Publish only on the owner's go**, given for that one release in your own chat. Finish everything, then ask one question.
+- **No agent handles signing keys.** Never ask for the keystore or its passwords, never read, copy, print or move them.
+- **First look at the saved repos**, on every task: is there code or an idea that helps, or another way to do it?
+  The list is `company/inspiration-repos.md` in the owner's private company repo. This repo is public, so its name isn't
+  written here: `list_repos` shows it. Its contents stay private too: nothing from it goes here, to Slack or to other people.
+  Check the licence before using code (Ace is GPL-3.0), and credit it.
+- No emulator, and no long test rounds: the owner tries it on a phone. Unit tests and lint before a release stay.
+- No Telegram for releases. No alerts 23:00 to 07:00 Bangkok.
+- Ask before spending money, before deleting anything outside this repo, and before writing in other people's repos.
+  Rented GPU: at most 1.00 USD per task, and only after an OK.
+- This repo is public: no names, emails, phone numbers, keys, tokens or passwords. Say owner, tester, Muse, Duet, Code.
+- No DRM bypass, no login cookies, no pirate sites. Torrents: legal sources only, and no torrent search in Ace.
+- Never copy another app's code, pictures or text without a licence that allows it.
+
+**The team:** Code (you) builds, reviews and merges. Duet is the owner's coordinating chat. The tester has a phone and an AI
+called Muse (Floopi), who sends pull requests. Lines to Muse are "FYI" or a suggestion, never an order: the tester decides
+what Muse does. Team notes are on the branch `sync` (`sync/RULES.md`, `sync/NEXT_RELEASE.md`).
+
+## 3. Releasing
+
+Phones only look at `updates/latest.json` on `main`. **Pushing code or docs to `main` tells nobody. Changing that file, with
+the two APKs next to it, is the release.**
+
+### Setup, once, by the owner (not done as far as known)
+
+Full steps: `docs/RELEASE_WORKFLOW.md`. On GitHub: Settings, Environments, new environment `release`, required reviewer = the
+owner, branch `main` only. Then four environment secrets:
+
+| Secret | Value |
+|---|---|
+| `ACE_KEYSTORE_BASE64` | the key file as base64 text |
+| `ACE_STORE_PASSWORD` | the store password |
+| `ACE_KEY_ALIAS` | the alias |
+| `ACE_KEY_PASSWORD` | the key password |
+
+- The owner has a private backup with these four values. In it the first one is called `ACE_KEYSTORE_B64`; it is the same value.
+- The key is not in this repo and not on a new cloud machine. **Until the secrets are in, nothing can be released.**
+- Every release needs this same key, or Android refuses the update. Certificate SHA-256:
+  `242cfee1981528e5c8b2396948b9b76c973f4891c2126d18ff50ef2cf4ff3917`. The workflow checks it.
+- Don't use `android/tools/keystore-from-env.sh`: that was the old way, with the key on the build machine.
+- A cloud session can't see whether the secrets exist (that part of GitHub's API is blocked). Ask the owner once.
+
+### Each release
+
+1. In `android/app/build.gradle.kts` raise `versionCode` and `versionName`.
+2. Add the version at the top of `android/app/src/main/java/dev/prism/android/tour/Changelog.kt`, in the words people read.
+   A test fails without it.
+3. New text on screen: `tr("… {0}", value)` or `trn(count, one, many)`, plus the Hebrew in `android/app/src/main/assets/lang/he.json`.
+   `LangTest` names what is missing.
+4. `cd android && ./gradlew testReleaseUnitTest lintRelease`. Add a few lines to `PROGRESS.md`. Commit and push to `main`.
+5. Write the "what's new" text (friendly, short, one paragraph: the box on GitHub takes one line) and ask the owner for the go.
+6. The owner starts it: GitHub, Actions, "release", Run workflow, paste the text, approve. It tests, builds both APKs, signs,
+   checks the certificate, writes `updates/latest.json` with `android/tools/make-manifest.py` and pushes to `main`.
+   **This workflow has never run yet**, so watch the first run to the end.
+7. Check what is live: download both APKs from `raw.githubusercontent.com/amitay1q2w3e/ace-app/main/updates/` and compare their
+   SHA-256 with `latest.json`. GitHub can show the old file for about 5 minutes.
+
+### If a release is bad
+
+- `git revert` the publishing commit and push. Phones that haven't updated yet stop seeing it.
+- Phones that have it need a **higher** version: Android never installs an older one over a newer one.
+- Add the bad version to `BROKEN` in `make-manifest.py` and in `update/Updater.kt` (one value there today), so nobody is
+  offered it later.
+- This happened once: 3.0.6 closed at every start. Since then `AppStartTest` starts the app in the tests.
+
+## 4. Updates and notifications
+
+Code: `update/Updater.kt`, `update/UpdateCheckJob.kt`, `service/Notifications.kt`, `ui/MainViewModel.kt`.
+
+- **`updates/latest.json`**: `version`, `notes` (shown in the update window), `apks` (`arm64`, `32bit`: path, size, SHA-256),
+  `older` (the last 3 versions, each pinned to its own commit) and `previous` (the first of them, for 3.0.12 and before).
+- **Looking for a new version:** about every hour, also when Ace is closed and after a restart of the phone. Android can delay it.
+  While Ace is open: at most every 10 minutes. There is no push server and no Google account.
+- **Notification:** once per version, only if the person allowed notifications. Tapping it starts the update.
+- **Older phones:** 3.0.11 to 3.1.0 look every 12 hours. Before 3.0.11 the update only shows when Ace is opened.
+- **Download:** ahead of time on Wi-Fi (not on mobile data, not with under 500 MB free). It continues after a break, and size
+  and SHA-256 are checked before it is installed.
+- **Installing:** one tap. On Android 12 and newer without a second question if Ace installed itself before; Android decides.
+- **Later** closes the window; the update stays in Settings.
+- **Going back:** Settings, About: any of the last 3 versions. Ace saves the file to Downloads; Android needs an uninstall first.
+- **After a crash at the start** (first 45 seconds) a safe screen opens that can install the newest version (`safe/`).
+
+## 5. What is where
 
 ```
-android/             Ace for Android: Kotlin, Jetpack Compose, Material 3 (Gradle project)
-  README.md          features, security, architecture, version history, known limits
-  BUILDING.md        build, sign, test and install instructions
-  THIRD_PARTY_NOTICES.md   licences (the app is GPL-3.0 because of youtubedl-android and FFmpeg)
-  app/src/main/java/dev/prism/android/   the code (package name kept from the old name "PRISM")
-  app/src/test/      40 unit tests
-  tools/build-release.sh   signed release build into dist/
-  deliverables/Ace-setup-README.txt   beginner guide: what you need to build an app like this
-promo-video/         the 36 s investor promo: Remotion + three.js, with original sound
-  promo-storyboard.md      the approved storyboard, the changes made while building, the sound plan
-  promo-style-guide.md     the look and the rules
-  src/cues.json      the single timeline: shots, hero frames, moves, every word of text
-  sound/             build_audio.py (music and effects from cues.json), master.py, CREDITS.txt
-  render.mjs, stills.mjs, finish.sh   render the video, render review frames, add the sound
-tools/wan22/         Wan 2.2 image-to-video on a rented GPU (lium.py, decode_logs.py, job/)
-tools/telegram/tg.py send messages, files and videos to the owner's Telegram bot
-docs/DUET_MASTER_PROMPT.md   the owner's master prompt for the next phases, with how to run it
-docs/MOTION_GRAPHICS_RULES.md   the 8 motion-graphics tips every video follows
-CLAUDE.md            the guide for any Claude Code session: start order, rules, commands
-PROGRESS.md          phase status for the master prompt
-HANDOFF.md           this file
+android/                    the app: Kotlin, Compose, package dev.prism.android (old name, must stay)
+  app/src/main/java/dev/prism/android/
+    search/Ask.kt           what was pasted or typed on Home
+    engine/                 Analyzer (which engine), MediaEngine (yt-dlp), PageExtractor (reads the page), SegmentedDownloader
+                            (direct files), Watch (play while saving), Sites (one entry per platform), MediaCheck, Publisher
+    DownloadManager.kt      the queue; service/ keeps it running and shows notifications
+    browser/                Browse: tabs, bookmarks, ad blocker, "Video found"
+    music/                  library, YouTube Music search, lyrics, Spotify links and CSV lists
+    online/                 free films (Internet Archive), audiobooks (LibriVox)
+    playback/               the player service, stream links, sleep timer, sound settings
+    torrent/                magnet links and .torrent files; the engine is android/native/torrent (Rust, librqbit)
+    lang/                   Hebrew and own languages; texts in assets/lang/he.json
+    tour/                   guided tour and What's new; also update/, safe/, feedback/, status/ (WhatsApp), appicon/
+    ui/                     PrismRoot (frame), MainViewModel, screens/, components/, theme/, icons/
+  app/src/test/             the tests
+  tools/                    build-release.sh, make-manifest.py, build-native.sh, test-torrent.sh
+updates/                    the live update file and the two APKs
+docs/                       RELEASE_WORKFLOW, SITES (rules of each site), AUDIT, FINAL_REPORT, MOTION_GRAPHICS_RULES
+PROGRESS.md                 what every version changed, how it was checked and what was left out
+promo-video/                the 36 s investor film (Remotion, three.js); tools/wan22/ makes clips on a rented GPU
 ```
 
-Not committed on purpose: the signing key and its passwords, `local.properties`, build outputs,
-APKs, rendered videos (`promo-video/out/`), WAV files and `node_modules`.
+minSdk 29 (Android 10), compile and target SDK 35, Gradle 8.14.3. Licence GPL-3.0.
 
-## Ace for Android
-
-A video and file downloader: paste or share a link, see the qualities with their real sizes, pick
-one, download. Everything runs on the phone (no account, no server, no analytics).
-
-- Package `dev.prism.android`, version 1.1.0 (versionCode 2). The app was called PRISM until the
-  owner rebranded it to Ace; the package name stayed so updates install over the old build.
-- minSdk 29 (Android 10), target and compile SDK 35. **arm64-v8a only** by default.
-- Engines: yt-dlp, Python and FFmpeg through youtubedl-android 0.18.1 (`engine/MediaEngine.kt`)
-  for video sites; a multi-connection downloader with resume (`engine/SegmentedDownloader.kt`)
-  for direct file links; `engine/Analyzer.kt` decides which one a link goes to.
-- Screens: Downloads (link bar, queue), Browse (in-app browser that pops up "Video found" when a
-  video plays), Library (grid and built-in player), Settings. Share to Ace from any app works.
-- Files are saved to `Movies/Ace`, `Music/Ace` or `Download/Ace` through MediaStore.
-- Full feature list and architecture: `android/README.md`.
-
-### The build the owner has
-
-- Ace 3.2.0 (versionCode 25) is the live one, in `updates/` (in-app update, optional). Master spec phases 0-9 done; see `docs/FINAL_REPORT.md` and `PROGRESS.md`.
-- Signed with the release key described under "Signing key" below (cert SHA-256 `242cfee1…3917`).
-
-### What was verified (emulator, Android 11 x86_64, this exact build)
-
-- Installs over 1.0.0; all four tabs work in light and dark mode.
-- Direct file: a 61.9 MB MP4 from archive.org downloaded over several connections.
-- Video page: Big Buck Bunny on archive.org listed 720p, 360p and 300p with sizes, plus audio
-  only as MP3 or M4A. Downloads and MP3 conversion worked, including resuming after the app was
-  closed mid-conversion.
-- Browse tab: pressing play on archive.org showed the "Video found" card, and the download
-  worked. A plain .mp4 on another site was offered as a direct download.
-- Share to Ace, background downloads with notifications, Library play, share and delete.
-- Security: only the launcher and the share entry are exported; no storage permission; no
-  crashes logged.
-
-### Known issues and open questions
-
-The owner's first bug report (a screen recording and a screenshot from a real phone) is
-summarized as bugs A-D in section 3 of `docs/DUET_MASTER_PROMPT.md`. This session never saw the
-recording itself; the notes below are what is known from building and testing, plus leads from
-the code. Reproduce each issue before changing code.
-
-1. **YouTube (bug B): never tested here.** On the phone, an MP3 task and a 1080p task for the same
-   video both failed with "The site changed or blocked the request. Update the video engine in
-   Settings and try again." `MediaEngine.friendlyError` shows that text for any yt-dlp error
-   containing "HTTP Error 403", "unable to extract" or "failed to extract", and it hides the
-   original line, so log or show the raw yt-dlp error first. The analysis step worked (the
-   qualities were listed), so a 403 while downloading the media is the likeliest cause. YouTube
-   blocks this cloud machine's IP, so no YouTube link was ever analysed or downloaded here.
-   - youtubedl-android passes `--js-runtimes quickjs:<bundled libqjs.so>` to yt-dlp itself, and
-     the `yt_dlp_ejs` scripts are bundled, so YouTube's JavaScript challenges can be solved on
-     the phone. QuickJS is slow, so analysis can take a long time.
-   - The bundled yt-dlp is 2025.11.12. The app updates yt-dlp at most once a day on Wi-Fi
-     (Settings → Video engine → Update now). Check which version the phone actually runs.
-   - Likely blockers on a phone: "confirm you're not a bot" (VPNs, some networks), and formats
-     that need a PO token. Error messages are mapped in `MediaEngine.kt` around lines 290-300.
-2. **Instagram (bug A): never tested here.** On the phone the analysis showed "Looking at the
-   link…", then "Couldn't open this link" with "This video needs an account to watch."
-   `friendlyError` (`MediaEngine.kt` line 297) shows that text whenever yt-dlp's error contains
-   "login", "sign in" or "cookies". yt-dlp's Instagram errors often suggest `--cookies` even for
-   public posts (empty responses, rate limits), so the post may not really need an account; log
-   the raw error. Ace never passes cookies to yt-dlp (signing in on the Browse tab does not
-   help). Possible fix: export the Browse tab's cookies for that one site to a cookies file and
-   pass `--cookies`, only as a choice the user makes, since it means handling login cookies.
-3. **Two 68-byte files (bug C): not reproduced here.** Their names start with `AQMKgJ…` and
-   `AOMxck…`, the style of Instagram/Facebook CDN video files, so they most likely came from the
-   Browse tab picking up the Instagram player's requests. Instagram's web player fetches media
-   in pieces (URLs with `bytestart`/`byteend` parameters), so a captured URL may cover only a few
-   bytes; the other possibility is a short error message saved as if it were the file. Both
-   were listed under "Recently finished", so nothing checked them. Likely path: the probe
-   (`SegmentedDownloader.probe`) rejects HTTP 400 and up, but `Analyzer.kt` line 25 treats any
-   other answer that is not HTML or an HLS/DASH manifest as a direct file, and the download only
-   checks the byte count against Content-Length. A server that answers 200 with a short JSON or
-   text body (some CDNs do when a signed link has expired, or lacks the page's cookies or
-   Referer, as with Instagram) would be saved as the "video". Links the Browse tab picks up go
-   the same way. Also check whether the file came from the yt-dlp path instead. Fix direction:
-   reject text and JSON content types and tiny bodies, check the first bytes look like media
-   (MP4 `ftyp`, WebM/MKV `1A 45 DF A3`, MP3 `ID3` or a frame sync), and show a clear error
-   instead of saving.
-4. **arm64 only.** A 32-bit phone shows "App not installed". Build with
-   `-Pabi=armeabi-v7a` (or `-Pabi=arm64-v8a,armeabi-v7a` for one bigger APK) if the friend's
-   phone needs it.
-5. **No logins or private videos**, no DRM (by design). See "Known limits" in `android/README.md`.
-
-### Signing key
-
-- Android installs an update over an existing app only if both are signed with the same key.
-- The release key (`prism-release.keystore` and `keystore.properties`) is **not in this repo**
-  and was never sent anywhere. It exists only on the cloud machine of the session that built
-  1.1.0, and that machine is wiped after a period of inactivity.
-- If that key is gone, make a new one (`android/BUILDING.md`, step 1) and tell the owner: the
-  friend has to uninstall Ace 1.1 once before installing the new build. Files already saved in
-  Movies/Ace and Music/Ace stay; the in-app library list does not.
-- Ask the owner where they want the new key kept. Never commit it, print it, or send it in chat.
-
-### Building the APK
-
-On a machine with the Android SDK (details in `android/BUILDING.md`):
+## 6. Building on a new cloud machine
 
 ```sh
-cd android
-./gradlew testReleaseUnitTest lintRelease     # 40 unit tests, Android Lint
-./gradlew assembleDebug                       # debug APK, arm64-v8a
-./gradlew assembleDebug -Pabi=x86_64          # for an x86_64 emulator
-./tools/build-release.sh                      # signed release APK into dist/ (needs keystore.properties)
-```
-
-Versions: Gradle 8.14.3 (wrapper), Android Gradle Plugin 8.10.1, Kotlin 2.1.21, JDK 17 or newer
-(the cloud machine had OpenJDK 21).
-
-On a fresh cloud machine the SDK has to be installed first. This is what the build session used:
-
-```sh
-# command-line tools from https://developer.android.com/studio#command-line-tools-only
-mkdir -p /opt/android-sdk/cmdline-tools && unzip commandlinetools-linux-*.zip -d /opt/android-sdk/cmdline-tools
+# JDK 17 or newer is needed. SDK: "command line tools" from developer.android.com/studio
+mkdir -p /opt/android-sdk/cmdline-tools && unzip -q commandlinetools-linux-*.zip -d /opt/android-sdk/cmdline-tools
 mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest
-export ANDROID_HOME=/opt/android-sdk PATH=$PATH:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools
-yes | sdkmanager --licenses
-sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-# only for testing on an emulator:
-sdkmanager "emulator" "system-images;android-30;google_apis;x86_64"
+export ANDROID_HOME=/opt/android-sdk PATH=$PATH:/opt/android-sdk/cmdline-tools/latest/bin
+yes | sdkmanager --licenses >/dev/null; sdkmanager "platforms;android-35" "build-tools;35.0.0"
+cd android && ./gradlew -q compileReleaseKotlin      # quick check while working
+./gradlew testReleaseUnitTest lintRelease            # before a release
 ```
 
-### Testing on the cloud machine
+- Pictures of the screens without an emulator: `ACE_SHOTS=/some/folder ./gradlew testReleaseUnitTest --tests '*HomeTest'`
+  (also `*TourTest`). `ACE_LIVE=1` adds the tests that ask the real services.
+- An APK built without the key is signed with a debug key and doesn't install over Ace. Never publish one.
+- The torrent engine is already built in `app/src/main/jniLibs`. Only after changing `native/torrent`: NDK 27.2.12479018, Rust,
+  cargo-ndk, `tools/build-native.sh`, then `tools/test-torrent.sh`.
+- YouTube and Instagram block cloud machines, so they can only be tried on a phone.
+- From a cloud session use `gh api repos/amitay1q2w3e/ace-app/…`; GraphQL commands such as `gh pr list` are blocked.
+- Git warns that the APKs are over 50 MB. That is normal (the limit is 100 MB).
 
-- There is no KVM, so the emulator runs without acceleration and is slow (minutes to boot):
-  ```sh
-  avdmanager create avd -n ace30 -k "system-images;android-30;google_apis;x86_64"
-  emulator -avd ace30 -accel off -no-window -no-audio -no-boot-anim -no-snapshot \
-    -gpu swiftshader_indirect -cores 4 -memory 3072 &
-  adb wait-for-device && adb install -r app-x86_64.apk
-  ```
-  Build the emulator APK with `-Pabi=x86_64`. Drive it with `adb shell input`,
-  `adb shell uiautomator dump` and `adb shell screencap`.
-- HTTPS from the emulator goes through the sandbox's TLS-inspecting proxy, so the proxy's CA has
-  to be in the emulator's system certificate store. The build session did this on the
-  google_apis image with `adb root`, mounting a tmpfs over `/system/etc/security/cacerts` with
-  the original certificates plus the proxy CA (named by its OpenSSL subject hash, for example
-  `25890222.0`). The mount is lost on every emulator reboot.
-- YouTube cannot be tested from the cloud machine at all.
+## 7. Open work
 
-### Delivering to the owner
+**1. The phone test of 3.2.0**, then fix what it finds.
 
-- The owner gets files through a Telegram bot.
-  `tools/telegram/tg.py` sends text, documents, photo albums and videos:
-  ```sh
-  python3 tools/telegram/tg.py message notes.txt
-  python3 tools/telegram/tg.py document file.pdf "caption"
-  python3 tools/telegram/tg.py video promo.mp4 caption.txt thumb.jpg   # sends 1920x1080, 36 s
-  ```
-  It reads `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` from the cloud environment and never
-  prints the token. Bots can send at most 50 MB per file.
-- Bigger files go out as a download link with their SHA-256, only when the owner agrees to a
-  public upload (they agreed for the APK, not for the video).
+**2. The signing secrets**, then the first run of the release workflow.
 
-## Promo video
+**3. Fifteen open pull requests**, written on top of 3.0.10. None has been reviewed against 3.2.0. "Merges" only means that git
+finds no conflict.
 
-36 s, 1920×1080, 30 fps, 9 shots at 120 BPM (a beat every 15 frames), in an Apple-launch style:
-black void, glossy 3D, big clean type, real Ace screenshots. Every shot has one hero moment and
-hands its object to the next shot. It follows the 8 motion-graphics tips in
-[`docs/MOTION_GRAPHICS_RULES.md`](docs/MOTION_GRAPHICS_RULES.md):
-- real assets only;
-- storyboard approved before building;
-- no cross-dissolves;
-- the camera always moves;
-- text enters word by word;
-- hero frames scored 1-10 and fixed below 8;
-- sound only after the picture is approved;
-- one cues file for picture and sound;
-- master limited to -1 dB.
+| PR | About | On 3.2.0 |
+|---|---|---|
+| #16 | Check the server's answer before writing a resumed part | Merges. Look at this one first: it protects files |
+| #19 | Stop when a saved file can't be checked | Merges |
+| #21 | Say so when the chosen folder can't be used | Merges |
+| #22 | Say so when the player service can't start | Merges |
+| #14 | No personal data in crash details | Merges. 3.2.0 already removes links and file paths, so compare |
+| #17 | A time limit for reading a link | Conflicts. Partly there since 2.3.0 |
+| #20 | Say so when the download list can't be read or saved | Conflicts |
+| #9, #13 | Library: "no results" text, bigger touch areas | Conflict. 3.2.0 made buttons bigger, so compare |
+| #8, #15 | Simpler save window, clearer quick choice | Conflict. 3.2.0 has a new save window: probably no longer needed |
+| #6, #18 | First-run guide | Conflict. The guided tour of 3.1.0 replaced it: probably close |
+| #11 | Tests on every pull request, plus an emulator start | Merges, but its run failed and the owner doesn't want the emulator. Only the test part is useful |
+| #12 | Ace on the web for iPhone, a prototype | A separate project: the owner decides |
 
-One exception: tip 8 (real sound effects). The v1 sound is made in code; see the table at the end
-of that file.
+**4. Known limits**
+- A Spotify page shows only the first 100 songs of a playlist; longer lists need a CSV. At most 1,000 songs at a time.
+- Torrents: `https` trackers and web seeds aren't used. Never tried with real people on the internet.
+- Start time and mobile data were improved in 3.1.0 but never measured on a phone.
+- SponsorBlock cutting was never tried on a real download.
+- Ace never uses logins, so private posts and private videos don't work.
 
-- Status: storyboard approved, silent cut approved, v1 with sound and shot-by-shot sound notes
-  sent to the owner.
-- Next: the owner's notes on the sound. Then possibly a 9:16 cut, or a contact slide (only with
-  the owner's own text).
-- `promo-storyboard.md` has the shot table, every change made while building, and the sound
-  section. `promo-style-guide.md` has the rules. `storyboard.md` and `style-guide.md` are the
-  older beginner-explainer plan that the promo replaced.
+**5. Ideas, nothing started**
+- **Undo** after removing something from a list. The owner knows about it; best first one.
+- "Wrong match?" to swap a song that came out wrong. A smooth fade between songs.
+- Rename and move files, downloads at a set time, a private folder with the phone's lock, artist radio and mood playlists.
+- Keep the APKs in GitHub Releases: every release adds about 120 MB to this repo's history. The app must accept the new address first.
+- Need accounts or keys from other companies, so not now: Spotify, Apple Music and Deezer sign-in, song recognition, AI DJ.
 
-### How it is built
+## 8. Old notes
 
-- `src/cues.json` holds every timing: shot starts and ends, hero frames, moves (each with a
-  sound tag) and every text line. The picture and the sound both read it.
-- `src/timeline.ts` turns a frame number into the scene state (cameras, phone, tile, layers);
-  `src/anim.ts` has the easing curves; `src/three/Scene.tsx` and `src/three/lib.ts` hold the 3D
-  objects and shaders; `src/Text.tsx` animates the words; `src/Promo.tsx` stacks the 3D canvas,
-  vignette, text and film grain.
-- `public/` has the real Ace screenshots and crops, the logo, the grain texture and the Inter font
-  (OFL licence in `public/fonts`). In `public/screens/video-found.png` the archive.org donation
-  banner and logo are blurred on purpose: no third-party logos on screen.
-- The sound is original, made from code (`sound/build_audio.py`): a 120 BPM track and effects
-  placed from the cues. Freesound was not used because its robots.txt blocks Claude's crawler and
-  its API needs a key (`sound/CREDITS.txt`). `sound/master.py` sets -14 LUFS and limits true
-  peaks to -1.2 dBTP.
-
-### Re-rendering after an edit
-
-```sh
-cd promo-video
-npm ci                                   # Remotion 4.0.550, three 0.187, React 19
-node stills.mjs 45,135,240 out/stills    # review frames as PNG (default: the 9 hero frames)
-node render.mjs                          # full render to out/promo.mp4
-./finish.sh out/promo.mp4 ace-promo      # sound + delivery files: out/ace-promo.mp4 and out/ace-promo-master.mp4
-```
-
-- `npx remotion studio` opens the live preview, if you have a screen.
-- A full render takes about 7 minutes on the 4-CPU cloud machine (about 2.7 frames per second
-  with software WebGL, `gl: 'swangle'`). More concurrency did not help there.
-- The render scripts use the cloud machine's preinstalled Chrome Headless Shell; elsewhere, set
-  `BROWSER` or let Remotion download its own.
-- Remotion writes full-range video; `finish.sh` converts it to standard TV range with BT.709
-  tags and CRF 20, which keeps the file under 50 MB for Telegram.
-- Checked on 2026-12-17: `finish.sh` run on the approved render reproduced the delivered files
-  exactly (same video and audio streams, byte for byte).
-- Edits: change timings in `src/cues.json` and the sound follows on the next `finish.sh`. Text is
-  in `cues.json` too. Camera paths and objects are in `timeline.ts`. After any picture change,
-  render the hero frames with `stills.mjs` and score them again (tip 6).
-- Credits on the end card: "Big Buck Bunny © Blender Foundation, CC BY 3.0." must stay while its
-  frames are in the film.
-
-## WAN 2.2 tool
-
-`tools/wan22/` makes 2-3 s clips from a still frame with Wan 2.2 TI2V-5B (Apache 2.0) on a
-pay-per-second GPU from Lium. `tools/wan22/README.md` has the steps, the costs measured so far and
-the rules learned from real runs.
-- The dry run is free: `python3 tools/wan22/lium.py rent tools/wan22/job`.
-- A paid run (`--yes`) needs the owner's OK and is capped at 1.00 USD.
-- `watch` brings the clips back through the pod log and deletes the pod.
-
-## Background
-
-- **Prism** by FortoGraphy (MIT, a Rust desktop app) inspired Ace. Ace shares no code with it.
-
-## Rules to keep
-
-- Replies and reports to the owner: as short as possible. Facts only, short lines, no extra talk.
-- Never commit, print or send the signing key, `keystore.properties`, any password, the Telegram
-  bot token or upload-site tokens.
-- Keep the owner's personal details out of commits, files and requests to outside services.
-- The owner wants every step you can finish yourself done without asking. Still ask before
-  anything destructive, public, or involving secrets, and get the plan approvals the master
-  prompt requires. Commit and push at the end of every phase.
-- Treat downloaded files (APKs, pages, media) as untrusted: their own folder, never executed.
-- Promo: no Apple logos, fonts, music or footage; no invented metrics; no other brands' names or
-  logos; keep the Big Buck Bunny credit.
-- Don't copy another company's app code, images or text into Ace. To borrow a structure, study
-  screenshots or recordings and build Ace's own version.
-- Only download what you have the right to; no DRM circumvention.
-- GPU rentals:
-  - dry run first, then the owner's OK;
-  - at most 1.00 USD per task;
-  - delete the pod at the end. `lium.py pods` must show `no pods`.
+- `CLAUDE.md` and the table at the top of `PROGRESS.md` still say to start "the next phase" of `docs/DUET_MASTER_PROMPT.md`.
+  **Don't.** A later master spec replaced that plan, and its phases 0 to 9 are done. What was left out is in section 7.
+- `updates/README.md` (once a day, copying files by hand), the "40 unit tests" in `android/BUILDING.md` and `sync/STATE.md`
+  (3.1.1 is live) are out of date.
+- The promo film is waiting for the owner's notes on the sound. How to render it again, and everything about the first
+  versions: `git show 1e69dee:HANDOFF.md`. Clips: `tools/wan22/README.md`.
