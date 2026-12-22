@@ -1,0 +1,37 @@
+[package]
+name = "acetorrent"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Ace's torrent engine: a small JNI layer over librqbit (Apache-2.0)"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow = "1"
+bytes = "1"
+jni = "0.21"
+# No TLS: trackers over udp:// and http:// and the DHT are used; https:// trackers are skipped.
+librqbit = { version = "=9.1.0", default-features = false }
+librqbit-core = { version = "=9.1.0", default-features = false, features = ["sha1-ring"] }
+sha1w = { version = "=9.1.0", package = "librqbit-sha1-wrapper", default-features = false, features = ["sha1-ring"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+# Panics must unwind: every exported function turns them into an error instead of ending the app.
+panic = "unwind"
+
+[patch.crates-io]
+librqbit-tracker-comms = { path = "vendor/librqbit-tracker-comms" }

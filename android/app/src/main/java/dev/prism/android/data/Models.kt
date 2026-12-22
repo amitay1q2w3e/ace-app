@@ -51,6 +51,9 @@ data class DownloadTask(
     val tagAlbum: String = "",
     val tagYear: String = "",
     val tagTrack: Int = 0,
+    // Torrent: the files (by number) still to be saved; [url] is its magnet link
+    val torrent: Boolean = false,
+    val torrentFiles: List<Int> = emptyList(),
     // Progress
     val totalBytes: Long = -1,
     val downloadedBytes: Long = 0,

@@ -394,7 +394,7 @@ private fun TaskCard(t: DownloadTask, prefs: Prefs, net: NetworkState, vm: MainV
                 val right = listOfNotNull(
                     t.speedBps.takeIf { it > 0 }?.let { Format.speed(it) },
                     Format.eta(t.etaSec).takeIf { it.isNotEmpty() },
-                    if (t.direct && t.connections > 1) "${t.connections} connections" else null,
+                    if (t.torrent && t.connections > 0) "${t.connections} sharing" else if (t.direct && t.connections > 1) "${t.connections} connections" else null,
                 ).joinToString(" · ")
                 Text(right, style = PrismType.caption, color = Prism.colors.secondaryLabel, maxLines = 1)
             }

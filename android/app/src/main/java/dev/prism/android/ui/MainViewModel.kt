@@ -35,6 +35,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import dev.prism.android.torrent.TorrentFile
+import dev.prism.android.torrent.TorrentInfo
+import dev.prism.android.torrent.Torrents
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val prism = app as PrismApp
@@ -183,8 +186,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun analyze(text: String) {
-        if (prefs.value.search && Playlists.isSearchText(text)) return search(text, prefs.value.searchSite)
-        val url = MediaOptions.extractUrl(text.trim()) ?: text.trim()
+        if (prefs.value.search && Torrents.magnetIn(text) == null && Playlists.isSearchText(text)) return search(text, prefs.value.searchSite)
+        val url = Torrents.magnetIn(text) ?: MediaOptions.extractUrl(text.trim()) ?: text.trim()
         if (url.isBlank()) return
         if (_clip.value == url) _clip.value = null
         lastLinks = emptyList()
@@ -359,6 +362,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         closeAnalysis()
         show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
         if (a.kind == Kind.VIDEO) watchWhileSaving(task) { a.url }
+    }
+
+    /** The files picked from a torrent. */
+    fun downloadTorrent(info: TorrentInfo, files: List<TorrentFile>) {
+        if (files.isEmpty()) return
+        val before = tasks.value.size
+        downloads.addTorrent(info, files)
+        closeAnalysis()
+        show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+    }
+
+    /** A .torrent file opened from another app. */
+    fun openTorrentFile(uri: android.net.Uri) {
+        lastLinks = emptyList()
+        analyzeJob?.cancel()
+        val key = uri.toString()
+        _analysis.value = Analysis.Loading(key)
+        analyzeJob = viewModelScope.launch {
+            val app = getApplication<Application>()
+            settle(key, withContext(Dispatchers.IO) {
+                Analyzer.torrent(key) {
+                    val bytes = app.contentResolver.openInputStream(uri)?.use(Torrents::readCapped) ?: throw java.io.IOException("The file can't be opened.")
+                    Torrents.inspectFile(app, bytes)
+                }
+            })
+        }
     }
 
     /** Songs from Get music: queued as audio with their tags and cover. */

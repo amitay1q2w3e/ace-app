@@ -181,6 +181,7 @@ fun OnlineScreen(vm: MainViewModel, bottomPadding: Dp, onPlay: (Track) -> Unit, 
                 }) { Text("Play") }
             },
             dismissButton = {
+                TextButton(enabled = !working, onClick = { picked = null; vm.analyze(ArchiveFilms.torrent(f.id)) }) { Text("Torrent") }
                 TextButton(enabled = !working, onClick = {
                     working = true
                     vm.filmFile(f) { file ->

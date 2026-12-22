@@ -10,3 +10,6 @@
 
 # Our persisted models.
 -keep class dev.prism.android.data.** { *; }
+
+# The torrent engine is found by its class and method names.
+-keep class dev.prism.android.torrent.TorrentNative { *; }

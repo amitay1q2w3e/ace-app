@@ -18,3 +18,4 @@ __pycache__/
 .idea/
 *.iml
 !updates/*.apk
+android/app/src/test/jniLibs/

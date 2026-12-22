@@ -390,6 +390,7 @@ class BrowserController(private val activity: ComponentActivity) {
                     val fallback = runCatching { Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url") }.getOrNull()
                     if (request.isForMainFrame && MediaSniffer.isHttp(fallback)) view.loadUrl(fallback!!)
                 }
+                "magnet" -> if (request.isForMainFrame && request.hasGesture()) main.post { onDownloadRequest?.invoke(uri.toString()) }
                 in BLOCKED_SCHEMES, null -> Unit
                 // mailto:, tel:, market: and app links open in their apps, but only when tapped.
                 else -> if (request.isForMainFrame && request.hasGesture()) openOutside(uri)

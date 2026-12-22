@@ -62,6 +62,8 @@ import dev.prism.android.engine.PageMedia
 import dev.prism.android.engine.PageVideo
 import dev.prism.android.engine.Publisher
 import androidx.compose.runtime.remember
+import dev.prism.android.torrent.TorrentFile
+import dev.prism.android.torrent.TorrentInfo
 import dev.prism.android.ui.theme.Prism
 import dev.prism.android.ui.theme.PrismType
 
@@ -77,6 +79,7 @@ fun AnalyzeSheet(
     onUpdateEngine: () -> Unit,
     onDownloadPlaylist: (PlaylistInfo, Boolean) -> Unit = { _, _ -> },
     onDownloadPage: (PageMedia, PageVideo, Boolean) -> Unit = { _, _, _ -> },
+    onDownloadTorrent: (TorrentInfo, List<TorrentFile>) -> Unit = { _, _ -> },
     onClassic: (String) -> Unit = {},
     onOpenResult: (String) -> Unit = {},
     onSearch: (String, String) -> Unit = { _, _ -> },
@@ -106,6 +109,7 @@ fun AnalyzeSheet(
                 is Analysis.File -> FileChoice(analysis, onDownloadFile)
                 is Analysis.Playlist -> PlaylistChoice(analysis.info, prefs, onDownloadPlaylist)
                 is Analysis.Page -> PageChoice(analysis.media, prefs, onDownloadPage, onClassic)
+                is Analysis.Torrent -> TorrentChoice(analysis.info, onDownloadTorrent)
                 is Analysis.Search -> SearchChoice(analysis, prefs, onOpenResult, onSearch, onDownloadPlaylist)
                 is Analysis.Failed -> Failed(analysis, onRetry, onUpdateEngine)
             }
@@ -118,13 +122,14 @@ private fun Loading(url: String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         CircularProgressIndicator(Modifier.size(40.dp), color = Prism.colors.accent, strokeWidth = 3.dp)
         Spacer(Modifier.height(20.dp))
-        val words = !url.startsWith("http", ignoreCase = true)
-        Text(if (words) "Searching…" else "Looking at the link…", style = PrismType.headline, color = Prism.colors.label)
+        val torrent = url.startsWith("magnet:") || url.startsWith("content:")
+        val words = !torrent && !url.startsWith("http", ignoreCase = true)
+        Text(if (torrent) "Reading the torrent…" else if (words) "Searching…" else "Looking at the link…", style = PrismType.headline, color = Prism.colors.label)
         Spacer(Modifier.height(4.dp))
-        Text(if (words) "“$url”" else Format.host(url), style = PrismType.subhead, color = Prism.colors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(if (torrent) "Asking others what is in it" else if (words) "“$url”" else Format.host(url), style = PrismType.subhead, color = Prism.colors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(16.dp))
         Text(
-            "The very first time takes a little longer while the video engine starts.",
+            if (torrent) "This can take a minute. Rare torrents take longer." else "The very first time takes a little longer while the video engine starts.",
             style = PrismType.footnote, color = Prism.colors.tertiaryLabel, textAlign = TextAlign.Center,
         )
     }
@@ -469,5 +474,57 @@ private fun PageChoice(m: PageMedia, prefs: Prefs, onDownload: (PageMedia, PageV
     Text(
         "More formats (yt-dlp)", style = PrismType.subhead, color = Prism.colors.accent, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().clickable { onClassic(m.pageUrl) }.padding(10.dp),
+    )
+}
+
+/** A torrent: every file starts picked; tap to leave one out. */
+@Composable
+private fun TorrentChoice(info: TorrentInfo, onDownload: (TorrentInfo, List<TorrentFile>) -> Unit) {
+    var off by rememberSaveable(info.hash) { mutableStateOf(emptyList<Int>()) }
+    var showAll by rememberSaveable(info.hash) { mutableStateOf(false) }
+    val picked = info.files.filterNot { it.index in off }
+    val size = picked.sumOf { it.size }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(info.name, style = PrismType.headline, color = Prism.colors.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(
+            listOf("Torrent", if (info.files.size == 1) "1 file" else "${info.files.size} files", Format.bytes(info.files.sumOf { it.size })).joinToString(" · "),
+            style = PrismType.footnote, color = Prism.colors.secondaryLabel,
+        )
+    }
+    if (info.files.size > 1) {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton("Pick all", onClick = { off = emptyList() }, filled = false)
+            PillButton("Pick none", onClick = { off = info.files.map { it.index } }, filled = false)
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+    val shown = if (showAll) info.files.take(500) else info.files.take(12)
+    GroupCard {
+        shown.forEachIndexed { i, f ->
+            val on = f.index !in off
+            Row(
+                Modifier.fillMaxWidth().clickable { off = if (on) off + f.index else off - f.index }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CheckDot(on)
+                Spacer(Modifier.width(12.dp))
+                Text(f.name, style = PrismType.body, color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                Text(Format.bytes(f.size), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+            }
+            if (i < shown.lastIndex) RowDivider(inset = 50.dp)
+        }
+        if (!showAll && info.files.size > shown.size) { RowDivider(); GroupRow("Show all ${info.files.size}", onClick = { showAll = true }) }
+    }
+    Spacer(Modifier.height(16.dp))
+    PillButton(
+        text = if (picked.isEmpty()) "Pick a file" else "Download · ${Format.bytes(size)}",
+        onClick = { onDownload(info, picked) }, icon = AceIcons.Download, large = true,
+        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+    )
+    Text(
+        "Download only what you have the right to. While it downloads, your phone also shares the parts it has, and the others can see your IP address. Sharing stops when the download ends.",
+        style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
     )
 }

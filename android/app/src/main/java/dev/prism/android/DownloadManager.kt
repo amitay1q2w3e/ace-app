@@ -14,6 +14,7 @@ import dev.prism.android.data.Settings
 import dev.prism.android.data.Status
 import dev.prism.android.data.TaskStore
 import android.webkit.CookieManager
+import dev.prism.android.engine.Analyzer
 import dev.prism.android.engine.AudioExtractor
 import dev.prism.android.engine.DownloadCanceledException
 import dev.prism.android.engine.PageExtractor
@@ -36,6 +37,9 @@ import dev.prism.android.engine.Saved
 import dev.prism.android.engine.SegmentedDownloader
 import dev.prism.android.engine.ServerBusyException
 import dev.prism.android.service.Notifications
+import dev.prism.android.torrent.TorrentFile
+import dev.prism.android.torrent.TorrentInfo
+import dev.prism.android.torrent.Torrents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -150,6 +154,30 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
                 totalBytes = probe.totalBytes,
                 qualityLabel = "Original file",
                 site = runCatching { URL(probe.finalUrl).host.removePrefix("www.") }.getOrNull(),
+            )
+        )
+    }
+
+    /** The chosen [files] of a torrent, as one download; each file is saved on its own when all are in. */
+    fun addTorrent(info: TorrentInfo, files: List<TorrentFile>): DownloadTask {
+        val url = info.magnet
+        val picked = files.map { it.index }.sorted()
+        _tasks.value.firstOrNull { it.torrent && hashOf(it.url) == info.hash && (it.status.isActive || it.status == Status.PAUSED) }?.let { return it }
+        val main = files.maxBy { it.size }
+        val id = UUID.randomUUID().toString()
+        // Kept with the download, so continuing never has to look the torrent up again.
+        runCatching { info.file.copyTo(File(workDir(id).apply { mkdirs() }, TORRENT_META), overwrite = true) }
+        return add(
+            DownloadTask(
+                id = id,
+                url = url,
+                kind = Analyzer.kindOf("", main.name),
+                title = if (files.size == 1) main.name else info.name,
+                qualityLabel = if (files.size == 1) "Torrent" else "Torrent · ${files.size} files",
+                site = "Torrent",
+                torrent = true,
+                torrentFiles = picked,
+                totalBytes = files.sumOf { it.size },
             )
         )
     }
@@ -395,6 +423,10 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
             val task = find(id) ?: return
             val prefs = settings.prefs.value
             val dir = workDir(id).apply { mkdirs() }
+            if (task.torrent) {
+                saved = runTorrent(task, prefs, dir)
+                return
+            }
             var file = when {
                 task.direct && task.pageUrl != null -> runPage(task, prefs, dir)
                 task.direct -> runFile(task, prefs, dir)
@@ -531,6 +563,75 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
         }
     }
 
+    /**
+     * Downloads the chosen files, then saves them one by one, the largest last (it becomes this
+     * download; the others are listed in Library on their own). Pausing stops the engine and keeps
+     * the parts; continuing checks them and goes on.
+     */
+    private fun runTorrent(first: DownloadTask, prefs: Prefs, dir: File): Saved {
+        val meta = File(dir, TORRENT_META)
+        val out = File(dir, "files").apply { mkdirs() }
+        set(first.id) { it.copy(phase = "Reading the torrent") }
+        val info = if (meta.isFile) Torrents.inspectFile(app, meta.readBytes())
+            else Torrents.inspectMagnet(app, first.url).also { it.file.copyTo(meta, overwrite = true) }
+        val files = info.files.filter { it.index in first.torrentFiles }.sortedBy { it.size }
+        if (files.isEmpty()) throw IOException("The chosen files aren't in this torrent any more.")
+        val total = files.sumOf { it.size }
+        // What is on disk already counts; the largest file is there twice for a moment while it is saved.
+        val have = out.walkTopDown().filter { it.isFile }.sumOf { onDisk(it) }
+        ensureLocalSpace(dir, (total - have).coerceAtLeast(0) + files.last().size)
+        if (isCanceled(first.id)) throw DownloadCanceledException()
+        val number = Torrents.start(app, meta, out, files.map { it.index })
+        try {
+            while (true) {
+                if (isCanceled(first.id)) throw DownloadCanceledException()
+                val s = Torrents.stats(number)
+                s.failed?.let { throw IOException(Torrents.friendly(it)) }
+                if (s.finished) break
+                val size = if (s.total > 0) s.total else total
+                set(first.id) {
+                    it.copy(
+                        totalBytes = size, downloadedBytes = s.done, progress = (s.done.toFloat() / size).coerceIn(0f, 1f),
+                        speedBps = s.speedBps, etaSec = if (s.speedBps > 0) (size - s.done).coerceAtLeast(0) / s.speedBps else -1,
+                        connections = s.peers,
+                        phase = when { s.checking -> "Checking the parts"; s.peers == 0 -> "Looking for people who share it"; else -> "Downloading" },
+                    )
+                }
+                Thread.sleep(500)
+            }
+        } finally {
+            Torrents.stop(number)
+        }
+        synchronized(lock) {
+            if (after[first.id] == Status.CANCELED) throw DownloadCanceledException()
+            set(first.id, persist = true) { it.copy(status = Status.PROCESSING, phase = "Saving", progress = 1f, speedBps = 0, etaSec = -1) }
+        }
+        lateinit var last: Saved
+        for ((i, f) in files.withIndex()) {
+            if (files.size > 1) set(first.id) { it.copy(phase = "Saving ${i + 1} of ${files.size}") }
+            val file = Torrents.resolve(out, f.path)
+            val kind = Analyzer.kindOf("", f.name)
+            val folder = if (kind == Kind.AUDIO && prefs.musicTreeUri.isNotEmpty()) prefs.musicTreeUri else prefs.saveTreeUri
+            last = Publisher.publish(app, file, kind, f.name, null, folder)
+            file.delete()
+            if (i < files.lastIndex) {
+                // If saving stops here, Retry only takes the files that are left.
+                set(first.id, persist = true) { it.copy(torrentFiles = it.torrentFiles - f.index) }
+                addFinished(
+                    DownloadTask(
+                        id = UUID.randomUUID().toString(), url = first.url, kind = kind, title = f.name, status = Status.COMPLETED,
+                        qualityLabel = "Torrent", site = "Torrent", mimeType = last.mime, contentUri = last.uri.toString(), savedName = last.name,
+                        savedSize = last.size, totalBytes = last.size, downloadedBytes = last.size, progress = 1f, finishedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+        }
+        return last
+    }
+
+    /** Space a file really takes: a torrent's unfinished files are full length but mostly empty. */
+    private fun onDisk(f: File): Long = runCatching { android.system.Os.stat(f.path).st_blocks * 512 }.getOrDefault(0L)
+
     private fun isCanceled(id: String) = synchronized(lock) { after.containsKey(id) }
 
     private fun runMedia(task: DownloadTask, prefs: Prefs, dir: File): File {
@@ -625,6 +726,7 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
         t is SocketTimeoutException -> "The server stopped responding. Tap Retry to continue."
         t is SSLException -> "Couldn't make a secure connection to the server."
         t is NotMediaException -> t.message!!
+        task.torrent -> t.message?.takeIf { it.isNotBlank() } ?: "The download stopped. Tap Retry to continue."
         t is YoutubeDLException || !task.direct -> MediaEngine.friendlyError(t).let { friendly ->
             val raw = MediaEngine.rawError(t)
             if (raw == null || raw == friendly) friendly else "$friendly\nDetails: $raw"
@@ -667,6 +769,10 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
     }
 
     companion object {
+        private const val TORRENT_META = "meta.torrent"
+        /** The torrent's fingerprint in a magnet link, lowercase. */
+        internal fun hashOf(magnet: String) = Regex("btih:([0-9a-zA-Z]+)").find(magnet)?.groupValues?.get(1)?.lowercase()
+
         /** "Big Buck Bunny [BigBuckBunny_124].mp4" -> "Big Buck Bunny.mp4" (the id only kept names unique while downloading). */
         /** "Artist - Title.mp3", with characters that file systems refuse taken out. */
         internal fun songFileName(t: DownloadTask, ext: String): String {

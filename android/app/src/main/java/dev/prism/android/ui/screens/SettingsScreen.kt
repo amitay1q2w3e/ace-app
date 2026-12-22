@@ -539,7 +539,7 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                         "• youtubedl-android: GPL-3.0\n• yt-dlp: Unlicense\n• Python: PSF License\n• FFmpeg (with x264, x265): GPL\n" +
                         "• LAME, GnuTLS: LGPL\n• OpenSSL: Apache-2.0\n• mutagen: GPL-2.0+\n• pycryptodomex: BSD\n" +
                         "• QuickJS: MIT\n• AndroidX, Jetpack Compose, Media3: Apache-2.0\n• Coil, OkHttp: Apache-2.0\n" +
-                        "• Kotlin, kotlinx: Apache-2.0\n• Jackson, Apache Commons: Apache-2.0",
+                        "• Kotlin, kotlinx: Apache-2.0\n• Jackson, Apache Commons: Apache-2.0\n• librqbit (torrents): Apache-2.0; its Rust libraries: MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0",
                     style = PrismType.subhead,
                 )
             },

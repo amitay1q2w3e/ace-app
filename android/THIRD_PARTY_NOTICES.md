@@ -28,6 +28,15 @@ written in Rust). Ace for Android is a separate Kotlin implementation and shares
 | Apache Commons IO | 2.16.1 (raised for CVE-2021-29425, CVE-2024-47554) | Apache-2.0 | Used by youtubedl-android |
 | Apache Commons Compress | 1.26.2 (raised for CVE-2024-25710, CVE-2024-26308) | Apache-2.0 | Used by youtubedl-android |
 
+## Torrent engine (`native/torrent`, built into `libacetorrent.so`)
+
+| Component | Version | Licence |
+|---|---|---|
+| librqbit and its crates (https://github.com/ikatson/rqbit) | 9.1.0; `librqbit-tracker-comms` carries one change, see `native/torrent/vendor/librqbit-tracker-comms/ACE_CHANGES.md` | Apache-2.0 |
+| Its Rust dependencies | pinned in `native/torrent/Cargo.lock` | MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, MPL-2.0 (`option-ext`) |
+
+Rebuild it with `tools/build-native.sh`; test it with `tools/test-torrent.sh`.
+
 ## Native programs bundled by youtubedl-android 0.18.1
 
 | Component | Version | Licence |

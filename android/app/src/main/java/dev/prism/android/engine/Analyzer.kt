@@ -3,6 +3,7 @@ package dev.prism.android.engine
 import android.content.Context
 import dev.prism.android.data.Kind
 import dev.prism.android.data.Prefs
+import dev.prism.android.torrent.Torrents
 
 /** What a link turned out to be. */
 sealed interface Analysis {
@@ -14,6 +15,8 @@ sealed interface Analysis {
     data class Playlist(override val url: String, val info: PlaylistInfo) : Analysis
     /** The video was read from the post's page (Instagram, TikTok, Facebook, X). */
     data class Page(override val url: String, val media: PageMedia) : Analysis
+    /** A magnet link or .torrent file: which files to take. */
+    data class Torrent(override val url: String, val info: dev.prism.android.torrent.TorrentInfo) : Analysis
     /** Results of words typed in the link bar; [url] holds the words. */
     data class Search(override val url: String, val site: String, val info: PlaylistInfo) : Analysis
     data class Failed(override val url: String, val message: String, val details: String? = null) : Analysis
@@ -26,6 +29,7 @@ object Analyzer {
      * Blocks: call it from a background thread.
      */
     fun analyze(context: Context, url: String, prefs: Prefs): Analysis {
+        Torrents.magnetIn(url)?.let { magnet -> return torrent(url) { Torrents.inspectMagnet(context, magnet) } }
         if (!MediaEngine.isWebLink(url)) return Analysis.Failed(url, "That isn't a web link. Links start with http:// or https://.")
         // Instagram, TikTok, Facebook and X: read the video from the page first, the way a browser shows it.
         var pageError: Throwable? = null
@@ -43,11 +47,17 @@ object Analyzer {
         return analyzeOther(context, url, prefs.preferH264, prefs.youtubePoToken, pageError)
     }
 
+    fun torrent(url: String, read: () -> dev.prism.android.torrent.TorrentInfo): Analysis =
+        try { Analysis.Torrent(url, read()) } catch (t: Throwable) { Analysis.Failed(url, t.message ?: "This torrent can't be read.") }
+
     private fun analyzeOther(context: Context, url: String, preferH264: Boolean, poToken: String, pageError: Throwable?): Analysis {
         if (Playlists.isPlaylistLink(url)) {
             runCatching { Playlists.analyze(context, url) }.getOrNull()?.let { if (it.entries.size > 1) return Analysis.Playlist(url, it) }
         }
         val probe = runCatching { SegmentedDownloader.probe(url) }.getOrNull()
+        if (probe != null && Torrents.isTorrentFile(probe.fileName, probe.mimeType) && !probe.isWebPage) {
+            return torrent(url) { Torrents.inspectFile(context, Torrents.fetch(probe.finalUrl)) }
+        }
         if (probe != null && !probe.isWebPage && !probe.isStreamManifest && isRealFile(probe)) {
             return Analysis.File(url, probe, kindOf(probe.mimeType, probe.fileName))
         }

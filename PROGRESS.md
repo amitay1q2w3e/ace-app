@@ -236,3 +236,11 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - GPL-3.0 LICENSE was already in the repo.
 - 137 unit tests (including the app start test) and release lint pass. Not run on a phone yet.
 - Previous version in the manifest: 3.0.10 (commit 1010d4e).
+
+## 3.0.12 (versionCode 22)
+- Torrents: magnet links (pasted, shared, tapped in Browse or another app) and .torrent files. The sheet lists the files with sizes; each picked file is saved on its own. Pause keeps the parts; resume checks them and continues.
+- Engine: `android/native/torrent`, Rust over librqbit 9.1.0 (Apache-2.0). It only runs while a torrent is being read or downloaded: outgoing connections only, nothing shared after the download ends.
+- No torrent search in Ace. The only built-in source is the Internet Archive's free films (Torrent button).
+- Build the engine with `android/tools/build-native.sh`; test it with `android/tools/test-torrent.sh` (a real download between two peers on one computer).
+- Checked: 143 unit tests, 2 engine tests, lint, signatures. Not tried on a phone, nor with real peers on the internet.
+- Known limits: https:// trackers are skipped (udp://, http:// and DHT are used); web seeds aren't supported; closing the sheet while a magnet link is being read lets that read finish (up to 80 s).

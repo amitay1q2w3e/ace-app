@@ -264,6 +264,7 @@ fun PrismRoot(
             onRetry = vm::retry,
             onDownloadPlaylist = vm::downloadPlaylist,
             onDownloadPage = vm::downloadPage,
+            onDownloadTorrent = vm::downloadTorrent,
             onClassic = vm::analyzeClassic,
             onOpenResult = vm::openResult,
             onSearch = vm::search,

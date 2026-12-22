@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
         when (intent?.action) {
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-                val url = MediaOptions.extractUrl(text)
+                val url = dev.prism.android.torrent.Torrents.magnetIn(text) ?: MediaOptions.extractUrl(text)
                 if (MediaOptions.links(text).size > 1) {
                     // Several links: the batch box opens with them, so the person sees what will be added.
                     tabRequests.value = Tab.DOWNLOADS
@@ -146,6 +146,15 @@ class MainActivity : ComponentActivity() {
                 }
                 tabRequests.value = Tab.DOWNLOADS
                 vm.analyze(url)
+            }
+            // A magnet link or .torrent file tapped in another app: shows what is inside, downloads nothing yet.
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data ?: return
+                tabRequests.value = Tab.DOWNLOADS
+                when (uri.scheme?.lowercase()) {
+                    "magnet" -> vm.analyze(uri.toString())
+                    "content" -> vm.openTorrentFile(uri)
+                }
             }
             PlaybackService.ACTION_SHOW_PLAYER -> playerRequests.value = true
             Notifications.ACTION_SHOW_LIBRARY -> tabRequests.value = Tab.LIBRARY

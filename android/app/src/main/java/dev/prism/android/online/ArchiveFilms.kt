@@ -44,6 +44,9 @@ object ArchiveFilms {
     /** The best MP4 to watch: full-quality H.264 first, then the smaller 512 kbit/s copy, then any MP4. */
     fun video(id: String): FilmFile? = pickVideo(id, get("https://archive.org/metadata/" + enc(id)))
 
+    /** The Archive's own torrent of a film: all its files, to pick from. */
+    fun torrent(id: String) = "https://archive.org/download/${enc(id)}/${enc(id)}_archive.torrent"
+
     internal fun buildQuery(query: String): String {
         // Letters, digits and spaces only, so the person's words can't change the search itself.
         val words = query.replace(Regex("""[^\p{L}\p{N}\s']"""), " ").trim().split(Regex("\\s+")).filter { it.isNotBlank() }.take(8)
