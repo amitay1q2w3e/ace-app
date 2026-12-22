@@ -772,5 +772,12 @@
  "Ace will delete video files you watched to the end whenever your videos take more than {0} GB. This can start now, and deleted files can't be brought back.": "Ace תמחק קובצי וידאו שצפיתם בהם עד הסוף בכל פעם שהסרטונים תופסים יותר מ‑{0} GB. זה יכול להתחיל עכשיו, ואי אפשר לשחזר קבצים שנמחקו.",
  "Turn on": "הפעלה",
  "Deleted {0} watched video (your size limit)": "נמחק סרטון אחד שנצפה (לפי הגבלת הנפח)",
- "Deleted {0} watched videos (your size limit)": "נמחקו {0} סרטונים שנצפו (לפי הגבלת הנפח)"
+ "Deleted {0} watched videos (your size limit)": "נמחקו {0} סרטונים שנצפו (לפי הגבלת הנפח)",
+ "Looking it up…": "מחפש…",
+ "Done! It's in My files.": "מוכן! זה בלשונית ״קבצים״.",
+ "That one didn't work. Try it again below.": "זה לא הצליח. אפשר לנסות שוב למטה.",
+ "Saving {0} file · {1}%": "שומר קובץ אחד · {1}%",
+ "Saving {0} files · {1}%": "שומר {0} קבצים · {1}%",
+ "I like this song!": "איזה שיר יפה!",
+ "Hi, I'm Ace!": "היי, אני Ace!"
 }

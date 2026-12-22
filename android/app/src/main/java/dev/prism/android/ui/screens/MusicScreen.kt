@@ -96,7 +96,7 @@ fun MusicScreen(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Unit) 
     var mode by rememberSaveable { mutableIntStateOf(0) }
     val modes: @Composable () -> Unit = {
         Column {
-            LargeTitleHeader(tr("Music"))
+            LargeTitleHeader(tr("Music")) { dev.prism.android.buddy.BuddySeat(dev.prism.android.buddy.Seat.MUSIC, 72.dp) }
             SegmentedControl(
                 listOf(tr("My music"), tr("Get music"), tr("Audiobooks")), mode, onSelect = { mode = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 spots = mapOf(1 to Spot.GET_MUSIC, 2 to Spot.AUDIOBOOKS),

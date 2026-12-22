@@ -80,6 +80,15 @@ import dev.prism.android.ui.screens.AnalyzeSheet
 import dev.prism.android.ui.screens.BrowserScreen
 import dev.prism.android.ui.screens.FullscreenVideo
 import dev.prism.android.ui.screens.DownloadsScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.prism.android.buddy.Buddy
+import dev.prism.android.buddy.BuddyLayer
+import dev.prism.android.buddy.BuddyPhase
+import dev.prism.android.buddy.LocalBuddy
+import dev.prism.android.buddy.Seat
+import dev.prism.android.buddy.buddyMoment
+import dev.prism.android.buddy.buddyPhase
+import dev.prism.android.buddy.buddyProgress
 import dev.prism.android.ui.screens.LibraryActions
 import dev.prism.android.ui.screens.LibraryScreen
 import dev.prism.android.ui.screens.MoviesScreen
@@ -252,6 +261,24 @@ fun PrismRoot(
     // The song stays while its player slides away.
     var lastNow by remember { mutableStateOf(now) }
     now?.let { lastNow = it }
+    // Ace, the monkey: one for the whole app. The app's state only tells it what to do.
+    val buddy = remember { Buddy() }
+    var moment by remember { mutableStateOf<BuddyPhase?>(null) }
+    val before = remember { mutableMapOf<String, Status>() }
+    LaunchedEffect(tasks, still) {
+        buddyMoment(before, tasks)?.let { moment = it }
+        before.clear(); tasks.associateTo(before) { it.id to it.status }
+        buddy.motion.progress = buddyProgress(tasks)
+        if (still) { buddy.motion.settle(); buddy.redraw() }
+    }
+    LaunchedEffect(moment) { if (moment != null) { kotlinx.coroutines.delay(3500); moment = null } }
+    val batchWork by vm.batchWork.collectAsStateWithLifecycle()
+    val doing = buddyPhase(
+        moment, searching = buddy.searching > 0 || batchWork != null || analysis is dev.prism.android.engine.Analysis.Loading, downloading = active > 0,
+        playing = now?.isPlaying == true, song = now != null, inMusic = tab == Tab.MUSIC || playerOpen,
+    )
+    LaunchedEffect(doing) { buddy.phase = doing }
+    CompositionLocalProvider(LocalBuddy provides buddy) {
     SharedTransitionLayout { Box(Modifier.fillMaxSize().background(Prism.colors.background)) {
         val tabsHeight = TabBarHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // Hidden with its × until the person plays something new or opens the player; also steps aside while typing.
@@ -288,12 +315,6 @@ fun PrismRoot(
                 )
             }
         }
-        AnimatedVisibility(
-            banner != null,
-            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp),
-            enter = slideInVertically { -it } + fadeIn(),
-            exit = slideOutVertically { -it } + fadeOut(),
-        ) { Banner(lastBanner) }
         now?.let { n ->
             if (showPlayer && n.track.isVideo) VideoPlayerScreen(n, vm.playback, pip = false, onClose = closeVideo)
         }
@@ -311,6 +332,7 @@ fun PrismRoot(
         }
         fullscreen?.let { FullscreenVideo(it, onExit = browser::exitFullscreen) }
     } }
+    }
 
     analysis?.let { a ->
         AnalyzeSheet(
@@ -382,11 +404,33 @@ fun PrismRoot(
             onTour = { vm.welcome.value = Welcome.Guide(Spot.full) },
             onClose = ::closeWelcome,
         )
-        is Welcome.Guide -> TourOverlay(
+        is Welcome.Guide -> CompositionLocalProvider(LocalBuddy provides buddy) { TourOverlay(
             w.stops, onTab = { tab = it }, still = reducedMotion(prefs.reduceMotion),
             onEnd = { if (w.backToNews) vm.welcome.value = Welcome.News else closeWelcome() },
-        )
+        ) }
         null -> {}
+    }
+
+    // Over the app and the tour. A video, a page and the other tabs don't have a place for Ace, so it steps out.
+    if (started && editLanguage == null) BuddyLayer(
+        buddy, still = still,
+        seat = when {
+            welcome is Welcome.Guide -> Seat.TOUR
+            playerOpen -> Seat.PLAYER.takeIf { now?.track?.isVideo == false }
+            tab == Tab.DOWNLOADS -> Seat.HOME
+            tab == Tab.MUSIC -> Seat.MUSIC
+            else -> null
+        },
+    )
+
+    // Above Ace, so it never covers the words; the player and a fullscreen video still cover the banner.
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            banner != null && !playerOpen && fullscreen == null,
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp),
+            enter = slideInVertically { -it } + fadeIn(),
+            exit = slideOutVertically { -it } + fadeOut(),
+        ) { Banner(lastBanner) }
     }
 
     editLanguage?.let { LanguageEditor(it, onClose = { editLanguage = null }) }

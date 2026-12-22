@@ -106,7 +106,10 @@ fun TourOverlay(stops: List<Spot>, onTab: (Tab) -> Unit, still: Boolean, onEnd: 
                 .padding(horizontal = 20.dp).widthIn(max = 420.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp)).background(Prism.colors.card).padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 8.dp),
         ) {
-            Text(tr(stop.title), style = PrismType.title3, color = Prism.colors.label)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(stop.title), style = PrismType.title3, color = Prism.colors.label, modifier = Modifier.weight(1f))
+                dev.prism.android.buddy.BuddySeat(dev.prism.android.buddy.Seat.TOUR, 72.dp)
+            }
             Text(tr(stop.text), style = PrismType.body, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (stops.size > 1) Text(tr("{0} of {1}", i + 1, stops.size), style = PrismType.footnote, color = Prism.colors.secondaryLabel)

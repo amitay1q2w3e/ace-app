@@ -48,10 +48,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -101,6 +103,8 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit, s
     val closeAt = with(LocalDensity.current) { 110.dp.toPx() }
     val size by animateFloatAsState(if (now.isPlaying || still) 1f else 0.86f, spring(dampingRatio = 0.62f, stiffness = 260f), label = "cover")
     var dragging by remember { mutableStateOf(false) }
+    val buddy = dev.prism.android.buddy.LocalBuddy.current
+    androidx.compose.runtime.LaunchedEffect(buddy) { androidx.compose.runtime.snapshotFlow { drag.value }.collect { buddy?.redraw() } }
     var dragPos by remember { mutableFloatStateOf(0f) }
     var queueOpen by remember { mutableStateOf(false) }
     val sleep by SleepTimer.state.collectAsStateWithLifecycle()
@@ -142,6 +146,10 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit, s
                 }
             }
             Spacer(Modifier.weight(0.5f))
+            // Ace sits on the edge of the panel and dances to the song.
+            Box(Modifier.fillMaxWidth().height(0.dp).wrapContentHeight(Alignment.Bottom, unbounded = true), contentAlignment = Alignment.BottomEnd) {
+                dev.prism.android.buddy.BuddySeat(dev.prism.android.buddy.Seat.PLAYER, 96.dp, Modifier.padding(end = 8.dp).offset(y = 9.dp))
+            }
             // The controls sit on one glass panel over the blurred cover.
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(28.dp), onDark = true).padding(horizontal = 18.dp, vertical = 16.dp)) {
             Text(now.track.title, style = PrismType.title2.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)

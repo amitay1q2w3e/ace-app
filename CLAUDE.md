@@ -50,6 +50,15 @@ For motion inside the app. Video work follows `docs/MOTION_GRAPHICS_RULES.md` in
 **Stack:** native Android, Kotlin 2.1.21, Jetpack Compose (BOM 2025.06.01), AGP 8.10.1, minSdk 29, compile/target SDK 35.
 **Assets go in** `android/app/src/main/res/raw/`. Names: `a-z`, `0-9`, `_` only (`download_orb.riv` is `R.raw.download_orb`).
 
+### Ace the monkey (in the app now, no engine)
+- `android/.../buddy/`, plain Compose: `BuddyMotion` (springs), `BuddyArt` (drawing), `BuddyLayer` (its place), `BuddyBubble`.
+- One Ace for the whole app, drawn in one layer in `PrismRoot`. Screens only keep a free `BuddySeat`; when the seat
+  changes, Ace flies there. A new place is a new `Seat`, never a second Ace.
+- `buddyPhase()` maps app state to idle, searching, downloading, playing, paused, done, oops. A phase only moves spring targets.
+- Frames stop when it is hidden, in the background or asleep. Reduced motion: still pose.
+- Why not Rive: a `.riv` for release needs a Rive login, and the free plan adds a Rive splash. A later `.riv` can take the
+  same `phase` and `progress`.
+
 ### Engines (versions checked 2026-12-22)
 | Engine | Use for | Dependency | arm64 APK | Status |
 |---|---|---|---|---|

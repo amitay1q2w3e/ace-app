@@ -283,7 +283,7 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
                     }
                 }
             }
-            results == null -> item(key = "loading") { Loading() }
+            results == null -> item(key = "loading") { Loading(); dev.prism.android.buddy.BuddySearching() }
             results!!.isFailure -> item(key = "error") {
                 Failure(results!!.exceptionOrNull(), onRetry = { attempt++ })
             }
@@ -351,7 +351,7 @@ private fun PageView(
         }
         val p = page?.getOrNull()
         when {
-            page == null -> item(key = "loading") { Loading(); matching?.let { Note(it) } }
+            page == null -> item(key = "loading") { Loading(); dev.prism.android.buddy.BuddySearching(); matching?.let { Note(it) } }
             p == null -> item(key = "error") { Failure(page.exceptionOrNull(), onRetry, if (SpotifyImport.isId(opened.id)) tr("Couldn't open this Spotify link.") else tr("Couldn't reach YouTube Music.")) }
             else -> {
                 item(key = "header") {

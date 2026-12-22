@@ -56,6 +56,9 @@ Rebuild it with `tools/build-native.sh`; test it with `tools/test-torrent.sh`.
 
 ## Fonts and artwork
 
+Ace, the moving monkey (`buddy/BuddyArt.kt`), is drawn in code after the owner's own Ace logo. It uses no
+animation engine and no outside asset.
+
 The app uses Android's system font. The Ace logo and launcher icon
 (`res/mipmap-xxxhdpi/ic_launcher_foreground.webp`, `res/drawable-nodpi/ace_logo.webp`) are made
 from artwork supplied by the app's owner for this app. The status-bar lightning bolt

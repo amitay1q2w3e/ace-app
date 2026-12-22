@@ -293,3 +293,10 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 
 ### Privacy fix
 - The hidden page reader (Instagram, TikTok, Facebook, X) now has its own cookie store (WebView multi-profile), so a sign-in made in Browse is never used by it or sent with a download. On an old WebView without profiles it skips a site you are signed in to (yt-dlp is tried instead).
+
+### Next release: Ace the monkey (branch `claude/lucid-ptolemy-cixtex`, not released)
+- The monkey of the logo is now a moving character. It is one continuous scene: idle, searching, downloading (shows the
+  progress), playing, paused, done and failed flow into each other, and it flies between Home, Music, the player and the tour.
+- Music: headphones and dancing while a song plays, on the cover's corner in the player. Home: a short line beside it.
+- Drawn in Compose. No new library, asset or permission. English and Hebrew.
+- Checked with unit tests and rendered screens only. Not tried on a phone. Look at: smoothness, battery, the player swipe.
