@@ -41,10 +41,7 @@ object MediaCheck {
 /** What Android's own media reader found in a file. */
     data class Probe(val video: Boolean, val audio: Boolean, val durationUs: Long, val width: Int, val height: Int)
 
-    /**
-     * Opens [file] with Android's media reader. Null when the container is one it can't read
-     * (then the byte check alone decides); otherwise its streams, length and picture size.
-     */
+    /** Opens [file] with Android's media reader. Null when its container cannot be parsed. */
     fun probe(file: File): Probe? {
         val ex = MediaExtractor()
         return try {
@@ -73,12 +70,22 @@ object MediaCheck {
 
     /**
      * Throws [NotMediaException] unless [file] is real media of the wanted kind: not a text reply, not
-     * a few bytes, and (when Android can read the container) with a video stream for a video, a sound
-     * stream for audio. Returns what was found, so the real resolution can be shown.
+     * a few bytes, and with a parser-confirmed video stream for video or sound stream for audio.
+     * Parser uncertainty fails closed; the returned probe is used to show the actual resolution.
      */
-    fun requireMedia(file: File, wantVideo: Boolean, wantAudio: Boolean): Probe? {
+    fun requireMedia(file: File, wantVideo: Boolean, wantAudio: Boolean): Probe =
+        requireVerifiedMedia(file, wantVideo, wantAudio) { probe(file) }
+
+    internal fun requireVerifiedMedia(
+        file: File,
+        wantVideo: Boolean,
+        wantAudio: Boolean,
+        readProbe: () -> Probe?,
+    ): Probe {
         requireMedia(file)
-        val p = probe(file) ?: return null
+        val p = readProbe() ?: throw NotMediaException(
+            "Ace couldn't verify this media file on this phone. Nothing was saved. Try another quality or link.",
+        )
         val size = file.length()
         if (!p.video && !p.audio) throw NotMediaException("The file has no picture or sound ($size bytes). Nothing was saved. Analyze the link again.")
         if (wantVideo && !p.video) throw NotMediaException("The file has no picture, only sound. Nothing was saved. Try another quality.")
@@ -104,12 +111,15 @@ object MediaCheck {
     fun requireMedia(file: File) {
         val size = file.length()
         val head = file.inputStream().use { s -> ByteArray(512).let { b -> val n = s.read(b).coerceAtLeast(0); b.copyOf(n) } }
-        if (looksLikeMedia(head) && size >= 1024) return
-        if (looksLikeText(head)) {
+        val mediaSignature = looksLikeMedia(head)
+        if (!mediaSignature && looksLikeText(head)) {
             throw NotMediaException("The server sent a text reply ($size bytes) instead of the video. Nothing was saved. Analyze the link again.")
         }
         if (size < MIN_MEDIA_BYTES) {
             throw NotMediaException("The download was only $size bytes, too small to be a video. Nothing was saved. Analyze the link again.")
+        }
+        if (!mediaSignature) {
+            throw NotMediaException("The file doesn't have a recognizable media format. Nothing was saved. Analyze the link again.")
         }
     }
 }

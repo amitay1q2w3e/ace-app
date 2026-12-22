@@ -30,6 +30,27 @@ class NewFixesTest {
         f.delete()
     }
 
+    @Test fun parserUncertaintyAndUnknownLargeFilesAreRejected() {
+        val f = java.io.File.createTempFile("ace", ".mp4")
+        val header = byteArrayOf(0, 0, 0, 16, 'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte())
+        f.writeBytes(header + ByteArray(MediaCheck.MIN_MEDIA_BYTES.toInt() - header.size))
+        try {
+            val known = MediaCheck.Probe(video = true, audio = true, durationUs = 0, width = 640, height = 360)
+            assertEquals(known, MediaCheck.requireVerifiedMedia(f, wantVideo = true, wantAudio = false) { known })
+
+            val error = runCatching {
+                MediaCheck.requireVerifiedMedia(f, wantVideo = true, wantAudio = false) { null }
+            }.exceptionOrNull()
+            assertTrue(error is NotMediaException)
+            assertTrue(error!!.message!!.contains("couldn't verify"))
+
+            f.writeBytes(ByteArray(MediaCheck.MIN_MEDIA_BYTES.toInt()) { (it * 7 + 1).toByte() })
+            assertTrue(runCatching { MediaCheck.requireMedia(f) }.exceptionOrNull() is NotMediaException)
+        } finally {
+            f.delete()
+        }
+    }
+
     @Test fun playlistLinks() {
         assertTrue(Playlists.isPlaylistLink("https://www.youtube.com/playlist?list=PL123"))
         assertTrue(Playlists.isPlaylistLink("https://www.youtube.com/@someone/videos"))
