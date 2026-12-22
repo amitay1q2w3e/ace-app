@@ -8,7 +8,8 @@ following it keeps reviews fast.
 1. Open an issue first for anything larger than a small fix, so the approach can be
    agreed before code is written.
 2. Work on a topic branch (`muse/<topic>` for the team's AI assistants; a short
-   descriptive name otherwise). Never push directly to `main`.
+   descriptive name otherwise). Contributors do not push to `main`; the maintainer
+   agent (see `HANDOFF.md`) may, after the checks pass. Release files change only through a release.
 3. Keep each pull request to one topic. Update `PROGRESS.md` with a short factual
    note when the change is user-visible.
 4. Make sure the checks pass before asking for review:

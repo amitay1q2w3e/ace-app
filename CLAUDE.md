@@ -11,22 +11,21 @@ This file is the guide for any Claude Code session that works in this repository
 
 ## Start here, in this order
 1. `HANDOFF.md`: current state, how to build, test, render and deliver, and the known bugs with leads.
-2. `PROGRESS.md`: phase status. Update it at the end of every session.
-3. `docs/DUET_MASTER_PROMPT.md`: the product plan (phases 1-8, bugs A-D). Do **one phase per session**.
-   Phases 3-6 need the owner's OK on a plan first.
+2. `PROGRESS.md`: what each version changed. Add a few lines when you change the app.
+3. `docs/DUET_MASTER_PROMPT.md`: the old product plan, kept for reference. Its phases are not followed any more.
 4. `docs/MOTION_GRAPHICS_RULES.md`: the 8 tips. Read them before any video work.
 5. `tools/wan22/README.md`: read only when making AI video clips.
 
-A good first prompt: "Read CLAUDE.md, HANDOFF.md and PROGRESS.md, then start the next phase in docs/DUET_MASTER_PROMPT.md."
+A good first prompt: "Read HANDOFF.md, then do what I ask."
 
 ## Layout
 ```
-android/            the app (Gradle). README.md, BUILDING.md, THIRD_PARTY_NOTICES.md, 40 unit tests
+android/            the app (Gradle). README.md, BUILDING.md, THIRD_PARTY_NOTICES.md, unit tests
 promo-video/        Remotion project. src/cues.json is the one timeline for picture and sound
   sound/            build_audio.py (music + effects from cues), master.py (-14 LUFS, -1.2 dBTP)
 tools/wan22/        lium.py (GPU rent/watch/delete), decode_logs.py, job/ (runs on the GPU)
-tools/telegram/     tg.py: reads TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID from the environment
-docs/               DUET_MASTER_PROMPT.md (plan), MOTION_GRAPHICS_RULES.md (8 tips)
+tools/telegram/     tg.py (only when the owner asks; never for releases): reads TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID from the environment
+docs/               DUET_MASTER_PROMPT.md (old plan), MOTION_GRAPHICS_RULES.md (8 tips)
 HANDOFF.md, PROGRESS.md
 ```
 
@@ -49,9 +48,8 @@ python3 tools/wan22/lium.py rent tools/wan22/job        # then --yes, then watch
 - Do every step you can do yourself, without asking.
 - Ask first only for:
   - spending money, such as GPU rentals;
-  - anything public, destructive or involving secrets;
-  - the plan approvals the master prompt requires.
-- Commit and push at the end of every phase.
+  - anything public, destructive or involving secrets.
+- Commit and push when a piece of work is done.
 
 ## Rules (mandatory)
 - **Secrets never go in git, chat or logs.**

@@ -56,7 +56,7 @@ The APK is written to `app/build/outputs/apk/debug/`.
 ## Tests and checks
 
 ```sh
-./gradlew testReleaseUnitTest   # 40 unit tests: segmented downloader, yt-dlp option/progress parsing, browser link logic, cut-off conversions
+./gradlew testReleaseUnitTest   # unit tests
 ./gradlew lintRelease           # Android Lint (0 errors at release)
 ```
 
