@@ -262,7 +262,7 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Ace asks to show notifications when What's new or the tour is closed (Android 13 and newer), not only at the first download.
 - Phones on 3.0.11 to 3.1.0 still check every 12 hours until they have this version; older ones see the update when Ace is opened.
 
-## 3.2.0 (versionCode 25), on hold: more is to be added before release
+## 3.2.0 (versionCode 25)
 - Playlist import: several Spotify links at once, or a CSV file (`music/SongList.kt`: Playlist, Song, Artist; exporters' column names work too). Every list is matched on YouTube Music, queued with tags and covers, and becomes a playlist in My music that fills as songs are saved. At most 1000 songs at a time, and Spotify's page shows only the first 100 of a playlist. A report names the songs that weren't found. Importing a list again skips what is already saved.
 - Feedback (PR #4): "Report a bug / Suggest improvement" in Settings and on the Browse start page, and "Report this crash" on the safe screen. It opens the person's own email app; nothing is sent until they tap Send. Links and file paths are taken out of crash details first.
 - One bar on Home (the first tab, was Downloads): "What would you like?", one field, one big button. `search/Ask.kt` works out what was pasted or typed: YouTube, SoundCloud, Spotify, playlists, magnet and .torrent, several links, a plain site (opens in Browse), a question (Google in Browse), or words (Videos, Songs or Web, one tap each). Text shared to Ace without a link is searched too. Four doors below: Find music, Open a website, My files (was Library), Audiobooks.
