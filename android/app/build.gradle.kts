@@ -124,3 +124,9 @@ dependencies {
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
+
+// A test that never ends must fail the build and say which one it was, not hold the release for hours.
+tasks.withType<Test>().configureEach {
+    timeout.set(java.time.Duration.ofMinutes(12))
+    testLogging { events("started", "failed") }
+}
