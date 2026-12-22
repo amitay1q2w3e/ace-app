@@ -1,3 +1,4 @@
+import java.time.Duration
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -127,6 +128,6 @@ kotlin {
 
 // A test that never ends must fail the build and say which one it was, not hold the release for hours.
 tasks.withType<Test>().configureEach {
-    timeout.set(java.time.Duration.ofMinutes(12))
+    timeout.set(Duration.ofMinutes(12))
     testLogging { events("started", "failed") }
 }
