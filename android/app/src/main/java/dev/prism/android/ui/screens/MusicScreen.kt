@@ -1,5 +1,12 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.ui.components.reducedMotion
+import dev.prism.android.ui.components.CoverGlow
+import dev.prism.android.ui.components.PlayPauseIcon
+import dev.prism.android.ui.components.PlayingBars
+import dev.prism.android.ui.components.pressable
+import dev.prism.android.ui.components.Entering
+import dev.prism.android.ui.components.enter
 import dev.prism.android.lang.tr
 import dev.prism.android.lang.trn
 import dev.prism.android.tour.Spot
@@ -101,17 +108,22 @@ fun MusicScreen(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Unit) 
     val now by vm.nowPlaying.collectAsStateWithLifecycle()
     val link by vm.musicLink.collectAsStateWithLifecycle()
     LaunchedEffect(link) { if (link != null) mode = 1 }
-    dev.prism.android.ui.components.MusicIntro(now?.track?.artwork, dev.prism.android.ui.components.reducedMotion(prefs.reduceMotion)) {
+    val part by vm.musicPart.collectAsStateWithLifecycle()
+    LaunchedEffect(part) { part?.let { mode = it; vm.musicPart.value = null } }
+    val still = reducedMotion(prefs.reduceMotion)
+    // The cover that plays colours the top of the screen.
+    CoverGlow(now?.track?.artwork, still)
+    Entering(mode, still) {
         when (mode) {
             1 -> GetMusicScreen(vm, bottomPadding, header = modes)
             2 -> AudiobooksScreen(vm, bottomPadding, onOpenPlayer, header = modes)
-            else -> MyMusic(vm, bottomPadding, onOpenPlayer, modes)
+            else -> MyMusic(vm, bottomPadding, onOpenPlayer, modes, still)
         }
     }
 }
 
 @Composable
-private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Unit, modes: @Composable () -> Unit) {
+private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Unit, modes: @Composable () -> Unit, still: Boolean) {
     val music = vm.music
     val songs by music.songs.collectAsStateWithLifecycle()
     val playlists by music.playlists.collectAsStateWithLifecycle()
@@ -151,6 +163,7 @@ private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Un
         null -> tr("Music") to songs.filter(match)
     }
 
+    Entering(listOf(section, open), still) {
     LazyColumn(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
         contentPadding = PaddingValues(bottom = bottomPadding + 28.dp),
@@ -172,7 +185,7 @@ private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Un
             item(key = "now") {
                 Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().themedGlass(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onOpenPlayer).padding(10.dp),
+                        .pressable(onClick = onOpenPlayer).padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     dev.prism.android.ui.components.Thumb(n.track.artwork, null, Kind.AUDIO, Modifier.size(44.dp), corner = 8.dp)
@@ -181,9 +194,9 @@ private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Un
                         Text(if (n.isPlaying) tr("Now playing") else tr("Paused"), style = PrismType.caption, color = Prism.colors.accent)
                         Text(n.track.title, style = PrismType.body, color = Prism.colors.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
-                    Icon(
-                        if (n.isPlaying) AceIcons.Pause else AceIcons.PlayArrow, if (n.isPlaying) tr("Pause") else tr("Play"), tint = Prism.colors.label,
-                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { vm.playback.toggle() }.padding(9.dp),
+                    PlayPauseIcon(
+                        n.isPlaying, Prism.colors.label,
+                        Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable { vm.playback.toggle() }.padding(9.dp),
                     )
                 }
             }
@@ -217,7 +230,7 @@ private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Un
         if (showSongs) {
             if (list.isNotEmpty()) {
                 item(key = "play") {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.enter().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillButton(tr("Play"), onClick = { play(list) }, icon = AceIcons.PlayArrow)
                         PillButton(tr("Shuffle"), onClick = { play(list, shuffle = true) }, icon = AceIcons.Shuffle, filled = false)
                         val o = open
@@ -268,6 +281,7 @@ private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Un
             }
         }
     }
+    }
 
     addTo?.let { s ->
         AlertDialog(
@@ -302,8 +316,14 @@ private fun MyMusic(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Un
 @Composable
 private fun SongRow(s: Song, playing: Boolean, music: MusicLibrary, onClick: () -> Unit, onAdd: () -> Unit, vm: MainViewModel, onRemove: (() -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Thumb(s.art, null, Kind.AUDIO, Modifier.size(48.dp), corner = 6.dp)
+    Row(Modifier.fillMaxWidth().enter().pressable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(contentAlignment = Alignment.Center) {
+            Thumb(s.art, null, Kind.AUDIO, Modifier.size(52.dp), corner = 10.dp)
+            if (playing) Box(Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                val live by vm.nowPlaying.collectAsStateWithLifecycle()
+                PlayingBars(live?.isPlaying == true, androidx.compose.ui.graphics.Color.White, Modifier.size(22.dp))
+            }
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -328,7 +348,7 @@ private fun SongRow(s: Song, playing: Boolean, music: MusicLibrary, onClick: () 
 
 @Composable
 private fun GroupLine(title: String, subtitle: String, art: String?, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().enter().pressable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Thumb(art, null, Kind.AUDIO, Modifier.size(56.dp), corner = 8.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

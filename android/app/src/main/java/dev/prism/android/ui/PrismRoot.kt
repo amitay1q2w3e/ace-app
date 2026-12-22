@@ -1,5 +1,10 @@
 package dev.prism.android.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import dev.prism.android.ui.components.LanguageEditor
 import dev.prism.android.ui.components.LanguageDialog
 import dev.prism.android.lang.Lang
@@ -90,7 +95,7 @@ import kotlinx.coroutines.withContext
 
 private val MiniPlayerHeight = 66.dp
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable
 fun PrismRoot(
     vm: MainViewModel, browser: BrowserController, tabRequests: StateFlow<Tab?>, onTabHandled: () -> Unit,
@@ -140,6 +145,10 @@ fun PrismRoot(
     }
     val musicLink by vm.musicLink.collectAsStateWithLifecycle()
     LaunchedEffect(musicLink) { if (musicLink != null) { tab = Tab.MUSIC; showPlayer = false } }
+    val openWeb by vm.openWeb.collectAsStateWithLifecycle()
+    LaunchedEffect(openWeb) { openWeb?.let { tab = Tab.BROWSE; showPlayer = false; browser.load(it); vm.openWeb.value = null } }
+    val musicPart by vm.musicPart.collectAsStateWithLifecycle()
+    LaunchedEffect(musicPart) { if (musicPart != null) { tab = Tab.MUSIC; showPlayer = false } }
 
     LaunchedEffect(request) {
         request?.let {
@@ -238,7 +247,11 @@ fun PrismRoot(
         return
     }
 
-    Box(Modifier.fillMaxSize().background(Prism.colors.background)) {
+    val still = reducedMotion(prefs.reduceMotion)
+    // The song stays while its player slides away.
+    var lastNow by remember { mutableStateOf(now) }
+    now?.let { lastNow = it }
+    SharedTransitionLayout { Box(Modifier.fillMaxSize().background(Prism.colors.background)) {
         val tabsHeight = TabBarHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // Hidden with its × until the person plays something new or opens the player; also steps aside while typing.
         val keyboard = WindowInsets.isImeVisible
@@ -250,6 +263,7 @@ fun PrismRoot(
                 onOpenLibrary = { tab = Tab.LIBRARY },
                 onOpen = { t -> if (t.status == Status.COMPLETED) actions.open(t) },
                 onPaste = { readClipboard(context) },
+                onBrowse = { tab = Tab.BROWSE },
             )
             Tab.BROWSE -> BrowserScreen(browser, vm, bottom)
             Tab.LIBRARY -> LibraryScreen(vm, bottom, actions)
@@ -259,7 +273,18 @@ fun PrismRoot(
             })
         }
         TabBar(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter), badge = active)
-        if (mini) MiniPlayer(now!!, vm.playback, onOpen = { showPlayer = true }, onClose = { miniClosed = true; vm.playback.stop() }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = tabsHeight + 6.dp))
+        AnimatedVisibility(
+            mini, Modifier.align(Alignment.BottomCenter).padding(bottom = tabsHeight + 6.dp),
+            enter = if (still) EnterTransition.None else slideInVertically(spring(0.8f, 380f)) { it } + fadeIn(),
+            exit = if (still) ExitTransition.None else slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
+        ) {
+            lastNow?.let { n ->
+                MiniPlayer(
+                    n, vm.playback, onOpen = { showPlayer = true }, onClose = { miniClosed = true; vm.playback.stop() },
+                    cover = if (still) Modifier else Modifier.sharedElement(rememberSharedContentState("cover"), this),
+                )
+            }
+        }
         AnimatedVisibility(
             banner != null,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp),
@@ -267,13 +292,22 @@ fun PrismRoot(
             exit = slideOutVertically { -it } + fadeOut(),
         ) { Banner(lastBanner) }
         now?.let { n ->
-            if (showPlayer) {
-                if (n.track.isVideo) VideoPlayerScreen(n, vm.playback, pip = false, onClose = closeVideo)
-                else NowPlayingScreen(n, vm.playback, onClose = { showPlayer = false })
+            if (showPlayer && n.track.isVideo) VideoPlayerScreen(n, vm.playback, pip = false, onClose = closeVideo)
+        }
+        AnimatedVisibility(
+            playerOpen && now?.track?.isVideo == false,
+            enter = if (still) EnterTransition.None else slideInVertically(spring(0.9f, 340f)) { it } + fadeIn(tween(160)),
+            exit = if (still) ExitTransition.None else slideOutVertically(spring(1f, 420f)) { it } + fadeOut(tween(220)),
+        ) {
+            lastNow?.let { n ->
+                NowPlayingScreen(
+                    n, vm.playback, onClose = { showPlayer = false }, still = still,
+                    cover = if (still) Modifier else Modifier.sharedElement(rememberSharedContentState("cover"), this),
+                )
             }
         }
         fullscreen?.let { FullscreenVideo(it, onExit = browser::exitFullscreen) }
-    }
+    } }
 
     analysis?.let { a ->
         AnalyzeSheet(
@@ -288,6 +322,8 @@ fun PrismRoot(
             onClassic = vm::analyzeClassic,
             onOpenResult = vm::openResult,
             onSearch = vm::search,
+            onWeb = vm::askWeb,
+            onSongs = { vm.closeAnalysis(); vm.askSongs(it) },
             canGoBack = vm.canGoBackToResults,
             onBack = { vm.backToResults() },
             onUpdateEngine = {

@@ -155,7 +155,7 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                 // The grid already insets its content by 16 dp; shift the title back so it lines up with the other tabs.
                 // (Compose rejects negative padding, so this must be an offset.)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LargeTitleHeader(tr("Library"), Modifier.offset(x = (-16).dp).weight(1f))
+                    LargeTitleHeader(tr("My files"), Modifier.offset(x = (-16).dp).weight(1f))
                     if (all.isNotEmpty()) {
                         Text(
                             if (selecting) tr("Done") else tr("Select"), style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent,
@@ -430,7 +430,7 @@ private fun StorageAssistant(
                 }
                 if (r.old.isNotEmpty()) line(trn(r.old.size, "{0} old download", "{0} old downloads", r.old.size), tr("Finished more than 90 days ago · {0}", Format.bytes(r.old.sumOf { it.savedSize })), tr("Select")) { onSelect(r.old.map { it.id }) }
                 if (r.missing.isNotEmpty()) line(trn(r.missing.size, "{0} missing file", "{0} missing files", r.missing.size), tr("Deleted in another app; only the list entry is left"), tr("Remove")) { onForgetMissing(r.missing.map { it.id }) }
-                if (r.incomplete.isNotEmpty()) line(trn(r.incomplete.size, "{0} unfinished download", "{0} unfinished downloads", r.incomplete.size), tr("Failed, canceled or paused (see Downloads)"), tr("Clear")) { onClearIncomplete() }
+                if (r.incomplete.isNotEmpty()) line(trn(r.incomplete.size, "{0} unfinished download", "{0} unfinished downloads", r.incomplete.size), tr("Failed, canceled or paused (see Home)"), tr("Clear")) { onClearIncomplete() }
                 Spacer(Modifier.height(8.dp))
                 Text(tr("Select puts the files in a selection so you can look before deleting. Clear removes failed and canceled entries only."), style = PrismType.caption, color = Prism.colors.secondaryLabel)
             }

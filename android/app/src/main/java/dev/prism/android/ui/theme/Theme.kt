@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
  * Ace's colours, taken from its logo: neon pink, teal, violet and amber on deep purple.
  * The layout and type stay iOS-like; the light theme is tinted lavender, the dark one is the
  * logo's night purple. Label, secondary label, accent, orange and red text meet WCAG AA (4.5:1)
- * on the background and on cards in both themes; tertiary label is only for hints.
+ * on the background and on cards in both themes; so does the tertiary label, which is for hints.
  */
 @Immutable
 data class PrismColors(
@@ -58,12 +58,12 @@ object Brand {
 }
 
 val LightColors = PrismColors(
-    background = Color(0xFFF5F2FA),
+    background = Color(0xFFFCFAFF),
     card = Color(0xFFFFFFFF),
     elevated = Color(0xFFFFFFFF),
     label = Color(0xFF1A1030),
-    secondaryLabel = Color(0xFF6B6380),
-    tertiaryLabel = Color(0x80433A5C),
+    secondaryLabel = Color(0xFF575069),
+    tertiaryLabel = Color(0xFF756D88),
     separator = Color(0xFFDCD5E8),
     fill = Color(0x2E7B6F99),
     accent = Color(0xFFC03486),
@@ -79,8 +79,8 @@ val DarkColors = PrismColors(
     card = Color(0xFF1F1439),
     elevated = Color(0xFF2A1D4B),
     label = Color(0xFFFFFFFF),
-    secondaryLabel = Color(0x99EEE8FF),
-    tertiaryLabel = Color(0x4DEEE8FF),
+    secondaryLabel = Color(0xCCEEE8FF),
+    tertiaryLabel = Color(0x99EEE8FF),
     separator = Color(0xFF3A2D5E),
     fill = Color(0x5C8A7AB8),
     accent = Color(0xFFF0449A),
@@ -109,16 +109,16 @@ private class Style(private val ltr: TextStyle) {
 }
 
 object PrismType {
-    val largeTitle by Style(TextStyle(fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.25.sp))
+    val largeTitle by Style(TextStyle(fontSize = 32.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.25.sp))
     val title2 by Style(TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold))
     val title3 by Style(TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold))
     val headline by Style(TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold))
     val body by Style(TextStyle(fontSize = 17.sp, lineHeight = 22.sp))
     val callout by Style(TextStyle(fontSize = 16.sp, lineHeight = 21.sp))
-    val subhead by Style(TextStyle(fontSize = 15.sp, lineHeight = 20.sp))
-    val footnote by Style(TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
-    val caption by Style(TextStyle(fontSize = 12.sp, lineHeight = 16.sp))
-    val caption2 by Style(TextStyle(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium))
+    val subhead by Style(TextStyle(fontSize = 16.sp, lineHeight = 21.sp))
+    val footnote by Style(TextStyle(fontSize = 14.sp, lineHeight = 19.sp))
+    val caption by Style(TextStyle(fontSize = 13.sp, lineHeight = 17.sp))
+    val caption2 by Style(TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium))
 }
 
 val LocalPrismColors = staticCompositionLocalOf { LightColors }

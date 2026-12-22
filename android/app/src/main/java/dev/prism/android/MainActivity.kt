@@ -133,7 +133,10 @@ class MainActivity : ComponentActivity() {
                     return
                 }
                 if (url == null) {
-                    vm.show(dev.prism.android.lang.tr("There's no link in what was shared"))
+                    if (text.isBlank()) return vm.show(dev.prism.android.lang.tr("There's no link in what was shared"))
+                    // Words, such as a song's name from another app: Ace looks for them.
+                    tabRequests.value = Tab.DOWNLOADS
+                    vm.ask(text.trim().replace('\n', ' ').take(200))
                     return
                 }
                 tabRequests.value = Tab.DOWNLOADS

@@ -1,5 +1,9 @@
 package dev.prism.android.ui.components
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.graphicsLayer
 import dev.prism.android.lang.tr
 import dev.prism.android.tour.Spot
@@ -100,15 +104,15 @@ fun LargeTitleHeader(title: String, modifier: Modifier = Modifier, trailing: @Co
         modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        Text(title, style = PrismType.largeTitle, color = Prism.colors.label, modifier = Modifier.weight(1f))
+        Text(title, style = PrismType.largeTitle, color = Prism.colors.label, modifier = Modifier.weight(1f).semantics { heading() })
         trailing()
     }
 }
 
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(start = 36.dp, end = 24.dp, top = 22.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text.uppercase(), style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.weight(1f))
+    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = PrismType.headline, color = Prism.colors.label, modifier = Modifier.weight(1f).semantics { heading() })
         trailing()
     }
 }
@@ -209,7 +213,7 @@ fun PillButton(
             .clip(RoundedCornerShape(if (large) 14.dp else 50.dp))
             .background(bg)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (large) 20.dp else 14.dp, vertical = if (large) 15.dp else 7.dp),
+            .padding(horizontal = if (large) 20.dp else 14.dp, vertical = if (large) 12.dp else 8.dp).heightIn(min = if (large) 32.dp else 26.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -217,7 +221,7 @@ fun PillButton(
             Icon(icon, null, tint = fg, modifier = Modifier.size(if (large) 20.dp else 16.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, style = if (large) PrismType.headline else PrismType.subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = fg, maxLines = 1)
+        Text(text, style = if (large) PrismType.headline else PrismType.subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = fg, maxLines = if (large) 2 else 1)
     }
 }
 
@@ -229,7 +233,7 @@ fun CircleIconButton(
     modifier: Modifier = Modifier,
     tint: Color = Prism.colors.accent,
     background: Color = Prism.colors.fill,
-    size: Dp = 34.dp,
+    size: Dp = 40.dp,
 ) {
     Box(
         modifier.size(size).clip(CircleShape).background(background).clickable(role = Role.Button, onClickLabel = contentDescription, onClick = onClick),
@@ -246,20 +250,21 @@ fun SegmentedControl(
     spots: Map<Int, dev.prism.android.tour.Spot> = emptyMap(),
 ) {
     val thumb = if (Prism.colors.isDark) Color(0xFF6B5B9A) else Color.White
-    BoxWithConstraints(modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(9.dp)).background(Prism.colors.fill).padding(2.dp)) {
+    val grow = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(modifier.fillMaxWidth().height(44.dp * grow.coerceAtMost(1.5f)).clip(RoundedCornerShape(12.dp)).background(Prism.colors.fill).padding(2.dp)) {
         val w = maxWidth / options.size
-        val x by animateFloatAsState(selected.toFloat(), spring(dampingRatio = 0.85f, stiffness = 600f), label = "segment")
-        Box(Modifier.offset { IntOffset((w * x).roundToPx(), 0) }.width(w).fillMaxSize().clip(RoundedCornerShape(7.dp)).background(thumb))
+        val x by animateFloatAsState(selected.toFloat(), spring(dampingRatio = 0.75f, stiffness = 480f), label = "segment")
+        Box(Modifier.offset { IntOffset((w * x).roundToPx(), 0) }.width(w).fillMaxSize().clip(RoundedCornerShape(10.dp)).background(thumb))
         Row(Modifier.fillMaxSize()) {
             options.forEachIndexed { i, label ->
                 Box(
-                    Modifier.weight(1f).fillMaxSize().clickable(
-                        interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
+                    Modifier.weight(1f).fillMaxSize().selectable(
+                        i == selected, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
                     ) { onSelect(i) }.then(spots[i]?.let { Modifier.spot(it) } ?: Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        label, maxLines = 1,
+                        label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = PrismType.footnote.copy(fontWeight = if (i == selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium),
                         color = Prism.colors.label,
                     )
@@ -390,14 +395,14 @@ fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
 // ---- Navigation -------------------------------------------------------------------------
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    DOWNLOADS("Downloads", AceIcons.Download),
+    DOWNLOADS("Home", AceIcons.Home),
     BROWSE("Browse", AceIcons.Explore),
-    LIBRARY("Library", AceIcons.VideoLibrary),
+    LIBRARY("My files", AceIcons.VideoLibrary),
     MUSIC("Music", AceIcons.LibraryMusic),
     SETTINGS("Settings", AceIcons.Settings),
 }
 
-val TabBarHeight = 56.dp
+val TabBarHeight = 64.dp
 
 private val Tab.spot get() = when (this) {
     Tab.DOWNLOADS -> Spot.TAB_DOWNLOADS
@@ -413,13 +418,16 @@ fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier
     // Opaque: without a real backdrop blur, a see-through bar shows sharp ghosts of the text scrolling under it.
     Column(modifier.fillMaxWidth().background(Prism.colors.card).windowInsetsPadding(WindowInsets.navigationBars)) {
         HorizontalDivider(thickness = 0.5.dp, color = Prism.colors.separator)
+        // Five names must fit side by side: they grow with the phone's text size up to a point.
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val small = if (scale > 1.2f) 1.2f / scale else 1f
         Row(Modifier.fillMaxWidth().height(TabBarHeight)) {
             Tab.entries.forEach { tab ->
                 val on = tab == selected
-                val color = if (on) Prism.colors.accent else Brand.gray
+                val color = if (on) Prism.colors.accent else Prism.colors.secondaryLabel
                 Column(
-                    Modifier.weight(1f).fillMaxSize().clickable(
-                        interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
+                    Modifier.weight(1f).fillMaxSize().selectable(
+                        on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
                     ) { onSelect(tab) }.spot(tab.spot),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -434,7 +442,7 @@ fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier
                         }
                     }
                     Spacer(Modifier.height(2.dp))
-                    Text(tr(tab.label), style = PrismType.caption2, color = color)
+                    Text(tr(tab.label), style = PrismType.caption2.copy(fontSize = PrismType.caption2.fontSize * small), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -1,5 +1,8 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.ui.components.AceLogo
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import dev.prism.android.lang.Lang
 import dev.prism.android.lang.tr
 import dev.prism.android.lang.trn
@@ -90,6 +93,7 @@ fun DownloadsScreen(
     onOpenLibrary: () -> Unit,
     onOpen: (DownloadTask) -> Unit,
     onPaste: () -> String?,
+    onBrowse: () -> Unit,
 ) {
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     val clip by vm.clip.collectAsStateWithLifecycle()
@@ -102,12 +106,20 @@ fun DownloadsScreen(
     val canClear = unfinished.any { it.status == Status.FAILED || it.status == Status.CANCELED }
     val now = rememberNow()
 
+    // A soft glow of Ace's colours behind the top, so the first screen is bright and friendly.
+    val glow = if (Prism.colors.isDark) listOf(Color(0xFF3B1A66), Color(0xFF1D2A5C)) else listOf(Color(0xFFFFD9EA), Color(0xFFD8ECFF))
+    Box(
+        Modifier.fillMaxWidth().height(360.dp).background(Brush.horizontalGradient(glow))
+            .background(Brush.verticalGradient(listOf(Prism.colors.background.copy(alpha = 0f), Prism.colors.background))),
+    )
     LazyColumn(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
         contentPadding = PaddingValues(bottom = bottomPadding + 28.dp),
     ) {
         item(key = "header") {
-            LargeTitleHeader(tr("Downloads")) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                AceLogo(Modifier.size(44.dp))
+                Spacer(Modifier.weight(1f))
                 if (!net.online) {
                     Row(
                         Modifier.padding(bottom = 8.dp, end = 4.dp).clip(RoundedCornerShape(50)).background(Prism.colors.orange.copy(alpha = 0.15f))
@@ -128,27 +140,21 @@ fun DownloadsScreen(
             draft?.let { d -> BatchDialog(d, onAdd = { vm.batchDraft.value = null; vm.downloadBatch(it) }, onDismiss = { vm.batchDraft.value = null }) }
             work?.let { Text(it, style = PrismType.footnote, color = Prism.colors.accent, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) }
         }
-        item(key = "link") { LinkBar(
-            onSubmit = vm::analyze, onPaste = onPaste, searches = prefs.search,
-            online = if (prefs.search && prefs.onlineSuggestions && prefs.searchSite == "youtube") dev.prism.android.search.Suggestions::youTube else null,
-            titles = { tasks.asSequence().filter { it.status == Status.COMPLETED }.map { it.title }.distinct().take(200).toList() },
-        ) }
         item(key = "clip") {
             AnimatedVisibility(clip != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                clip?.let { ClipCard(it, onAnalyze = { vm.analyze(it) }, onDismiss = vm::dismissClip) }
+                clip?.let { CopiedLink(it, onGo = { vm.ask(it) }, onDismiss = vm::dismissClip) }
             }
         }
-        if (tasks.isEmpty()) {
-            item(key = "empty") {
-                EmptyState(
-                    tr("Nothing downloading"),
-                    tr("Paste a link above, or share one to Ace from any app. Videos, music and files all work."),
-                    Modifier.padding(top = 24.dp),
-                )
-            }
+        item(key = "link") {
+            HomeBar(
+                onAsk = vm::ask, onVideos = { vm.search(it, prefs.searchSite) }, onSongs = vm::askSongs, onWeb = vm::askWeb,
+                onPaste = onPaste, searches = prefs.search,
+                online = if (prefs.search && prefs.onlineSuggestions && prefs.searchSite == "youtube") dev.prism.android.search.Suggestions::youTube else null,
+                titles = { tasks.asSequence().filter { it.status == Status.COMPLETED }.map { it.title }.distinct().take(200).toList() },
+            )
         }
         if (unfinished.isNotEmpty()) {
-            item(key = "h-active") { SectionHeader(tr("In progress")) }
+            item(key = "h-active") { SectionHeader(tr("Downloading now")) }
             items(unfinished, key = { it.id }) { task ->
                 TaskCard(task, prefs, net, vm, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 5.dp))
             }
@@ -168,6 +174,9 @@ fun DownloadsScreen(
                 }
             }
         }
+        item(key = "doors") {
+            HomeDoors(onMusic = { vm.musicPart.value = 1 }, onWeb = onBrowse, onFiles = onOpenLibrary, onBooks = { vm.musicPart.value = 2 })
+        }
     }
 }
 
@@ -178,82 +187,16 @@ private fun Modifier.combinedClick(onClick: () -> Unit, onLongClick: (() -> Unit
 @Composable
 private fun HeaderMenu(canPause: Boolean, canResume: Boolean, canClear: Boolean, vm: MainViewModel) {
     var open by remember { mutableStateOf(false) }
+    val file = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { it?.let(vm::openTorrentFile) }
     Box(Modifier.padding(bottom = 6.dp)) {
         CircleIconButton(AceIcons.MoreHoriz, tr("More"), onClick = { open = true })
         DropdownMenu(open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(tr("Add many links")) }, leadingIcon = { Icon(AceIcons.Checklist, null) }, onClick = { open = false; vm.batchDraft.value = "" })
+            DropdownMenuItem(text = { Text(tr("Open a torrent file")) }, leadingIcon = { Icon(AceIcons.Folder, null) }, onClick = { open = false; runCatching { file.launch(arrayOf("*/*")) } })
             if (canPause) DropdownMenuItem(text = { Text(tr("Pause all")) }, leadingIcon = { Icon(AceIcons.Pause, null) }, onClick = { open = false; vm.pauseAll() })
             if (canResume) DropdownMenuItem(text = { Text(tr("Resume all")) }, leadingIcon = { Icon(AceIcons.PlayArrow, null) }, onClick = { open = false; vm.resumeAll() })
             if (canClear) DropdownMenuItem(text = { Text(tr("Clear failed and canceled")) }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { open = false; vm.clearUnfinished() })
         }
-    }
-}
-
-@Composable
-private fun LinkBar(
-    onSubmit: (String) -> Unit,
-    onPaste: () -> String?,
-    searches: Boolean,
-    online: ((String) -> List<String>)?,
-    titles: () -> List<String>,
-) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var focused by remember { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val recent by remember { dev.prism.android.data.RecentSearches.flow(context, dev.prism.android.data.RecentSearches.LINK) }.collectAsStateWithLifecycle()
-    fun submit() {
-        if (text.isBlank()) return
-        focus.clearFocus()
-        onSubmit(text)
-        text = ""
-    }
-    Column {
-    Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().spot(Spot.LINK).clip(RoundedCornerShape(12.dp)).background(Prism.colors.card)
-            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(AceIcons.Link, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(10.dp))
-        BasicTextField(
-            value = text,
-            onValueChange = { text = it },
-            singleLine = true,
-            textStyle = PrismType.body.copy(color = Prism.colors.label),
-            cursorBrush = SolidColor(Prism.colors.accent),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-            keyboardActions = KeyboardActions(onGo = { submit() }),
-            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
-            decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (text.isEmpty()) Text(tr("Paste a link or search"), style = PrismType.body, color = Prism.colors.tertiaryLabel, maxLines = 1)
-                    inner()
-                }
-            },
-        )
-        Spacer(Modifier.width(8.dp))
-        if (text.isEmpty()) {
-            PillButton(tr("Paste"), onClick = { onPaste()?.takeIf { it.isNotBlank() }?.let { onSubmit(it) } }, icon = AceIcons.ContentPaste, filled = false)
-        } else {
-            CircleIconButton(AceIcons.ArrowUpward, tr("Analyze"), onClick = ::submit, tint = androidx.compose.ui.graphics.Color.White, background = Prism.colors.accent, size = 32.dp)
-        }
-    }
-    // Recent searches when the bar is empty, suggestions while typing words (not links).
-    if (searches && focused) {
-        val where = dev.prism.android.search.SearchContext.DOWNLOADS
-        val sugg by dev.prism.android.ui.components.rememberSuggestions(
-            text, where, recent, online,
-            local = { titles().map { dev.prism.android.search.Suggestion(it, dev.prism.android.search.SuggestionKind.LOCAL, tr("Downloaded")) } },
-        )
-        dev.prism.android.ui.components.SuggestionList(
-            sugg, where, text,
-            onPick = { s -> focus.clearFocus(); text = ""; onSubmit(s.value) },
-            onFill = { s -> text = s.value + " " },
-            onRemove = { s -> dev.prism.android.data.RecentSearches.remove(context, dev.prism.android.data.RecentSearches.LINK, s.text) },
-            onClearHistory = { dev.prism.android.data.RecentSearches.clear(context, dev.prism.android.data.RecentSearches.LINK) },
-        )
-    }
     }
 }
 
@@ -281,27 +224,6 @@ private fun BatchDialog(initial: String, onAdd: (String) -> Unit, onDismiss: () 
         confirmButton = { androidx.compose.material3.TextButton(onClick = { onAdd(text) }, enabled = count > 0) { Text(tr("Add")) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
-}
-
-@Composable
-private fun ClipCard(url: String, onAnalyze: () -> Unit, onDismiss: () -> Unit) {
-    Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Prism.colors.accent.copy(alpha = 0.10f))
-            .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Prism.colors.accent), contentAlignment = Alignment.Center) {
-            Icon(AceIcons.ContentPaste, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(19.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(tr("Link on your clipboard"), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
-            Text(url.removePrefix("https://").removePrefix("http://"), style = PrismType.subhead, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(8.dp))
-        PillButton(tr("Analyze"), onClick = onAnalyze)
-        CircleIconButton(AceIcons.Close, tr("Dismiss"), onClick = onDismiss, tint = Prism.colors.secondaryLabel, background = androidx.compose.ui.graphics.Color.Transparent, size = 32.dp)
-    }
 }
 
 /** What a task is doing, in words. */

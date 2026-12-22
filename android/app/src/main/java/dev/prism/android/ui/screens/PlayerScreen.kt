@@ -1,5 +1,10 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.ui.components.PlayPauseIcon
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import dev.prism.android.lang.tr
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -78,15 +83,16 @@ fun VideoPlayerScreen(now: NowPlaying, playback: Playback, pip: Boolean, onClose
 
 /** The bar above the tabs while something plays. Tap it for the full player. */
 @Composable
-fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    val progress = if (now.durationMs > 0) (now.positionMs.toFloat() / now.durationMs).coerceIn(0f, 1f) else 0f
+fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, cover: Modifier = Modifier) {
+    // Moves on evenly between the twice-a-second updates.
+    val progress by animateFloatAsState(if (now.durationMs > 0) (now.positionMs.toFloat() / now.durationMs).coerceIn(0f, 1f) else 0f, tween(500, easing = LinearEasing), label = "position")
     Column(
         modifier.padding(horizontal = 8.dp).fillMaxWidth().shadow(10.dp, RoundedCornerShape(18.dp))
             .themedGlass(RoundedCornerShape(18.dp))
             .clickable(onClick = onOpen),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Thumb(now.track.artwork, null, if (now.track.isVideo) Kind.VIDEO else Kind.AUDIO, Modifier.size(42.dp), corner = 6.dp)
+            Thumb(now.track.artwork, null, if (now.track.isVideo) Kind.VIDEO else Kind.AUDIO, cover.size(44.dp), corner = 10.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(now.track.title, style = PrismType.subhead, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -94,9 +100,8 @@ fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, onClose:
                     Text(it, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Icon(
-                if (now.isPlaying) AceIcons.Pause else AceIcons.PlayArrow, if (now.isPlaying) tr("Pause") else tr("Play"),
-                tint = Prism.colors.label, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { playback.toggle() }.padding(9.dp),
+            PlayPauseIcon(
+                now.isPlaying, Prism.colors.label, Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { playback.toggle() }.padding(9.dp),
             )
             if (now.queue.size > 1) {
                 Icon(

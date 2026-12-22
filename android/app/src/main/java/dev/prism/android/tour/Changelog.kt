@@ -11,6 +11,9 @@ object Changelog {
 
     val all = listOf(
         Version("3.2.0", listOf(
+            Change("One simple bar on Home: paste any link or type anything, and Ace works out what to do.", Spot.LINK),
+            Change("Saving takes one tap: the video, or only the sound. Bigger buttons and clearer text everywhere."),
+            Change("Music moves better: the cover grows into the player, and you can pull the player down to close it.", Spot.TAB_MUSIC),
             Change("Ace speaks Hebrew. Pick your language when Ace opens, or in Settings."),
             Change("Make your own language: write your own words, in any language or with emoji, for every text in Ace."),
             Change("Updates take one tap. On Wi-Fi, Ace gets the new version ready before you tap."),

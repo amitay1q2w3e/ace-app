@@ -1,5 +1,10 @@
 package dev.prism.android.ui.components
 
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.Crossfade
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,7 +52,8 @@ fun Modifier.themedGlass(shape: Shape, strength: Float = 1f): Modifier =
 @Composable
 fun GlassBackdrop(artwork: String?, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit = {}) {
     val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    Box(modifier.background(Color(0xFF0B0B0E))) {
+    val bare = artwork.isNullOrBlank()
+    Box(modifier.background(Color(0xFF0B0B0E)).then(if (bare) Modifier.background(Brush.verticalGradient(listOf(Color(0xFF8A2A78), Color(0xFF3B1F7A), Color(0xFF130A26)))) else Modifier)) {
         if (!artwork.isNullOrBlank()) {
             AsyncImage(
                 model = artwork, contentDescription = null, contentScale = ContentScale.Crop,
@@ -66,5 +72,19 @@ fun GlassBackdrop(artwork: String?, modifier: Modifier = Modifier, content: @Com
             ),
         )
         content()
+    }
+}
+
+/** The playing song's cover as a soft light behind the top of the Music tab. Needs Android 12 for the blur. */
+@Composable
+fun CoverGlow(artwork: String?, still: Boolean) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val floor = Prism.colors.background
+    Crossfade(artwork?.takeIf { it.isNotBlank() }, animationSpec = tween(if (still) 0 else 700), label = "glow") { art ->
+        if (art != null) Box(Modifier.fillMaxWidth().height(320.dp).clipToBounds()) {
+            AsyncImage(art, null, contentScale = ContentScale.Crop, alpha = 0.55f, modifier = Modifier.matchParentSize().scale(1.4f).blur(60.dp))
+            // Kept light (or dark) enough for the title and the buttons on it.
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(floor.copy(alpha = 0.62f), floor.copy(alpha = 0.8f), floor))))
+        }
     }
 }

@@ -1,5 +1,29 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.ui.components.pressable
+import dev.prism.android.ui.components.PlayPauseIcon
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.AnimatedContent
 import dev.prism.android.lang.tr
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.shadow
@@ -63,7 +87,11 @@ private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
+fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit, still: Boolean = false, cover: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val drag = remember { Animatable(0f) }
+    val closeAt = with(LocalDensity.current) { 110.dp.toPx() }
+    val size by animateFloatAsState(if (now.isPlaying || still) 1f else 0.86f, spring(dampingRatio = 0.62f, stiffness = 260f), label = "cover")
     var dragging by remember { mutableStateOf(false) }
     var dragPos by remember { mutableFloatStateOf(0f) }
     var queueOpen by remember { mutableStateOf(false) }
@@ -72,7 +100,12 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
     val duration = now.durationMs.coerceAtLeast(1)
     val shown = if (dragging) dragPos else now.positionMs.toFloat() / duration
 
-    GlassBackdrop(now.track.artwork, Modifier.fillMaxSize().clickable(enabled = false) {}) {
+    // Pulling the player down closes it, as on other players.
+    val pull = Modifier.draggable(
+        rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } }, Orientation.Vertical,
+        onDragStopped = { v -> if (drag.value > closeAt || v > 1800f) onClose() else drag.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 380f)) },
+    )
+    GlassBackdrop(now.track.artwork, Modifier.graphicsLayer { translationY = drag.value }.fillMaxSize().pointerInput(Unit) { detectTapGestures {} }.then(pull)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon(AceIcons.KeyboardArrowDown, tr("Close player"), onClose)
@@ -83,10 +116,21 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
                 RoundIcon(AceIcons.QueueMusic, tr("Queue"), { queueOpen = true })
             }
             Spacer(Modifier.weight(0.6f))
-            Thumb(
-                now.track.artwork, null, Kind.AUDIO,
-                Modifier.fillMaxWidth().aspectRatio(1f).shadow(24.dp, RoundedCornerShape(20.dp)).glass(RoundedCornerShape(20.dp), onDark = true).padding(6.dp), corner = 16.dp,
-            )
+            // The cover rests smaller while paused, and the next song's cover slides in from its side.
+            Box(cover.fillMaxWidth().aspectRatio(1f).graphicsLayer { scaleX = size; scaleY = size }) {
+                AnimatedContent(
+                    now.index to now.track, label = "song", contentKey = { it.second.id },
+                    transitionSpec = {
+                        if (still) EnterTransition.None togetherWith ExitTransition.None else {
+                            val side = if (targetState.first >= initialState.first) 1 else -1
+                            (slideInHorizontally(spring(0.85f, 320f)) { it / 3 * side } + fadeIn(tween(220)) + scaleIn(tween(260), 0.92f)) togetherWith
+                                (slideOutHorizontally(tween(220)) { -it / 3 * side } + fadeOut(tween(160)))
+                        }
+                    },
+                ) { (_, t) ->
+                    Thumb(t.artwork, null, Kind.AUDIO, Modifier.fillMaxSize().shadow(24.dp, RoundedCornerShape(24.dp)).glass(RoundedCornerShape(24.dp), onDark = true).padding(5.dp), corner = 20.dp)
+                }
+            }
             Spacer(Modifier.weight(0.5f))
             // The controls sit on one glass panel over the blurred cover.
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(28.dp), onDark = true).padding(horizontal = 18.dp, vertical = 16.dp)) {
@@ -110,10 +154,10 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
                 RoundIcon(AceIcons.SkipPrevious, tr("Previous"), playback::previous, size = 52)
                 Box(
                     Modifier.size(72.dp).shadow(12.dp, CircleShape).clip(CircleShape)
-                        .background(Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.82f)))).clickable { playback.toggle() },
+                        .background(Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.82f)))).pressable { playback.toggle() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(if (now.isPlaying) AceIcons.Pause else AceIcons.PlayArrow, if (now.isPlaying) tr("Pause") else tr("Play"), tint = Color.Black, modifier = Modifier.size(38.dp))
+                    PlayPauseIcon(now.isPlaying, Color.Black, Modifier.size(38.dp))
                 }
                 RoundIcon(AceIcons.SkipNext, tr("Next"), playback::next, size = 52)
                 RoundIcon(
@@ -216,11 +260,11 @@ private fun LyricsSheet(now: NowPlaying, playback: Playback, onDismiss: () -> Un
 }
 
 @Composable
-private fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false, size: Int = 44) {
+private fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false, size: Int = 48) {
     Icon(
         icon, label, tint = if (on) Brand.teal else Color.White,
         modifier = Modifier.size(size.dp).then(if (on) Modifier.glass(CircleShape, onDark = true, strength = 0.9f) else Modifier.clip(CircleShape))
-            .clickable(onClick = onClick).padding((size / 5).dp),
+            .pressable(onClick = onClick).padding((size / 5).dp),
     )
 }
 

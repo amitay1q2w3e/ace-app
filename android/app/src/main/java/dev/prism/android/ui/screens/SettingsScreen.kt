@@ -248,11 +248,11 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 vm.show(tr("Pages visited cleared"))
             })
         }
-        SectionFooter(tr("Type words instead of a link to find videos or songs. Tap a result to pick its quality. Search history and pages visited stay on this phone. With online suggestions on, the letters you type go to the search service (DuckDuckGo in Browse, YouTube in the link bar, YouTube Music in Get music); Library and My Music suggestions never leave the phone."))
+        SectionFooter(tr("Type words instead of a link to find videos or songs. Tap a result to pick its quality. Search history and pages visited stay on this phone. With online suggestions on, the letters you type go to the search service (DuckDuckGo in Browse, YouTube in the link bar, YouTube Music in Get music); My files and My Music suggestions never leave the phone."))
 
         SectionHeader(tr("WhatsApp Status"))
         GroupCard {
-            GroupRow(tr("Show Status saver in Library"), icon = AceIcons.PhotoLibrary, iconColor = Brand.deepTeal) {
+            GroupRow(tr("Show Status saver in My files"), icon = AceIcons.PhotoLibrary, iconColor = Brand.deepTeal) {
                 PrismSwitch(prefs.statusSaver) { on -> vm.updatePrefs { it.copy(statusSaver = on) } }
             }
             if (prefs.statusTreeUri.isNotEmpty()) {

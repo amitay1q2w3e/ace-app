@@ -116,6 +116,14 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
     // A Spotify link pasted in Downloads or shared to Ace lands here.
     val link by vm.musicLink.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(link) { link?.let { stack = listOf(Opened(MusicKind.PLAYLIST, it, "")); vm.musicLink.value = null } }
+    // Words from the bar on Home.
+    val asked by vm.musicSearch.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(asked) {
+        asked?.let {
+            stack = emptyList(); kindIdx = 0; query = it; submitted = it; vm.musicSearch.value = null
+            RecentSearches.add(vm.getApplication(), RecentSearches.MUSIC, it)
+        }
+    }
     var matching by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.leaveMusicSearch() } }
     if (opened != null) {
@@ -205,6 +213,7 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
         if (submitted.isNotBlank() && YtMusic.pageIdOf(submitted) == null && "spotify" !in submitted) RecentSearches.add(context, RecentSearches.MUSIC, submitted)
     }
 
+    dev.prism.android.ui.components.Entering(listOf(submitted, kindIdx, batch, results == null, home == null), dev.prism.android.ui.components.reducedMotion(prefs.reduceMotion)) {
     LazyColumn(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
         state = listState,
@@ -302,6 +311,7 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
                 if (more) item(key = "more") { MoreButton { batch++ } }
             }
         }
+    }
     }
 }
 

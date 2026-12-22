@@ -108,7 +108,7 @@ fun OnlineScreen(vm: MainViewModel, bottomPadding: Dp, onPlay: (Track) -> Unit, 
         item(key = "head", span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CircleIconButton(AceIcons.ArrowBackIosNew, tr("Back to Library"), onClick = onClose, background = Color.Transparent, size = 40.dp)
+                    CircleIconButton(AceIcons.ArrowBackIosNew, tr("Back to My files"), onClick = onClose, background = Color.Transparent, size = 40.dp)
                     Column(Modifier.weight(1f)) {
                         Text(tr("Free films"), style = PrismType.title2.copy(fontWeight = FontWeight.Bold), color = Prism.colors.label)
                         Text(tr("Public-domain and freely shared, from the Internet Archive"), style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 2)

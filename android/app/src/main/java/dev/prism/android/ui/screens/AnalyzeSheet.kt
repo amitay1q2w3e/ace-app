@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.trn
 import dev.prism.android.lang.Lang
 import dev.prism.android.lang.tr
 import dev.prism.android.ui.icons.AceIcons
@@ -85,6 +86,8 @@ fun AnalyzeSheet(
     onClassic: (String) -> Unit = {},
     onOpenResult: (String) -> Unit = {},
     onSearch: (String, String) -> Unit = { _, _ -> },
+    onWeb: (String) -> Unit = {},
+    onSongs: (String) -> Unit = {},
     canGoBack: Boolean = false,
     onBack: () -> Unit = {},
 ) {
@@ -112,8 +115,8 @@ fun AnalyzeSheet(
                 is Analysis.Playlist -> PlaylistChoice(analysis.info, prefs, onDownloadPlaylist)
                 is Analysis.Page -> PageChoice(analysis.media, prefs, onDownloadPage, onClassic)
                 is Analysis.Torrent -> TorrentChoice(analysis.info, onDownloadTorrent)
-                is Analysis.Search -> SearchChoice(analysis, prefs, onOpenResult, onSearch, onDownloadPlaylist)
-                is Analysis.Failed -> Failed(analysis, onRetry, onUpdateEngine)
+                is Analysis.Search -> SearchChoice(analysis, prefs, onOpenResult, onSearch, onDownloadPlaylist, onWeb, onSongs)
+                is Analysis.Failed -> Failed(analysis, onRetry, onUpdateEngine, onWeb)
             }
         }
     }
@@ -176,6 +179,18 @@ private fun MediaChoice(info: MediaInfo, prefs: Prefs, onDownload: (MediaInfo, Q
         }
     }
     if (info.url.startsWith("http://", ignoreCase = true)) NotEncrypted()
+    // Two plain choices first; every size and format is one tap further.
+    var more by rememberSaveable(info.url) { mutableStateOf(false) }
+    val video = defaultVideo ?: videos.firstOrNull()
+    val sound = defaultAudio ?: audios.firstOrNull()
+    if (!more) {
+        TwoChoices(
+            video = video?.let { v -> { onDownload(info, v) } }, videoDetail = video?.let(::optionLine).orEmpty(),
+            sound = sound?.let { a -> { onDownload(info, a) } }, soundDetail = sound?.let(::optionLine).orEmpty(),
+            soundFirst = preset?.kind == Kind.AUDIO, onMore = if (info.options.size > listOfNotNull(video, sound).size) ({ more = true }) else null,
+        )
+        return
+    }
     if (hasBoth) {
         SegmentedControl(
             listOf(tr("Video"), tr("Audio only")), tab,
@@ -205,6 +220,30 @@ private fun MediaChoice(info: MediaInfo, prefs: Prefs, onDownload: (MediaInfo, Q
             style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
         )
+    }
+}
+
+private fun optionLine(o: QualityOption) = listOf(Lang.any(o.label), if (o.sizeBytes > 0) Format.bytes(o.sizeBytes) else "").filter { it.isNotBlank() }.joinToString(" · ")
+
+/** "Save the video" or "Only the sound": one tap starts the download. */
+@Composable
+private fun TwoChoices(
+    video: (() -> Unit)?, videoDetail: String, sound: (() -> Unit)?, soundDetail: String,
+    soundFirst: Boolean, onMore: (() -> Unit)?, moreText: String = tr("More choices"),
+) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val v: @Composable (Boolean) -> Unit = { main ->
+            if (video != null) if (main) BigButton(tr("Save the video"), AceIcons.Movie, detail = videoDetail, onClick = video) else BigSecondButton(tr("Save the video"), AceIcons.Movie, detail = videoDetail, onClick = video)
+        }
+        val a: @Composable (Boolean) -> Unit = { main ->
+            if (sound != null) if (main) BigButton(tr("Only the sound"), AceIcons.MusicNote, detail = soundDetail, onClick = sound) else BigSecondButton(tr("Only the sound"), AceIcons.MusicNote, detail = soundDetail, onClick = sound)
+        }
+        if (soundFirst || video == null) { a(true); v(false) } else { v(true); a(false) }
+        if (onMore != null) Text(
+            moreText, style = PrismType.headline, color = Prism.colors.accent, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onMore).padding(14.dp),
+        )
+        Text(tr("It's saved on your phone. You'll find it in My files."), style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -267,7 +306,7 @@ private fun FileChoice(a: Analysis.File, onDownloadFile: (Analysis.File) -> Unit
 }
 
 @Composable
-private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine: () -> Unit) {
+private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine: () -> Unit, onWeb: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(AceIcons.ErrorOutline, null, tint = Prism.colors.red, modifier = Modifier.size(44.dp))
         Spacer(Modifier.height(12.dp))
@@ -281,6 +320,12 @@ private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine
         }
         Text(a.url, style = PrismType.caption, color = Prism.colors.tertiaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
+        val torrent = a.url.startsWith("magnet:") || a.url.startsWith("content:")
+        if (!torrent) {
+            val link = a.url.startsWith("http", ignoreCase = true)
+            BigButton(if (link) tr("Open the page") else tr("Search the web"), AceIcons.Explore, detail = if (link) tr("Press play there and Ace offers to save it") else "") { onWeb(a.url) }
+            Spacer(Modifier.height(12.dp))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PillButton(tr("Try again"), onClick = { onRetry(a.url) }, icon = AceIcons.Refresh, filled = false)
             if ("Update the video engine" in a.message || "Update it in Settings" in a.message) PillButton(tr("Update engine"), onClick = onUpdateEngine, icon = AceIcons.SystemUpdate)
@@ -298,6 +343,15 @@ private fun PlaylistChoice(info: PlaylistInfo, prefs: Prefs, onDownload: (Playli
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(info.title, style = PrismType.headline, color = Prism.colors.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(info.site, tr("{0} items", info.entries.size), tr("{0} picked", picked.size)).joinToString(" · "), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+    }
+    var choose by rememberSaveable(info.title) { mutableStateOf(false) }
+    if (!choose) {
+        TwoChoices(
+            video = { onDownload(info, false) }, videoDetail = trn(info.entries.size, "{0} video", "All {0} videos", info.entries.size),
+            sound = { onDownload(info, true) }, soundDetail = trn(info.entries.size, "{0} song", "All {0}, as music", info.entries.size),
+            soundFirst = prefs.preset == "music" || info.site == "SoundCloud", onMore = { choose = true }, moreText = tr("Choose which ones"),
+        )
+        return
     }
     SegmentedControl(listOf(tr("Video"), tr("Audio only")), audio, onSelect = { audio = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -341,6 +395,7 @@ private fun PlaylistChoice(info: PlaylistInfo, prefs: Prefs, onDownload: (Playli
 private fun SearchChoice(
     a: Analysis.Search, prefs: Prefs,
     onOpen: (String) -> Unit, onSearch: (String, String) -> Unit, onDownload: (PlaylistInfo, Boolean) -> Unit,
+    onWeb: (String) -> Unit, onSongs: (String) -> Unit,
 ) {
     val info = a.info
     var selecting by rememberSaveable(a.url, a.site) { mutableStateOf(false) }
@@ -348,7 +403,11 @@ private fun SearchChoice(
     var audio by rememberSaveable(a.url) { mutableIntStateOf(if (a.site == "soundcloud") 1 else 0) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text("“${a.url}”", style = PrismType.headline, color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(tr("{0} results on {1}", info.entries.size, info.site ?: "YouTube"), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+        Text(if (info.entries.isEmpty()) tr("{0} results on {1}", 0, info.site ?: "YouTube") else tr("Tap the one you want"), style = PrismType.subhead, color = Prism.colors.secondaryLabel)
+    }
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillButton(tr("Songs"), onClick = { onSongs(a.url) }, icon = AceIcons.MusicNote, filled = false)
+        PillButton(tr("Web"), onClick = { onWeb(a.url) }, icon = AceIcons.Explore, filled = false)
     }
     SegmentedControl(
         listOf("YouTube", "SoundCloud"), if (a.site == "soundcloud") 1 else 0,
@@ -405,9 +464,6 @@ private fun SearchChoice(
             style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
         )
-    } else {
-        Text(tr("Tap a result to choose its quality."), style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp))
     }
 }
 
@@ -438,6 +494,14 @@ private fun PageChoice(m: PageMedia, prefs: Prefs, onDownload: (PageMedia, PageV
             Spacer(Modifier.height(3.dp))
             Text(tr("{0} · read from the page", m.site), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
         }
+    }
+    var more by rememberSaveable(m.pageUrl) { mutableStateOf(false) }
+    if (!more) {
+        TwoChoices(
+            video = { onDownload(m, default, false) }, videoDetail = if (default.height > 0) "${default.height}p" else tr("Original"),
+            sound = { onDownload(m, default, true) }, soundDetail = "M4A", soundFirst = prefs.preset == "music", onMore = { more = true },
+        )
+        return
     }
     SegmentedControl(listOf(tr("Video"), tr("Audio only")), tab, onSelect = { tab = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
     if (tab == 0) {

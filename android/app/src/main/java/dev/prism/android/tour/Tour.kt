@@ -24,11 +24,11 @@ import dev.prism.android.ui.components.Tab
 
 /** A real button or row of the app the tour can light up: the tab it is on, and what to say about it. */
 enum class Spot(val tab: Tab, val title: String, val text: String) {
-    LINK(Tab.DOWNLOADS, "Paste a link", "Copy a link in any app, tap Paste, and pick the quality. Magnet links work too, and you can type words to search."),
-    TAB_DOWNLOADS(Tab.DOWNLOADS, "Downloads", "Everything you save shows here while it downloads. You can pause, resume or cancel it."),
+    LINK(Tab.DOWNLOADS, "Start here", "Paste any link, or type what you want: a song, a video, a question. Ace works out what it is."),
+    TAB_DOWNLOADS(Tab.DOWNLOADS, "Home", "What you are saving shows here. You can pause, resume or cancel it."),
     TAB_BROWSE(Tab.BROWSE, "Browse", "Open a site inside Ace. When a video plays, a Download button appears."),
     SITES(Tab.BROWSE, "Your sites", "Tap a site to open it. Tap Edit to add your own or remove one."),
-    TAB_LIBRARY(Tab.LIBRARY, "Library", "Your finished files: play, share or delete them."),
+    TAB_LIBRARY(Tab.LIBRARY, "My files", "Your finished files: play, share or delete them."),
     FILMS(Tab.LIBRARY, "Free films", "Classic films and cartoons to watch now or save."),
     TAB_MUSIC(Tab.MUSIC, "Music", "A full music player for the songs on your phone."),
     GET_MUSIC(Tab.MUSIC, "Get music", "Find songs, albums and artists, or paste a public Spotify playlist link. Tap a song to hear it, or the arrow to save it."),

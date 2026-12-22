@@ -1,5 +1,6 @@
 package dev.prism.android.ui
 
+import dev.prism.android.search.Ask
 import dev.prism.android.lang.Lang
 import dev.prism.android.lang.tr
 import dev.prism.android.lang.trn
@@ -204,6 +205,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** A Spotify link waiting for Get music to open it. */
     val musicLink = MutableStateFlow<String?>(null)
 
+    /** An address for the Browse tab to open, a search for Get music, or a part of Music to show (0 mine, 1 get, 2 audiobooks). */
+    val openWeb = MutableStateFlow<String?>(null)
+    val musicSearch = MutableStateFlow<String?>(null)
+    val musicPart = MutableStateFlow<Int?>(null)
+
+    /** Whatever was put in the bar on Home, or shared to Ace: Ace works out what it is. */
+    fun ask(text: String) {
+        when (Ask.what(text)) {
+            Ask.What.NOTHING -> Unit
+            Ask.What.MANY_LINKS -> batchDraft.value = text
+            Ask.What.SITE -> openWeb.value = Ask.address(text)
+            Ask.What.QUESTION -> openWeb.value = Ask.web(text)
+            Ask.What.WORDS -> if (prefs.value.search) analyze(text) else openWeb.value = Ask.web(text)
+            else -> analyze(text)
+        }
+    }
+
+    fun askSongs(text: String) { musicSearch.value = text.trim(); musicPart.value = 1 }
+    fun askWeb(text: String) { closeAnalysis(); openWeb.value = if (Ask.what(text).let { it == Ask.What.WORDS || it == Ask.What.QUESTION }) Ask.web(text) else Ask.address(text) }
+
     fun analyze(text: String) {
         if (dev.prism.android.music.SpotifyImport.idsOf(text).size > 1) return importLinks(text)
         dev.prism.android.music.SpotifyImport.idOf(text)?.let { if (_clip.value == text) _clip.value = null; musicLink.value = it; return }
@@ -275,6 +296,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (now is Analysis.Loading && now.url == url) _analysis.value = result
     }
 
+    @androidx.annotation.VisibleForTesting internal fun showForTest(a: Analysis) { _analysis.value = a }
+
     fun closeAnalysis() {
         lastSearch = null
         analyzeJob?.cancel()
@@ -286,7 +309,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val before = tasks.value.size
         val task = downloads.addMedia(info, option)
         closeAnalysis()
-        show(if (tasks.value.size > before) tr("Added to Downloads") else tr("Already in Downloads"))
+        show(if (tasks.value.size > before) tr("Download started") else tr("You already have this one"))
         if (option.kind == Kind.VIDEO) watchWhileSaving(task) {
             MediaEngine.watchLinks(getApplication(), info.url, option.height, prefs.value.youtubePoToken).uri()
         }
@@ -334,7 +357,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadPlaylist(info: PlaylistInfo, audio: Boolean) {
         val n = downloads.addPlaylist(info, audio, prefs.value)
         closeAnalysis()
-        show(if (n > 0) tr("Added {0} to Downloads", n) else tr("Already in Downloads"))
+        show(if (n > 0) tr("Downloading {0} items", n) else tr("You already have this one"))
     }
 
     /** Saves a video found on a post's page; [audio] keeps only its sound. */
@@ -342,7 +365,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val before = tasks.value.size
         val task = downloads.addPage(m, choice, audio)
         closeAnalysis()
-        show(if (tasks.value.size > before) tr("Added to Downloads") else tr("Already in Downloads"))
+        show(if (tasks.value.size > before) tr("Download started") else tr("You already have this one"))
         if (!audio) watchWhileSaving(task) { choice.url }
     }
 
@@ -385,7 +408,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val before = tasks.value.size
         val task = downloads.addFile(a.url, a.probe, a.kind)
         closeAnalysis()
-        show(if (tasks.value.size > before) tr("Added to Downloads") else tr("Already in Downloads"))
+        show(if (tasks.value.size > before) tr("Download started") else tr("You already have this one"))
         if (a.kind == Kind.VIDEO) watchWhileSaving(task) { a.url }
     }
 
@@ -395,7 +418,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val before = tasks.value.size
         downloads.addTorrent(info, files)
         closeAnalysis()
-        show(if (tasks.value.size > before) tr("Added to Downloads") else tr("Already in Downloads"))
+        show(if (tasks.value.size > before) tr("Download started") else tr("You already have this one"))
     }
 
     /** A .torrent file opened from another app. */
@@ -418,7 +441,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Every part of an audiobook, saved as its MP3. */
     fun downloadBook(b: dev.prism.android.online.Audiobook, parts: List<dev.prism.android.online.Chapter>) {
         val n = downloads.addBook(b, parts)
-        show(if (n == 0) tr("Already in Downloads") else trn(n, "Saving {0}: {1} part", "Saving {0}: {1} parts", b.title.take(60), n))
+        show(if (n == 0) tr("You already have this one") else trn(n, "Saving {0}: {1} part", "Saving {0}: {1} parts", b.title.take(60), n))
     }
 
     /** Songs from Get music: queued as audio with their tags and cover. */
@@ -426,7 +449,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val n = downloads.addMusic(items, prefs.value, collection)
         show(
             when {
-                n == 0 -> tr("Already in Downloads")
+                n == 0 -> tr("You already have this one")
                 n == 1 -> tr("Downloading “{0}”", items.first().title)
                 else -> tr("Downloading {0} songs", n)
             }
@@ -601,7 +624,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadList(name: String, items: List<dev.prism.android.music.MusicItem>) {
         viewModelScope.launch {
             val n = addList(name, items)
-            show(if (n == 0) tr("Already in Downloads") else trn(n, "Downloading {0} song to the playlist “{1}”", "Downloading {0} songs to the playlist “{1}”", n, name.take(40)))
+            show(if (n == 0) tr("You already have this one") else trn(n, "Downloading {0} song to the playlist “{1}”", "Downloading {0} songs to the playlist “{1}”", n, name.take(40)))
         }
     }
 
@@ -627,7 +650,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             result.onSuccess { albums ->
                 var n = 0
                 for (a in albums) n += downloads.addMusic(a.tracks, prefs.value, a.title)
-                show(if (n == 0) tr("Already in Downloads") else tr("Downloading {0} albums · {1} songs", albums.size, n))
+                show(if (n == 0) tr("You already have this one") else tr("Downloading {0} albums · {1} songs", albums.size, n))
             }.onFailure { show(tr("Couldn't read the albums. {0}", it.message?.take(80)?.let(Lang::any) ?: "")) }
         }
     }
