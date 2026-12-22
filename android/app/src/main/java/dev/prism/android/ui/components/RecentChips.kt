@@ -1,5 +1,6 @@
 package dev.prism.android.ui.components
 
+import dev.prism.android.lang.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +37,7 @@ fun RecentChips(recent: List<String>, onPick: (String) -> Unit, onRemove: (Strin
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item(key = "icon") { Icon(AceIcons.History, "Recent searches", tint = Prism.colors.secondaryLabel, modifier = Modifier.size(18.dp)) }
+        item(key = "icon") { Icon(AceIcons.History, tr("Recent searches"), tint = Prism.colors.secondaryLabel, modifier = Modifier.size(18.dp)) }
         items(recent, key = { it }) { q ->
             Row(
                 Modifier.clip(RoundedCornerShape(16.dp)).background(Prism.colors.fill).clickable { onPick(q) }
@@ -46,7 +47,7 @@ fun RecentChips(recent: List<String>, onPick: (String) -> Unit, onRemove: (Strin
                 Text(q, style = PrismType.subhead, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
                 Spacer(Modifier.width(2.dp))
                 Icon(
-                    AceIcons.Close, "Forget", tint = Prism.colors.secondaryLabel,
+                    AceIcons.Close, tr("Forget"), tint = Prism.colors.secondaryLabel,
                     modifier = Modifier.size(24.dp).clip(CircleShape).clickable { onRemove(q) }.padding(5.dp),
                 )
             }

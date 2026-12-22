@@ -1,5 +1,7 @@
 package dev.prism.android.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import dev.prism.android.lang.tr
 import dev.prism.android.tour.Spot
 import dev.prism.android.tour.spot
 import dev.prism.android.ui.icons.AceIcons
@@ -308,7 +310,8 @@ fun SpectrumProgress(
     }
     val shimmer = rememberInfiniteTransition(label = "shimmer")
     val sweep by shimmer.animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart), label = "sweep")
-    Canvas(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50))) {
+    val mirror = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
+    Canvas(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(50)).graphicsLayer { scaleX = mirror }) {
         val r = CornerRadius(size.height / 2, size.height / 2)
         drawRoundRect(track, cornerRadius = r)
         val brush: Brush = solid?.let { Brush.linearGradient(listOf(it, it)) } ?: spectrumBrush(size.width)
@@ -422,7 +425,7 @@ fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Box {
-                        Icon(tab.icon, tab.label, tint = color, modifier = Modifier.size(26.dp))
+                        Icon(tab.icon, tr(tab.label), tint = color, modifier = Modifier.size(26.dp))
                         if (tab == Tab.DOWNLOADS && badge > 0) {
                             Box(
                                 Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp).size(17.dp).clip(CircleShape).background(Prism.colors.red),
@@ -431,7 +434,7 @@ fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier
                         }
                     }
                     Spacer(Modifier.height(2.dp))
-                    Text(tab.label, style = PrismType.caption2, color = color)
+                    Text(tr(tab.label), style = PrismType.caption2, color = color)
                 }
             }
         }

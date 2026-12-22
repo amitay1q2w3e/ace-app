@@ -11,6 +11,9 @@ object Changelog {
 
     val all = listOf(
         Version("3.2.0", listOf(
+            Change("Ace speaks Hebrew. Pick your language when Ace opens, or in Settings."),
+            Change("Make your own language: write your own words, in any language or with emoji, for every text in Ace."),
+            Change("Updates take one tap. On Wi-Fi, Ace gets the new version ready before you tap."),
             Change("Paste one or more Spotify playlist links in Get music: every song downloads at once, and each list becomes a playlist in My music.", Spot.GET_MUSIC),
             Change("Have a song list in a file (CSV)? Get music can download all of it."),
             Change("Report a bug or send an idea from Settings. It opens your own email app."),

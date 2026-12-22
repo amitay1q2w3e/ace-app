@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -120,32 +121,32 @@ fun AudiobooksScreen(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> U
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { search(field.trim()) }),
                     modifier = Modifier.weight(1f),
-                    decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (field.isEmpty()) Text("Search books or writers", style = PrismType.body, color = Prism.colors.secondaryLabel); inner() } },
+                    decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (field.isEmpty()) Text(tr("Search books or writers"), style = PrismType.body, color = Prism.colors.secondaryLabel); inner() } },
                 )
-                if (field.isNotEmpty()) CircleIconButton(AceIcons.Cancel, "Clear", onClick = { field = ""; search("") }, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 32.dp)
+                if (field.isNotEmpty()) CircleIconButton(AceIcons.Cancel, tr("Clear"), onClick = { field = ""; search("") }, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 32.dp)
             }
         }
         if (query.isEmpty() && places.isNotEmpty()) {
-            item(key = "h-continue") { Heading("Continue listening") }
+            item(key = "h-continue") { Heading(tr("Continue listening")) }
             items(places.take(5), key = { "c" + it.book.id }) { p ->
-                BookRow(p.book, "Part ${p.chapter + 1} of ${p.chapters} · ${Format.clock(p.positionMs / 1000)}", onRemove = { Audiobooks.forget(context, p.book.id) }) { open = p.book }
+                BookRow(p.book, tr("Part {0} of {1} · {2}", p.chapter + 1, p.chapters, Format.clock(p.positionMs / 1000)), onRemove = { Audiobooks.forget(context, p.book.id) }) { open = p.book }
             }
         }
-        item(key = "h-books") { Heading(if (query.isEmpty()) "Popular" else "Results for “$query”") }
+        item(key = "h-books") { Heading(if (query.isEmpty()) tr("Popular") else tr("Results for “{0}”", query)) }
         items(books, key = { it.id }) { b -> BookRow(b, b.author) { open = b } }
         item(key = "foot") {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 when {
                     loading -> CircularProgressIndicator(Modifier.size(28.dp), color = Prism.colors.accent)
                     failed -> Offline { attempt++ }
-                    books.isEmpty() -> Text("No books found. Try other words.", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
-                    more -> PillButton("More books", onClick = { page++ }, filled = false)
+                    books.isEmpty() -> Text(tr("No books found. Try other words."), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                    more -> PillButton(tr("More books"), onClick = { page++ }, filled = false)
                 }
             }
         }
         item(key = "credit") {
             Text(
-                "Public-domain books read by LibriVox volunteers, from the Internet Archive.", style = PrismType.footnote, color = Prism.colors.tertiaryLabel,
+                tr("Public-domain books read by LibriVox volunteers, from the Internet Archive."), style = PrismType.footnote, color = Prism.colors.tertiaryLabel,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
             )
         }
@@ -167,7 +168,7 @@ private fun BookPage(vm: MainViewModel, b: Audiobook, place: BookPlace?, bottomP
             Row(Modifier.clickable(onClick = onBack).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(AceIcons.ArrowBackIosNew, null, tint = Prism.colors.accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Audiobooks", style = PrismType.body, color = Prism.colors.accent)
+                Text(tr("Audiobooks"), style = PrismType.body, color = Prism.colors.accent)
             }
         }
         item(key = "book") {
@@ -182,13 +183,13 @@ private fun BookPage(vm: MainViewModel, b: Audiobook, place: BookPlace?, bottomP
             got == null -> item(key = "loading") { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Prism.colors.accent) } }
             list == null -> item(key = "error") { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Offline { attempt++ } } }
             list.isEmpty() -> item(key = "none") {
-                Text("This book has nothing to play. Try another one.", style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
+                Text(tr("This book has nothing to play. Try another one."), style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
             }
             else -> {
                 item(key = "play") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
-                        PillButton(if (place != null) "Continue" else "Listen", onClick = { play(list, place?.chapter ?: 0) }, icon = AceIcons.PlayArrow)
-                        PillButton("Save the book", onClick = { vm.downloadBook(b, list) }, icon = AceIcons.Download, filled = false)
+                        PillButton(if (place != null) tr("Continue") else tr("Listen"), onClick = { play(list, place?.chapter ?: 0) }, icon = AceIcons.PlayArrow)
+                        PillButton(tr("Save the book"), onClick = { vm.downloadBook(b, list) }, icon = AceIcons.Download, filled = false)
                     }
                 }
                 items(list, key = { it.number }) { c ->
@@ -211,8 +212,8 @@ private fun Heading(text: String) =
 @Composable
 private fun Offline(onRetry: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Couldn't reach the Internet Archive. Check your connection.", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
-        TextButton(onClick = onRetry) { Text("Try again") }
+        Text(tr("Couldn't reach the Internet Archive. Check your connection."), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+        TextButton(onClick = onRetry) { Text(tr("Try again")) }
     }
 }
 
@@ -225,7 +226,7 @@ private fun BookRow(b: Audiobook, sub: String, onRemove: (() -> Unit)? = null, o
             Text(b.title, style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (sub.isNotBlank()) Text(sub, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (onRemove != null) CircleIconButton(AceIcons.Close, "Remove from Continue listening", onClick = onRemove, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 40.dp)
+        if (onRemove != null) CircleIconButton(AceIcons.Close, tr("Remove from Continue listening"), onClick = onRemove, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 40.dp)
         else Icon(AceIcons.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.size(20.dp))
     }
 }

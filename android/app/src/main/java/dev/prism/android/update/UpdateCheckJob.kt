@@ -10,7 +10,7 @@ import dev.prism.android.service.Notifications
 
 /**
  * Looks for a new Ace about every hour, also while Ace is closed (Android may wait longer to save battery), and shows one notification per
- * version. It only reads the small update file (about 4 KB); nothing downloads until the person asks for it.
+ * version. It only reads the small update file (about 4 KB); on Wi-Fi the new version is also downloaded, so that Update is instant. Nothing installs until the person asks for it.
  */
 class UpdateCheckJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
@@ -20,6 +20,7 @@ class UpdateCheckJob : JobService() {
                 if (r != null && Notifications.canPost(this) && Updater.firstMention(this, r.version)) {
                     Notifications.updateAvailable(this, r.version)
                 }
+                if (r != null) { Updater.prefetch(this, r); Updater.awaitPrefetch() }
             }.isFailure
             jobFinished(params, failed)
         }, "ace-update-check").start()

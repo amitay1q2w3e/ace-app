@@ -1,5 +1,7 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.Lang
+import dev.prism.android.lang.tr
 import dev.prism.android.ui.icons.AceIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -100,7 +102,7 @@ fun AnalyzeSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(AceIcons.ArrowBackIosNew, null, tint = Prism.colors.accent, modifier = Modifier.size(18.dp))
-                    Text("Results", style = PrismType.body, color = Prism.colors.accent)
+                    Text(tr("Results"), style = PrismType.body, color = Prism.colors.accent)
                 }
             }
             when (analysis) {
@@ -124,12 +126,12 @@ private fun Loading(url: String) {
         Spacer(Modifier.height(20.dp))
         val torrent = url.startsWith("magnet:") || url.startsWith("content:")
         val words = !torrent && !url.startsWith("http", ignoreCase = true)
-        Text(if (torrent) "Reading the torrent…" else if (words) "Searching…" else "Looking at the link…", style = PrismType.headline, color = Prism.colors.label)
+        Text(if (torrent) tr("Reading the torrent…") else if (words) tr("Searching…") else tr("Looking at the link…"), style = PrismType.headline, color = Prism.colors.label)
         Spacer(Modifier.height(4.dp))
-        Text(if (torrent) "Asking others what is in it" else if (words) "“$url”" else Format.host(url), style = PrismType.subhead, color = Prism.colors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(if (torrent) tr("Asking others what is in it") else if (words) "“${url}”" else Format.host(url), style = PrismType.subhead, color = Prism.colors.secondaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(16.dp))
         Text(
-            if (torrent) "This can take a minute. Rare torrents take longer." else "The very first time takes a little longer while the video engine starts.",
+            if (torrent) tr("This can take a minute. Rare torrents take longer.") else tr("The very first time takes a little longer while the video engine starts."),
             style = PrismType.footnote, color = Prism.colors.tertiaryLabel, textAlign = TextAlign.Center,
         )
     }
@@ -143,7 +145,7 @@ private fun NotEncrypted() {
     ) {
         Icon(AceIcons.LockOpen, null, tint = Prism.colors.orange, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text("Not encrypted (http). Others on this network could see or change what you download.", style = PrismType.footnote, color = Prism.colors.label)
+        Text(tr("Not encrypted (http). Others on this network could see or change what you download."), style = PrismType.footnote, color = Prism.colors.label)
     }
 }
 
@@ -176,7 +178,7 @@ private fun MediaChoice(info: MediaInfo, prefs: Prefs, onDownload: (MediaInfo, Q
     if (info.url.startsWith("http://", ignoreCase = true)) NotEncrypted()
     if (hasBoth) {
         SegmentedControl(
-            listOf("Video", "Audio only"), tab,
+            listOf(tr("Video"), tr("Audio only")), tab,
             onSelect = { tab = it; chosenId = (if (it == 0) defaultVideo else defaultAudio)?.id },
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
         )
@@ -192,14 +194,14 @@ private fun MediaChoice(info: MediaInfo, prefs: Prefs, onDownload: (MediaInfo, Q
     Spacer(Modifier.height(16.dp))
     if (chosen != null) {
         PillButton(
-            text = "Download" + if (chosen.sizeBytes > 0) " · ${Format.bytes(chosen.sizeBytes)}" else "",
+            text = tr("Download") + if (chosen.sizeBytes > 0) " · ${Format.bytes(chosen.sizeBytes)}" else "",
             onClick = { onDownload(info, chosen) },
             icon = AceIcons.Download,
             large = true,
             modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
         )
         Text(
-            "Saved to ${folderOf(chosen.kind)}, so it shows up in your gallery and music apps.",
+            tr("Saved to {0}, so it shows up in your gallery and music apps.", folderOf(chosen.kind)),
             style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
         )
@@ -218,8 +220,8 @@ private fun OptionRow(option: QualityOption, selected: Boolean, onClick: () -> U
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(option.label, style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
-            Text(option.detail, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(Lang.any(option.label), style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
+            Text(Lang.any(option.detail), style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(if (option.sizeBytes > 0) Format.bytes(option.sizeBytes) else "", style = PrismType.subhead, color = Prism.colors.secondaryLabel)
     }
@@ -239,26 +241,26 @@ private fun FileChoice(a: Analysis.File, onDownloadFile: (Analysis.File) -> Unit
     if (a.url.startsWith("http://", ignoreCase = true) || p.finalUrl.startsWith("http://", ignoreCase = true)) NotEncrypted()
     Spacer(Modifier.height(8.dp))
     GroupCard {
-        GroupRow("Size", value = if (p.totalBytes > 0) Format.bytes(p.totalBytes) else "Unknown")
+        GroupRow(tr("Size"), value = if (p.totalBytes > 0) Format.bytes(p.totalBytes) else tr("Unknown"))
         RowDivider()
-        GroupRow("Type", value = p.mimeType)
+        GroupRow(tr("Type"), value = p.mimeType)
         RowDivider()
         GroupRow(
-            "Download",
-            value = if (p.acceptsRanges) "Several connections, resumable" else "One connection",
+            tr("Download"),
+            value = if (p.acceptsRanges) tr("Several connections, resumable") else tr("One connection"),
         )
         RowDivider()
-        GroupRow("Saved to", value = folderOf(a.kind))
+        GroupRow(tr("Saved to"), value = folderOf(a.kind))
     }
     if (!p.acceptsRanges) {
         Text(
-            "This server sends the file in one piece, so a paused download starts over.",
+            tr("This server sends the file in one piece, so a paused download starts over."),
             style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
         )
     }
     Spacer(Modifier.height(16.dp))
     PillButton(
-        text = "Download" + if (p.totalBytes > 0) " · ${Format.bytes(p.totalBytes)}" else "",
+        text = tr("Download") + if (p.totalBytes > 0) " · ${Format.bytes(p.totalBytes)}" else "",
         onClick = { onDownloadFile(a) }, icon = AceIcons.Download, large = true,
         modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
     )
@@ -269,19 +271,19 @@ private fun Failed(a: Analysis.Failed, onRetry: (String) -> Unit, onUpdateEngine
     Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(AceIcons.ErrorOutline, null, tint = Prism.colors.red, modifier = Modifier.size(44.dp))
         Spacer(Modifier.height(12.dp))
-        Text("Couldn't open this link", style = PrismType.title3, color = Prism.colors.label)
+        Text(tr("Couldn't open this link"), style = PrismType.title3, color = Prism.colors.label)
         Spacer(Modifier.height(6.dp))
-        Text(a.message, style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center)
+        Text(Lang.any(a.message), style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         if (a.details != null) {
-            Text("Details: ${a.details}", style = PrismType.footnote, color = Prism.colors.tertiaryLabel, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Text(tr("Details: {0}", a.details), style = PrismType.footnote, color = Prism.colors.tertiaryLabel, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
         }
         Text(a.url, style = PrismType.caption, color = Prism.colors.tertiaryLabel, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton("Try again", onClick = { onRetry(a.url) }, icon = AceIcons.Refresh, filled = false)
-            if ("Update the video engine" in a.message) PillButton("Update engine", onClick = onUpdateEngine, icon = AceIcons.SystemUpdate)
+            PillButton(tr("Try again"), onClick = { onRetry(a.url) }, icon = AceIcons.Refresh, filled = false)
+            if ("Update the video engine" in a.message || "Update it in Settings" in a.message) PillButton(tr("Update engine"), onClick = onUpdateEngine, icon = AceIcons.SystemUpdate)
         }
     }
 }
@@ -295,12 +297,12 @@ private fun PlaylistChoice(info: PlaylistInfo, prefs: Prefs, onDownload: (Playli
     val picked = info.entries.indices.filterNot { it in off }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(info.title, style = PrismType.headline, color = Prism.colors.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        Text(listOfNotNull(info.site, "${info.entries.size} items", "${picked.size} picked").joinToString(" · "), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+        Text(listOfNotNull(info.site, tr("{0} items", info.entries.size), tr("{0} picked", picked.size)).joinToString(" · "), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
     }
-    SegmentedControl(listOf("Video", "Audio only"), audio, onSelect = { audio = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+    SegmentedControl(listOf(tr("Video"), tr("Audio only")), audio, onSelect = { audio = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PillButton("Pick all", onClick = { off = emptyList() }, filled = false)
-        PillButton("Pick none", onClick = { off = info.entries.indices.toList() }, filled = false)
+        PillButton(tr("Pick all"), onClick = { off = emptyList() }, filled = false)
+        PillButton(tr("Pick none"), onClick = { off = info.entries.indices.toList() }, filled = false)
     }
     Spacer(Modifier.height(8.dp))
     val shown = if (showAll) info.entries.size else minOf(info.entries.size, 12)
@@ -318,17 +320,17 @@ private fun PlaylistChoice(info: PlaylistInfo, prefs: Prefs, onDownload: (Playli
             }
             if (i < shown - 1) RowDivider(inset = 50.dp)
         }
-        if (!showAll && info.entries.size > shown) { RowDivider(); GroupRow("Show all ${info.entries.size}", onClick = { showAll = true }) }
+        if (!showAll && info.entries.size > shown) { RowDivider(); GroupRow(tr("Show all {0}", info.entries.size), onClick = { showAll = true }) }
     }
     Spacer(Modifier.height(16.dp))
     PillButton(
-        text = if (picked.size == info.entries.size) "Download all ${picked.size}" else "Download ${picked.size}",
+        text = if (picked.size == info.entries.size) tr("Download all {0}", picked.size) else tr("Download {0}", picked.size),
         onClick = { if (picked.isNotEmpty()) onDownload(info.copy(entries = picked.map { info.entries[it] }), audio == 1) },
         icon = AceIcons.Download, large = true,
         modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
     )
     Text(
-        if (audio == 1) "Each item as ${prefs.audioFormat.uppercase()}." else "Each item in the best quality up to ${if (prefs.videoQuality > 0) "${prefs.videoQuality}p" else "the highest"}.",
+        if (audio == 1) tr("Each item as {0}.", prefs.audioFormat.uppercase()) else tr("Each item in the best quality up to {0}.", if (prefs.videoQuality > 0) "${prefs.videoQuality}p" else tr("the highest")),
         style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
     )
@@ -346,7 +348,7 @@ private fun SearchChoice(
     var audio by rememberSaveable(a.url) { mutableIntStateOf(if (a.site == "soundcloud") 1 else 0) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text("“${a.url}”", style = PrismType.headline, color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("${info.entries.size} results on ${info.site ?: "YouTube"}", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+        Text(tr("{0} results on {1}", info.entries.size, info.site ?: "YouTube"), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
     }
     SegmentedControl(
         listOf("YouTube", "SoundCloud"), if (a.site == "soundcloud") 1 else 0,
@@ -354,12 +356,12 @@ private fun SearchChoice(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     )
     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PillButton(if (selecting) "Done" else "Select", onClick = { selecting = !selecting; picked = emptyList() }, icon = AceIcons.Checklist, filled = false)
-        if (selecting) PillButton("Pick all", onClick = { picked = info.entries.indices.toList() }, filled = false)
+        PillButton(if (selecting) tr("Done") else tr("Select"), onClick = { selecting = !selecting; picked = emptyList() }, icon = AceIcons.Checklist, filled = false)
+        if (selecting) PillButton(tr("Pick all"), onClick = { picked = info.entries.indices.toList() }, filled = false)
     }
     Spacer(Modifier.height(8.dp))
     if (info.entries.isEmpty()) {
-        Text("Nothing found. Try other words.", style = PrismType.body, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
+        Text(tr("Nothing found. Try other words."), style = PrismType.body, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(24.dp))
         return
     }
@@ -391,20 +393,20 @@ private fun SearchChoice(
         }
     }
     if (selecting) {
-        SegmentedControl(listOf("Video", "Audio only"), audio, onSelect = { audio = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        SegmentedControl(listOf(tr("Video"), tr("Audio only")), audio, onSelect = { audio = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         PillButton(
-            text = "Download ${picked.size}",
+            text = tr("Download {0}", picked.size),
             onClick = { if (picked.isNotEmpty()) onDownload(info.copy(entries = picked.sorted().map { info.entries[it] }), audio == 1) },
             icon = AceIcons.Download, large = true,
             modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
         )
         Text(
-            if (audio == 1) "Each as ${prefs.audioFormat.uppercase()}." else "Each in the best quality up to ${if (prefs.videoQuality > 0) "${prefs.videoQuality}p" else "the highest"}.",
+            if (audio == 1) tr("Each as {0}.", prefs.audioFormat.uppercase()) else tr("Each in the best quality up to {0}.", if (prefs.videoQuality > 0) "${prefs.videoQuality}p" else tr("the highest")),
             style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
         )
     } else {
-        Text("Tap a result to choose its quality.", style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
+        Text(tr("Tap a result to choose its quality."), style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp))
     }
 }
@@ -434,10 +436,10 @@ private fun PageChoice(m: PageMedia, prefs: Prefs, onDownload: (PageMedia, PageV
         Column(Modifier.weight(1f)) {
             Text(m.title, style = PrismType.headline, color = Prism.colors.label, maxLines = 4, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(3.dp))
-            Text("${m.site} · read from the page", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+            Text(tr("{0} · read from the page", m.site), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
         }
     }
-    SegmentedControl(listOf("Video", "Audio only"), tab, onSelect = { tab = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+    SegmentedControl(listOf(tr("Video"), tr("Audio only")), tab, onSelect = { tab = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
     if (tab == 0) {
         GroupCard {
             choices.forEachIndexed { i, v ->
@@ -448,7 +450,7 @@ private fun PageChoice(m: PageMedia, prefs: Prefs, onDownload: (PageMedia, PageV
                     CheckDot(v.url == chosen.url)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (v.height > 0) "${v.height}p" else "Original", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
+                        Text(if (v.height > 0) "${v.height}p" else tr("Original"), style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
                         Text(
                             listOfNotNull("MP4", v.width.takeIf { it > 0 && v.height > 0 }?.let { "${it}×${v.height}" }, v.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" }).joinToString(" · "),
                             style = PrismType.footnote, color = Prism.colors.secondaryLabel,
@@ -459,20 +461,20 @@ private fun PageChoice(m: PageMedia, prefs: Prefs, onDownload: (PageMedia, PageV
             }
         }
     } else {
-        GroupCard { GroupRow("Sound only", value = "M4A, same quality as the video") }
+        GroupCard { GroupRow(tr("Sound only"), value = tr("M4A, same quality as the video")) }
     }
     Spacer(Modifier.height(16.dp))
     PillButton(
-        text = "Download", onClick = { onDownload(m, chosen, tab == 1) }, icon = AceIcons.Download, large = true,
+        text = tr("Download"), onClick = { onDownload(m, chosen, tab == 1) }, icon = AceIcons.Download, large = true,
         modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
     )
     Text(
-        "Downloaded in ${prefs.fileConnections} parts at once. Saved to ${if (prefs.saveTreeUri.isNotEmpty()) Publisher.folderLabel(prefs.saveTreeUri) else folderOf(if (tab == 1) Kind.AUDIO else Kind.VIDEO)}.",
+        tr("Downloaded in {0} parts at once. Saved to {1}.", prefs.fileConnections, if (prefs.saveTreeUri.isNotEmpty()) Publisher.folderLabel(prefs.saveTreeUri) else folderOf(if (tab == 1) Kind.AUDIO else Kind.VIDEO)),
         style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
     )
     Text(
-        "More formats (yt-dlp)", style = PrismType.subhead, color = Prism.colors.accent, textAlign = TextAlign.Center,
+        tr("More formats (yt-dlp)"), style = PrismType.subhead, color = Prism.colors.accent, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().clickable { onClassic(m.pageUrl) }.padding(10.dp),
     )
 }
@@ -487,14 +489,14 @@ private fun TorrentChoice(info: TorrentInfo, onDownload: (TorrentInfo, List<Torr
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(info.name, style = PrismType.headline, color = Prism.colors.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Text(
-            listOf("Torrent", if (info.files.size == 1) "1 file" else "${info.files.size} files", Format.bytes(info.files.sumOf { it.size })).joinToString(" · "),
+            listOf(tr("Torrent"), if (info.files.size == 1) tr("1 file") else tr("{0} files", info.files.size), Format.bytes(info.files.sumOf { it.size })).joinToString(" · "),
             style = PrismType.footnote, color = Prism.colors.secondaryLabel,
         )
     }
     if (info.files.size > 1) {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton("Pick all", onClick = { off = emptyList() }, filled = false)
-            PillButton("Pick none", onClick = { off = info.files.map { it.index } }, filled = false)
+            PillButton(tr("Pick all"), onClick = { off = emptyList() }, filled = false)
+            PillButton(tr("Pick none"), onClick = { off = info.files.map { it.index } }, filled = false)
         }
         Spacer(Modifier.height(8.dp))
     }
@@ -514,16 +516,16 @@ private fun TorrentChoice(info: TorrentInfo, onDownload: (TorrentInfo, List<Torr
             }
             if (i < shown.lastIndex) RowDivider(inset = 50.dp)
         }
-        if (!showAll && info.files.size > shown.size) { RowDivider(); GroupRow("Show all ${info.files.size}", onClick = { showAll = true }) }
+        if (!showAll && info.files.size > shown.size) { RowDivider(); GroupRow(tr("Show all {0}", info.files.size), onClick = { showAll = true }) }
     }
     Spacer(Modifier.height(16.dp))
     PillButton(
-        text = if (picked.isEmpty()) "Pick a file" else "Download · ${Format.bytes(size)}",
+        text = if (picked.isEmpty()) tr("Pick a file") else tr("Download · {0}", Format.bytes(size)),
         onClick = { onDownload(info, picked) }, icon = AceIcons.Download, large = true,
         modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
     )
     Text(
-        "Download only what you have the right to. While it downloads, your phone also shares the parts it has, and the others can see your IP address. Sharing stops when the download ends.",
+        tr("Download only what you have the right to. While it downloads, your phone also shares the parts it has, and the others can see your IP address. Sharing stops when the download ends."),
         style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
     )

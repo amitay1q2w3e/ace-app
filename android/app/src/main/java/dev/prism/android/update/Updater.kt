@@ -181,25 +181,63 @@ object Updater {
     val error: StateFlow<String?> = _error.asStateFlow()
     fun clearError() { _error.value = null }
 
+    /** What the person asked to install, while [job] works; null while it only gets an update ready. */
+    private var wanted: Release? = null
+    private var reached = 0f
+
     /** Downloads and installs [r] in the background; a second call while running does nothing. */
     fun installInBackground(context: Context, r: Release) {
         synchronized(this) {
-            if (job?.isActive == true) return
+            if (wanted != null && job?.isActive == true) return
             _error.value = null
-            _progress.value = 0f
-            val app = context.applicationContext
-            job = scope.launch {
-                try {
-                    val apk = download(app, r) { _progress.value = it }
-                    install(app, apk)
-                } catch (t: Throwable) {
-                    _error.value = t.message?.take(100) ?: "no connection"
-                } finally {
-                    _progress.value = null
+            wanted = r
+            // Already on its way in the background: it goes on from there, now with its progress shown.
+            _progress.value = if (job?.isActive == true) reached else 0f
+            if (job?.isActive != true) start(context.applicationContext, r)
+        }
+    }
+
+    /**
+     * Gets a new version ready while on Wi-Fi, so that Update only has to install it. Installs nothing.
+     * Not on mobile data, and not when the phone is nearly full.
+     */
+    fun prefetch(context: Context, r: Release) {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        if (cm == null || cm.activeNetwork == null || cm.isActiveNetworkMetered) return
+        if (context.cacheDir.usableSpace < 500L * 1024 * 1024) return
+        synchronized(this) { if (job?.isActive != true) start(context.applicationContext, r) }
+    }
+
+    /** Waits for [prefetch]; for the background check, which must not end while it downloads. */
+    internal fun awaitPrefetch() = kotlinx.coroutines.runBlocking { job?.join() }
+
+    private fun start(app: Context, first: Release) {
+        reached = 0f
+        job = scope.launch {
+            var r = first
+            while (true) {
+                var installed = false
+                val result = runCatching {
+                    val apk = download(app, r) { p -> reached = p; if (wanted != null) _progress.value = p }
+                    val go = synchronized(this@Updater) { wanted }
+                    if (go != null && go == r) { _progress.value = 1f; install(app, apk); installed = true }
                 }
+                // One step, so a tap at this very moment is either seen here or starts a new job.
+                val next = synchronized(this@Updater) {
+                    val w = wanted
+                    // Asked for while the download was ending, or another version than the one prepared.
+                    if (w != null && (w != r || (!asked && !installed))) { asked = true; w } else {
+                        if (w != null) result.exceptionOrNull()?.let { _error.value = it.message?.take(100) ?: "no connection" }
+                        wanted = null; _progress.value = null; asked = false
+                        job = null
+                        null
+                    }
+                } ?: break
+                r = next
             }
         }
     }
+    private var asked = false
 
     /** Where to resume a partial download of [apkSize] bytes: its length, or 0 to start over. */
     internal fun resumeOffset(partLength: Long, apkSize: Long): Long =
@@ -309,6 +347,7 @@ object Updater {
             s.openWrite("ace.apk", 0, apk.length()).use { o -> apk.inputStream().use { it.copyTo(o) }; s.fsync(o) }
             val intent = Intent(context, InstallReceiver::class.java)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            state(context).edit(commit = true) { putBoolean(INSTALLING, true) }
             s.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
         }
     }
@@ -332,9 +371,16 @@ object Updater {
         setRequestProperty("User-Agent", "Ace/${current()} (Android)")
     }
 
-    private fun state(context: Context) = context.applicationContext.getSharedPreferences("ace_update", Context.MODE_PRIVATE)
+    internal fun state(context: Context) = context.applicationContext.getSharedPreferences("ace_update", Context.MODE_PRIVATE)
     private const val MENTIONED = "mentionedVersion"
     private const val LAST_CHECK = "lastCheck"
+    private const val INSTALLING = "installing"
+
+    /** True once, when this version was installed by Ace itself. */
+    internal fun wasInstalling(context: Context): Boolean {
+        val sp = state(context)
+        return sp.getBoolean(INSTALLING, false).also { if (it) sp.edit { remove(INSTALLING) } }
+    }
 }
 
 /** Gets the installer's answer; when Android needs the person's OK, opens its confirm screen. */
@@ -342,12 +388,20 @@ class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
         // Failure statuses are the positive ones; success (0) restarts Ace by itself.
-        if (status > PackageInstaller.STATUS_SUCCESS) Updater.installFailed(status)
+        if (status > PackageInstaller.STATUS_SUCCESS) { Updater.wasInstalling(context); Updater.installFailed(status) }
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
             val confirm = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                 else intent.getParcelableExtra(Intent.EXTRA_INTENT)) ?: return
             context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+    }
+}
+
+/** Runs in the new version right after Android put it in. */
+class UpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (Updater.wasInstalling(context)) dev.prism.android.service.Notifications.updated(context, Updater.current())
     }
 }

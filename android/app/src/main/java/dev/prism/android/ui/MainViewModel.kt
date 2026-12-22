@@ -1,5 +1,8 @@
 package dev.prism.android.ui
 
+import dev.prism.android.lang.Lang
+import dev.prism.android.lang.tr
+import dev.prism.android.lang.trn
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -71,8 +74,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (playable.isNotEmpty()) playback.play(playable.map { trackOf(it, it.contentUri!!) })
     }
 
-    fun enqueue(t: DownloadTask) { t.contentUri?.let { playback.enqueue(trackOf(t, it)); show("Added to the queue") } }
-    fun playNext(t: DownloadTask) { t.contentUri?.let { playback.playNext(trackOf(t, it)); show("Plays next") } }
+    fun enqueue(t: DownloadTask) { t.contentUri?.let { playback.enqueue(trackOf(t, it)); show(tr("Added to the queue")) } }
+    fun playNext(t: DownloadTask) { t.contentUri?.let { playback.playNext(trackOf(t, it)); show(tr("Plays next")) } }
 
     fun trackOf(t: DownloadTask, uri: String) = Track(
         id = t.id, uri = uri, title = (t.savedName ?: t.title).substringBeforeLast('.').ifBlank { t.title },
@@ -118,10 +121,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             Updater.error.collect { why ->
-                if (why != null) { show("Update failed: $why"); Updater.clearError() }
+                if (why != null) { show(tr("Update failed: {0}", Lang.any(why))); Updater.clearError() }
             }
         }
-        playback.onError = { why -> show("Couldn't play it: ${why.take(100)}") }
+        playback.onError = { why -> show(tr("Couldn't play it: {0}", why.take(100))) }
         welcome.value = runCatching { Welcome.onStart(app) }.getOrNull()
     }
 
@@ -157,8 +160,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (found != null) Updater.firstMention(getApplication(), found.version) // the window tells them
                 older.value = Updater.older()
                 if (updateProgress.value == null) _update.value = found
-                if (found == null && !quiet) show("Ace ${Updater.current()} is the newest version")
-            }.onFailure { if (!quiet) show("Couldn't check for updates. Check your connection.") }
+                if (checked != null) Updater.prefetch(getApplication(), checked)
+                if (found == null && !quiet) show(tr("Ace {0} is the newest version", Updater.current()))
+            }.onFailure { if (!quiet) show(tr("Couldn't check for updates. Check your connection.")) }
         }
     }
 
@@ -174,8 +178,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     Updater.saveToDownloads(getApplication(), file, "Ace-${p.version}.apk")
                 }
             }
-            name.onSuccess { show("Saved to Downloads as $it"); done(it) }
-            name.onFailure { show("Couldn't save ${p.version}. Check your connection and try again."); done(null) }
+            name.onSuccess { show(tr("Saved to Downloads as {0}", it)); done(it) }
+            name.onFailure { show(tr("Couldn't save {0}. Check your connection and try again.", p.version)); done(null) }
         }
     }
 
@@ -186,6 +190,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // stays: Android installs and restarts Ace, and if the person cancels the installer they
         // are asked again (the finished APK is reused, not downloaded again).
         Updater.installInBackground(getApplication(), r)
+    }
+
+    /** The update notification was tapped: that is the one tap, so it installs without asking again. */
+    fun updateNow() {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { Updater.check(getApplication()) } }
+            r.onSuccess { found -> if (found != null) { _update.value = found; installUpdate() } }
+                .onFailure { show(tr("Couldn't check for updates. Check your connection.")) }
+        }
     }
 
     /** A Spotify link waiting for Get music to open it. */
@@ -207,7 +220,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val work = viewModelScope.async(Dispatchers.IO) { Analyzer.analyze(getApplication(), url, p) }
             val result = withTimeoutOrNull(analyzeLimitMs(p)) { work.await() } ?: run {
                 work.cancel()
-                Analysis.Failed(url, "The site took too long to answer. Check your connection and try again.", "Timed out after ${analyzeLimitMs(p) / 1000} s")
+                Analysis.Failed(url, tr("The site took too long to answer. Check your connection and try again."), tr("Timed out after {0} s", analyzeLimitMs(p) / 1000))
             }
             settle(url, result)
         }
@@ -273,7 +286,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val before = tasks.value.size
         val task = downloads.addMedia(info, option)
         closeAnalysis()
-        show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+        show(if (tasks.value.size > before) tr("Added to Downloads") else tr("Already in Downloads"))
         if (option.kind == Kind.VIDEO) watchWhileSaving(task) {
             MediaEngine.watchLinks(getApplication(), info.url, option.height, prefs.value.youtubePoToken).uri()
         }
@@ -292,7 +305,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (task.status == Status.COMPLETED && task.contentUri != null) { play(task); openPlayer.value = true; return }
         viewModelScope.launch {
             val uri = withContext(Dispatchers.IO) { runCatching(link) }.getOrElse {
-                show("Couldn't play it yet. It keeps downloading.")
+                show(tr("Couldn't play it yet. It keeps downloading."))
                 return@launch
             }
             if (playback.stops != stops) return@launch // the person closed the player meanwhile
@@ -321,7 +334,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadPlaylist(info: PlaylistInfo, audio: Boolean) {
         val n = downloads.addPlaylist(info, audio, prefs.value)
         closeAnalysis()
-        show(if (n > 0) "Added $n to Downloads" else "Already in Downloads")
+        show(if (n > 0) tr("Added {0} to Downloads", n) else tr("Already in Downloads"))
     }
 
     /** Saves a video found on a post's page; [audio] keeps only its sound. */
@@ -329,7 +342,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val before = tasks.value.size
         val task = downloads.addPage(m, choice, audio)
         closeAnalysis()
-        show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+        show(if (tasks.value.size > before) tr("Added to Downloads") else tr("Already in Downloads"))
         if (!audio) watchWhileSaving(task) { choice.url }
     }
 
@@ -350,7 +363,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     Analysis.Search(q, site, Playlists.search(getApplication(), q, site, prefs.value.searchResults))
                 } catch (t: Throwable) {
-                    Analysis.Failed(q, "Search didn't work. ${MediaEngine.friendlyError(t)}", MediaEngine.rawError(t))
+                    Analysis.Failed(q, tr("Search didn't work. {0}", Lang.any(MediaEngine.friendlyError(t))), MediaEngine.rawError(t))
                 }
             }
             settle(q, result)
@@ -372,7 +385,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val before = tasks.value.size
         val task = downloads.addFile(a.url, a.probe, a.kind)
         closeAnalysis()
-        show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+        show(if (tasks.value.size > before) tr("Added to Downloads") else tr("Already in Downloads"))
         if (a.kind == Kind.VIDEO) watchWhileSaving(task) { a.url }
     }
 
@@ -382,7 +395,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val before = tasks.value.size
         downloads.addTorrent(info, files)
         closeAnalysis()
-        show(if (tasks.value.size > before) "Added to Downloads" else "Already in Downloads")
+        show(if (tasks.value.size > before) tr("Added to Downloads") else tr("Already in Downloads"))
     }
 
     /** A .torrent file opened from another app. */
@@ -395,7 +408,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val app = getApplication<Application>()
             settle(key, withContext(Dispatchers.IO) {
                 Analyzer.torrent(key) {
-                    val bytes = app.contentResolver.openInputStream(uri)?.use(Torrents::readCapped) ?: throw java.io.IOException("The file can't be opened.")
+                    val bytes = app.contentResolver.openInputStream(uri)?.use(Torrents::readCapped) ?: throw java.io.IOException(tr("The file can't be opened."))
                     Torrents.inspectFile(app, bytes)
                 }
             })
@@ -405,7 +418,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Every part of an audiobook, saved as its MP3. */
     fun downloadBook(b: dev.prism.android.online.Audiobook, parts: List<dev.prism.android.online.Chapter>) {
         val n = downloads.addBook(b, parts)
-        show(if (n == 0) "Already in Downloads" else "Saving ${b.title.take(60)}: $n part${if (n == 1) "" else "s"}")
+        show(if (n == 0) tr("Already in Downloads") else trn(n, "Saving {0}: {1} part", "Saving {0}: {1} parts", b.title.take(60), n))
     }
 
     /** Songs from Get music: queued as audio with their tags and cover. */
@@ -413,9 +426,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val n = downloads.addMusic(items, prefs.value, collection)
         show(
             when {
-                n == 0 -> "Already in Downloads"
-                n == 1 -> "Downloading “${items.first().title}”"
-                else -> "Downloading $n songs"
+                n == 0 -> tr("Already in Downloads")
+                n == 1 -> tr("Downloading “{0}”", items.first().title)
+                else -> tr("Downloading {0} songs", n)
             }
         )
     }
@@ -442,8 +455,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun filmFile(film: dev.prism.android.online.Film, done: (dev.prism.android.online.FilmFile?) -> Unit) {
         viewModelScope.launch {
             val file = withContext(Dispatchers.IO) { runCatching { dev.prism.android.online.ArchiveFilms.video(film.id) } }
-            file.onFailure { show("Couldn't reach the Internet Archive. Check your connection.") }
-            file.onSuccess { if (it == null) show("This film has no playable copy. Try another one.") }
+            file.onFailure { show(tr("Couldn't reach the Internet Archive. Check your connection.")) }
+            file.onSuccess { if (it == null) show(tr("This film has no playable copy. Try another one.")) }
             done(file.getOrNull())
         }
     }
@@ -469,15 +482,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadBatch(text: String) {
         val lists = dev.prism.android.music.SpotifyImport.idsOf(text)
         val links = MediaOptions.links(text).filter { dev.prism.android.music.SpotifyImport.idOf(it) == null }
-        if (links.isEmpty() && lists.isEmpty()) return show("No links found")
-        if (_batchWork.value != null) return show("Still adding the last links")
+        if (links.isEmpty() && lists.isEmpty()) return show(tr("No links found"))
+        if (_batchWork.value != null) return show(tr("Still adding the last links"))
         if (links.isEmpty()) return importLinks(text)
         viewModelScope.launch {
             var added = 0; var failed = 0; var skipped = 0
             val p = prefs.value
             val audio = p.preset == "music"
             for ((i, url) in links.withIndex()) {
-                _batchWork.value = "Adding links · ${i + 1} of ${links.size}"
+                _batchWork.value = tr("Adding links · {0} of {1}", i + 1, links.size)
                 if (tasks.value.any { it.url == url }) { skipped++; continue }
                 val result = withContext(Dispatchers.IO) {
                     withTimeoutOrNull(analyzeLimitMs(p)) { Analyzer.analyze(getApplication(), url, p) }
@@ -497,7 +510,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             _batchWork.value = null
-            show(listOfNotNull("Added $added", "$skipped already there".takeIf { skipped > 0 }, "$failed couldn't be read".takeIf { failed > 0 }).joinToString(" · "))
+            show(listOfNotNull(tr("Added {0}", added), tr("{0} already there", skipped).takeIf { skipped > 0 }, tr("{0} couldn't be read", failed).takeIf { failed > 0 }).joinToString(" · "))
             if (lists.isNotEmpty()) importLinks(text)
         }
     }
@@ -516,13 +529,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val name = runCatching {
             app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-        }.getOrNull() ?: "Song list"
+        }.getOrNull() ?: tr("Song list")
         val limit = dev.prism.android.music.SongList.MAX_BYTES
         val bytes = app.contentResolver.openInputStream(uri)?.use { i ->
             val out = java.io.ByteArrayOutputStream(); val b = ByteArray(16 * 1024)
-            while (true) { val n = i.read(b); if (n < 0) break; out.write(b, 0, n); if (out.size() > limit) throw java.io.IOException("The file is too big for a song list") }
+            while (true) { val n = i.read(b); if (n < 0) break; out.write(b, 0, n); if (out.size() > limit) throw java.io.IOException(tr("The file is too big for a song list")) }
             out.toByteArray()
-        } ?: throw java.io.IOException("The file can't be opened")
+        } ?: throw java.io.IOException(tr("The file can't be opened"))
         dev.prism.android.music.SongList.parse(String(bytes, Charsets.UTF_8), name).map { s -> { s } }
     }
 
@@ -532,8 +545,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * aren't downloaded again.
      */
     private fun importLists(open: () -> List<() -> dev.prism.android.music.SpotifyImport.Source>) {
-        if (_batchWork.value != null) return show("Still adding the last ones")
-        _batchWork.value = "Reading the playlists…"
+        if (_batchWork.value != null) return show(tr("Still adding the last ones"))
+        _batchWork.value = tr("Reading the playlists…")
         viewModelScope.launch {
             val lines = mutableListOf<String>()
             val missing = mutableListOf<String>()
@@ -542,31 +555,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val sources = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { open() }
                 for ((i, read) in sources.withIndex()) {
-                    val at = if (sources.size > 1) "Playlist ${i + 1} of ${sources.size}" else "Playlist"
+                    val at = if (sources.size > 1) tr("Playlist {0} of {1}", i + 1, sources.size) else tr("Playlist")
                     try {
                         val src = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { read() }
                         val take = src.songs.take(left)
                         left -= take.size
-                        if (take.isEmpty()) { lines += "${src.name}: skipped, ${dev.prism.android.music.SongList.MAX_SONGS} songs at a time is the most"; continue }
+                        if (take.isEmpty()) { lines += tr("{0}: skipped, {1} songs at a time is the most", src.name, dev.prism.android.music.SongList.MAX_SONGS); continue }
                         val m = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
-                            dev.prism.android.music.SpotifyImport.match(take) { d, n -> _batchWork.value = "$at · finding song $d of $n" }
+                            dev.prism.android.music.SpotifyImport.match(take) { d, n -> _batchWork.value = tr("{0} · finding song {1} of {2}", at, d, n) }
                         }
                         val n = addList(src.name, m.found)
                         songs += n
-                        lines += "${src.name}: ${m.found.size} of ${src.songs.size} songs" + (if (n < m.found.size) ", ${m.found.size - n} already there" else "") + if (m.offline) " (the connection dropped for some)" else ""
+                        lines += tr("{0}: {1} of {2} songs", src.name, m.found.size, src.songs.size) + (if (n < m.found.size) tr(", {0} already there", m.found.size - n) else "") + if (m.offline) tr(" (the connection dropped for some)") else ""
                         missing += m.missing.map { listOf(it.artist, it.title).filter { t -> t.isNotBlank() }.joinToString(" - ") }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        lines += "$at couldn't be read: ${e.message?.take(100) ?: "no connection"}"
+                        lines += tr("{0} couldn't be read: {1}", at, e.message?.take(100)?.let(Lang::any) ?: tr("no connection"))
                     }
                 }
-                importReport.value = "Downloading $songs song${if (songs == 1) "" else "s"}.\n\n" + lines.joinToString("\n") +
-                    if (missing.isEmpty()) "" else "\n\nNot found:\n" + missing.take(100).joinToString("\n") + if (missing.size > 100) "\nand ${missing.size - 100} more" else ""
+                importReport.value = trn(songs, "Downloading {0} song.\n\n", "Downloading {0} songs.\n\n", songs) + lines.joinToString("\n") +
+                    if (missing.isEmpty()) "" else tr("\n\nNot found:\n") + missing.take(100).joinToString("\n") + if (missing.size > 100) tr("\nand {0} more", missing.size - 100) else ""
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                importReport.value = e.message ?: "The list couldn't be read"
+                importReport.value = e.message?.let(Lang::any) ?: tr("The list couldn't be read")
             } finally {
                 _batchWork.value = null
             }
@@ -588,7 +601,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadList(name: String, items: List<dev.prism.android.music.MusicItem>) {
         viewModelScope.launch {
             val n = addList(name, items)
-            show(if (n == 0) "Already in Downloads" else "Downloading $n song${if (n == 1) "" else "s"} to the playlist “${name.take(40)}”")
+            show(if (n == 0) tr("Already in Downloads") else trn(n, "Downloading {0} song to the playlist “{1}”", "Downloading {0} songs to the playlist “{1}”", n, name.take(40)))
         }
     }
 
@@ -598,24 +611,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Downloads every album of an artist (and their singles and EPs if [singles]), each with its own tags. */
     fun downloadArtist(page: dev.prism.android.music.MusicPage, singles: Boolean) {
-        if (_artistWork.value != null) return show("Still adding the last albums")
+        if (_artistWork.value != null) return show(tr("Still adding the last albums"))
         viewModelScope.launch {
-            _artistWork.value = "Finding ${page.title}'s albums…"
+            _artistWork.value = tr("Finding {0}'s albums…", page.title)
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val yt = dev.prism.android.music.YtMusic
                     val list = (yt.allOf(page.allAlbums, page.albums, page.title) +
                         if (singles) yt.allOf(page.allSingles, page.singles, page.title) else emptyList()).distinctBy { it.id }
-                    if (list.isEmpty()) throw java.io.IOException("No albums found")
-                    yt.albums(list) { done -> _artistWork.value = "Reading albums · $done of ${list.size}" }
+                    if (list.isEmpty()) throw java.io.IOException(tr("No albums found"))
+                    yt.albums(list) { done -> _artistWork.value = tr("Reading albums · {0} of {1}", done, list.size) }
                 }
             }
             _artistWork.value = null
             result.onSuccess { albums ->
                 var n = 0
                 for (a in albums) n += downloads.addMusic(a.tracks, prefs.value, a.title)
-                show(if (n == 0) "Already in Downloads" else "Downloading ${albums.size} albums · $n songs")
-            }.onFailure { show("Couldn't read the albums. ${it.message?.take(80) ?: ""}") }
+                show(if (n == 0) tr("Already in Downloads") else tr("Downloading {0} albums · {1} songs", albums.size, n))
+            }.onFailure { show(tr("Couldn't read the albums. {0}", it.message?.take(80)?.let(Lang::any) ?: "")) }
         }
     }
 
@@ -652,7 +665,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
-            show(if (ok == items.size) "Saved $ok to your library" else "Saved $ok of ${items.size}${error?.let { ": ${it.take(80)}" }.orEmpty()}")
+            show(if (ok == items.size) tr("Saved {0} to your library", ok) else tr("Saved {0} of {1}{2}", ok, items.size, error?.let { ": ${it.take(80)}" }.orEmpty()))
         }
     }
 
@@ -676,7 +689,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun show(message: String) {
         bannerJob?.cancel()
-        _banner.value = message
+        _banner.value = Lang.any(message)
         bannerJob = viewModelScope.launch {
             delay(2_600)
             _banner.value = null
@@ -698,7 +711,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val message = withContext(Dispatchers.IO) {
                 runCatching { MediaEngine.update(getApplication()) }
-                    .getOrElse { "Couldn't update: ${it.message?.lineSequence()?.firstOrNull()?.take(120) ?: "no connection"}" }
+                    .getOrElse { tr("Couldn't update: {0}", it.message?.lineSequence()?.firstOrNull()?.take(120) ?: tr("no connection")) }
             }
             _engineVersion.value = withContext(Dispatchers.IO) { MediaEngine.version(getApplication()) }
             _engineBusy.value = false

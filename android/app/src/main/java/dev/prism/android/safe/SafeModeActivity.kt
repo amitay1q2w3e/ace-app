@@ -1,5 +1,6 @@
 package dev.prism.android.safe
 
+import dev.prism.android.lang.tr
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import android.content.Intent
@@ -49,32 +50,33 @@ class SafeModeActivity : ComponentActivity() {
         // The installer was cancelled or failed: say so and let the person try again.
         lifecycleScope.launch {
             Updater.error.collect { why ->
-                if (why != null) { busy = false; progress = null; status = "Not updated: $why. You can try again."; Updater.clearError() }
+                if (why != null) { busy = false; progress = null; status = tr("Not updated: {0}. You can try again.", why); Updater.clearError() }
             }
         }
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+            val side = if (dev.prism.android.lang.Lang.rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides side) { MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Spacer(Modifier.height(24.dp))
-                        Text("Ace had a problem starting", style = MaterialTheme.typography.headlineSmall)
-                        Text("Ace ${BuildConfig.VERSION_NAME} closed while opening. Getting the latest version usually fixes it. Your downloads and settings are kept.")
-                        Button(onClick = ::update, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Get the latest version") }
-                        OutlinedButton(onClick = ::openAce, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Try opening Ace again") }
-                        OutlinedButton(onClick = ::reportCrash, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Report this crash") }
-                        Text("Reporting opens your email app with the details filled in. Nothing is sent until you tap Send.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Ace had a problem starting"), style = MaterialTheme.typography.headlineSmall)
+                        Text(tr("Ace {0} closed while opening. Getting the latest version usually fixes it. Your downloads and settings are kept.", BuildConfig.VERSION_NAME))
+                        Button(onClick = ::update, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(tr("Get the latest version")) }
+                        OutlinedButton(onClick = ::openAce, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(tr("Try opening Ace again")) }
+                        OutlinedButton(onClick = ::reportCrash, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(tr("Report this crash")) }
+                        Text(tr("Reporting opens your email app with the details filled in. Nothing is sent until you tap Send."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
                         if (status.isNotEmpty()) Text(status)
-                        if (error.isNotEmpty()) Text("Details: $error", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (error.isNotEmpty()) Text(tr("Details: {0}", error), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-            }
+            } }
         }
     }
 
     private fun reportCrash() {
         if (!Feedback.openCrashReport(this, CrashGuard.lastError(this))) {
-            status = "No email app found. Nothing was sent. You can email ${Feedback.FEEDBACK_EMAIL} instead."
+            status = tr("No email app found. Nothing was sent. You can email {0} instead.", Feedback.FEEDBACK_EMAIL)
         }
     }
 
@@ -88,22 +90,22 @@ class SafeModeActivity : ComponentActivity() {
 
     private fun update() {
         busy = true
-        status = "Checking for a new version…"
+        status = tr("Checking for a new version…")
         Thread({
             try {
                 val r = Updater.check(this)
                 if (r == null) {
-                    runOnUiThread { busy = false; status = "No newer version yet. A fix is on its way: try again in a little while." }
+                    runOnUiThread { busy = false; status = tr("No newer version yet. A fix is on its way: try again in a little while.") }
                     return@Thread
                 }
-                runOnUiThread { status = "Downloading Ace ${r.version}…"; progress = 0f }
+                runOnUiThread { status = tr("Downloading Ace {0}…", r.version); progress = 0f }
                 val apk = Updater.download(this, r) { p -> runOnUiThread { progress = p } }
                 // The crash note stays until the install works: it belongs to this version only.
                 Updater.clearError()
-                runOnUiThread { status = "Installing… confirm on the next screen." }
+                runOnUiThread { status = tr("Installing… confirm on the next screen.") }
                 Updater.install(this, apk)
             } catch (t: Throwable) {
-                runOnUiThread { busy = false; progress = null; status = "Couldn't get the update. Check your connection and try again." }
+                runOnUiThread { busy = false; progress = null; status = tr("Couldn't get the update. Check your connection and try again.") }
             }
         }, "ace-safe-update").start()
     }

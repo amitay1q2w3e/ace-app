@@ -1,5 +1,8 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.Lang
+import dev.prism.android.lang.tr
+import dev.prism.android.lang.trn
 import dev.prism.android.tour.Spot
 import dev.prism.android.tour.spot
 import dev.prism.android.ui.icons.AceIcons
@@ -104,7 +107,7 @@ fun DownloadsScreen(
         contentPadding = PaddingValues(bottom = bottomPadding + 28.dp),
     ) {
         item(key = "header") {
-            LargeTitleHeader("Downloads") {
+            LargeTitleHeader(tr("Downloads")) {
                 if (!net.online) {
                     Row(
                         Modifier.padding(bottom = 8.dp, end = 4.dp).clip(RoundedCornerShape(50)).background(Prism.colors.orange.copy(alpha = 0.15f))
@@ -113,7 +116,7 @@ fun DownloadsScreen(
                     ) {
                         Icon(AceIcons.WifiOff, null, tint = Prism.colors.orange, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Offline", style = PrismType.caption.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.orange)
+                        Text(tr("Offline"), style = PrismType.caption.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.orange)
                     }
                 }
                 HeaderMenu(canPause, canResume, canClear, vm)
@@ -138,22 +141,22 @@ fun DownloadsScreen(
         if (tasks.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    "Nothing downloading",
-                    "Paste a link above, or share one to Ace from any app. Videos, music and files all work.",
+                    tr("Nothing downloading"),
+                    tr("Paste a link above, or share one to Ace from any app. Videos, music and files all work."),
                     Modifier.padding(top = 24.dp),
                 )
             }
         }
         if (unfinished.isNotEmpty()) {
-            item(key = "h-active") { SectionHeader("In progress") }
+            item(key = "h-active") { SectionHeader(tr("In progress")) }
             items(unfinished, key = { it.id }) { task ->
                 TaskCard(task, prefs, net, vm, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 5.dp))
             }
         }
         if (finished.isNotEmpty()) {
             item(key = "h-done") {
-                SectionHeader("Recently finished") {
-                    Text("See all", style = PrismType.subhead, color = Prism.colors.accent, modifier = Modifier.clip(RoundedCornerShape(6.dp)).combinedClick(onOpenLibrary))
+                SectionHeader(tr("Recently finished")) {
+                    Text(tr("See all"), style = PrismType.subhead, color = Prism.colors.accent, modifier = Modifier.clip(RoundedCornerShape(6.dp)).combinedClick(onOpenLibrary))
                 }
             }
             item(key = "done") {
@@ -176,12 +179,12 @@ private fun Modifier.combinedClick(onClick: () -> Unit, onLongClick: (() -> Unit
 private fun HeaderMenu(canPause: Boolean, canResume: Boolean, canClear: Boolean, vm: MainViewModel) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.padding(bottom = 6.dp)) {
-        CircleIconButton(AceIcons.MoreHoriz, "More", onClick = { open = true })
+        CircleIconButton(AceIcons.MoreHoriz, tr("More"), onClick = { open = true })
         DropdownMenu(open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Add many links") }, leadingIcon = { Icon(AceIcons.Checklist, null) }, onClick = { open = false; vm.batchDraft.value = "" })
-            if (canPause) DropdownMenuItem(text = { Text("Pause all") }, leadingIcon = { Icon(AceIcons.Pause, null) }, onClick = { open = false; vm.pauseAll() })
-            if (canResume) DropdownMenuItem(text = { Text("Resume all") }, leadingIcon = { Icon(AceIcons.PlayArrow, null) }, onClick = { open = false; vm.resumeAll() })
-            if (canClear) DropdownMenuItem(text = { Text("Clear failed and canceled") }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { open = false; vm.clearUnfinished() })
+            DropdownMenuItem(text = { Text(tr("Add many links")) }, leadingIcon = { Icon(AceIcons.Checklist, null) }, onClick = { open = false; vm.batchDraft.value = "" })
+            if (canPause) DropdownMenuItem(text = { Text(tr("Pause all")) }, leadingIcon = { Icon(AceIcons.Pause, null) }, onClick = { open = false; vm.pauseAll() })
+            if (canResume) DropdownMenuItem(text = { Text(tr("Resume all")) }, leadingIcon = { Icon(AceIcons.PlayArrow, null) }, onClick = { open = false; vm.resumeAll() })
+            if (canClear) DropdownMenuItem(text = { Text(tr("Clear failed and canceled")) }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { open = false; vm.clearUnfinished() })
         }
     }
 }
@@ -224,16 +227,16 @@ private fun LinkBar(
             modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (text.isEmpty()) Text("Paste a link or search", style = PrismType.body, color = Prism.colors.tertiaryLabel, maxLines = 1)
+                    if (text.isEmpty()) Text(tr("Paste a link or search"), style = PrismType.body, color = Prism.colors.tertiaryLabel, maxLines = 1)
                     inner()
                 }
             },
         )
         Spacer(Modifier.width(8.dp))
         if (text.isEmpty()) {
-            PillButton("Paste", onClick = { onPaste()?.takeIf { it.isNotBlank() }?.let { onSubmit(it) } }, icon = AceIcons.ContentPaste, filled = false)
+            PillButton(tr("Paste"), onClick = { onPaste()?.takeIf { it.isNotBlank() }?.let { onSubmit(it) } }, icon = AceIcons.ContentPaste, filled = false)
         } else {
-            CircleIconButton(AceIcons.ArrowUpward, "Analyze", onClick = ::submit, tint = androidx.compose.ui.graphics.Color.White, background = Prism.colors.accent, size = 32.dp)
+            CircleIconButton(AceIcons.ArrowUpward, tr("Analyze"), onClick = ::submit, tint = androidx.compose.ui.graphics.Color.White, background = Prism.colors.accent, size = 32.dp)
         }
     }
     // Recent searches when the bar is empty, suggestions while typing words (not links).
@@ -241,7 +244,7 @@ private fun LinkBar(
         val where = dev.prism.android.search.SearchContext.DOWNLOADS
         val sugg by dev.prism.android.ui.components.rememberSuggestions(
             text, where, recent, online,
-            local = { titles().map { dev.prism.android.search.Suggestion(it, dev.prism.android.search.SuggestionKind.LOCAL, "Downloaded") } },
+            local = { titles().map { dev.prism.android.search.Suggestion(it, dev.prism.android.search.SuggestionKind.LOCAL, tr("Downloaded")) } },
         )
         dev.prism.android.ui.components.SuggestionList(
             sugg, where, text,
@@ -261,10 +264,10 @@ private fun BatchDialog(initial: String, onAdd: (String) -> Unit, onDismiss: () 
     val count = dev.prism.android.engine.MediaOptions.links(text).size
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add many links") },
+        title = { Text(tr("Add many links")) },
         text = {
             Column {
-                Text("Paste links, one per line or mixed with text. Each one gets the download preset from Settings.", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                Text(tr("Paste links, one per line or mixed with text. Each one gets the download preset from Settings."), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
                 Spacer(Modifier.height(10.dp))
                 BasicTextField(
                     value = text, onValueChange = { text = it },
@@ -272,11 +275,11 @@ private fun BatchDialog(initial: String, onAdd: (String) -> Unit, onDismiss: () 
                     modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(10.dp),
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(if (count == 0) "No links yet" else "$count link${if (count == 1) "" else "s"} found (50 at most)", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                Text(if (count == 0) tr("No links yet") else trn(count, "{0} link found (50 at most)", "{0} links found (50 at most)", count), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { onAdd(text) }, enabled = count > 0) { Text("Add") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onAdd(text) }, enabled = count > 0) { Text(tr("Add")) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -292,12 +295,12 @@ private fun ClipCard(url: String, onAnalyze: () -> Unit, onDismiss: () -> Unit) 
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Link on your clipboard", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+            Text(tr("Link on your clipboard"), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
             Text(url.removePrefix("https://").removePrefix("http://"), style = PrismType.subhead, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
-        PillButton("Analyze", onClick = onAnalyze)
-        CircleIconButton(AceIcons.Close, "Dismiss", onClick = onDismiss, tint = Prism.colors.secondaryLabel, background = androidx.compose.ui.graphics.Color.Transparent, size = 32.dp)
+        PillButton(tr("Analyze"), onClick = onAnalyze)
+        CircleIconButton(AceIcons.Close, tr("Dismiss"), onClick = onDismiss, tint = Prism.colors.secondaryLabel, background = androidx.compose.ui.graphics.Color.Transparent, size = 32.dp)
     }
 }
 
@@ -305,23 +308,23 @@ private fun ClipCard(url: String, onAnalyze: () -> Unit, onDismiss: () -> Unit) 
 fun statusLine(t: DownloadTask, prefs: Prefs, net: NetworkState): String {
     val pct = "${(t.progress * 100).roundToInt()}%"
     val sizes = when {
-        t.totalBytes > 0 && t.downloadedBytes > 0 -> "${Format.bytes(t.downloadedBytes)} of ${Format.bytes(t.totalBytes)}"
+        t.totalBytes > 0 && t.downloadedBytes > 0 -> tr("{0} of {1}", Format.bytes(t.downloadedBytes), Format.bytes(t.totalBytes))
         t.totalBytes > 0 -> Format.bytes(t.totalBytes)
         t.downloadedBytes > 0 -> Format.bytes(t.downloadedBytes)
         else -> null
     }
     return when (t.status) {
-        Status.QUEUED -> "Waiting for a free slot"
-        Status.WAITING_NETWORK -> if (net.online && prefs.wifiOnly && !net.unmetered) "Waiting for Wi-Fi" else "Waiting for a connection"
+        Status.QUEUED -> tr("Waiting for a free slot")
+        Status.WAITING_NETWORK -> if (net.online && prefs.wifiOnly && !net.unmetered) tr("Waiting for Wi-Fi") else tr("Waiting for a connection")
         Status.RUNNING -> when (t.phase) {
-            "", "Starting" -> "Starting…"
+            "", "Starting" -> tr("Starting…")
             "Downloading" -> listOfNotNull(pct, sizes).joinToString(" · ")
-            else -> "${t.phase}…"
+            else -> Lang.any(t.phase) + "…"
         }
-        Status.PROCESSING -> "Saving to ${folderOf(t.kind)}…"
-        Status.PAUSED -> listOfNotNull(if (t.phase == "Interrupted") "Interrupted" else "Paused", pct.takeIf { t.progress > 0f }, sizes).joinToString(" · ")
-        Status.FAILED -> t.error ?: "Failed"
-        Status.CANCELED -> "Canceled"
+        Status.PROCESSING -> tr("Saving to {0}…", folderOf(t.kind))
+        Status.PAUSED -> listOfNotNull(if (t.phase == "Interrupted") tr("Interrupted") else tr("Paused"), pct.takeIf { t.progress > 0f }, sizes).joinToString(" · ")
+        Status.FAILED -> t.error?.let(Lang::any) ?: tr("Failed")
+        Status.CANCELED -> tr("Canceled")
         Status.COMPLETED -> listOfNotNull(Format.bytes(t.savedSize).takeIf { t.savedSize > 0 }, folderOf(t.kind)).joinToString(" · ")
     }
 }
@@ -351,7 +354,7 @@ private fun TaskCard(t: DownloadTask, prefs: Prefs, net: NetworkState, vm: MainV
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (t.qualityLabel.isNotBlank()) {
                         Text(
-                            t.qualityLabel, style = PrismType.caption2, color = Prism.colors.secondaryLabel,
+                            Lang.any(t.qualityLabel), style = PrismType.caption2, color = Prism.colors.secondaryLabel,
                             modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Prism.colors.fill).padding(horizontal = 5.dp, vertical = 1.dp),
                         )
                         Spacer(Modifier.width(6.dp))
@@ -362,17 +365,17 @@ private fun TaskCard(t: DownloadTask, prefs: Prefs, net: NetworkState, vm: MainV
             Spacer(Modifier.width(8.dp))
             Box {
                 when (t.status) {
-                    Status.RUNNING, Status.QUEUED, Status.WAITING_NETWORK -> CircleIconButton(AceIcons.Pause, "Pause", onClick = { vm.pause(t.id) })
-                    Status.PAUSED -> CircleIconButton(AceIcons.PlayArrow, "Resume", onClick = { vm.resume(t.id) })
-                    Status.FAILED, Status.CANCELED -> CircleIconButton(AceIcons.Refresh, "Try again", onClick = { vm.resume(t.id) })
+                    Status.RUNNING, Status.QUEUED, Status.WAITING_NETWORK -> CircleIconButton(AceIcons.Pause, tr("Pause"), onClick = { vm.pause(t.id) })
+                    Status.PAUSED -> CircleIconButton(AceIcons.PlayArrow, tr("Resume"), onClick = { vm.resume(t.id) })
+                    Status.FAILED, Status.CANCELED -> CircleIconButton(AceIcons.Refresh, tr("Try again"), onClick = { vm.resume(t.id) })
                     Status.PROCESSING -> CircularProgressIndicator(Modifier.size(26.dp), color = Prism.colors.accent, strokeWidth = 2.5.dp)
                     Status.COMPLETED -> {}
                 }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
                     if (t.status.isActive || t.status == Status.PAUSED) {
-                        DropdownMenuItem(text = { Text("Cancel download") }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { menu = false; vm.cancel(t.id) })
+                        DropdownMenuItem(text = { Text(tr("Cancel download")) }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { menu = false; vm.cancel(t.id) })
                     }
-                    DropdownMenuItem(text = { Text("Remove from list") }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { menu = false; vm.remove(t.id) })
+                    DropdownMenuItem(text = { Text(tr("Remove from list")) }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { menu = false; vm.remove(t.id) })
                 }
             }
         }
@@ -396,7 +399,7 @@ private fun TaskCard(t: DownloadTask, prefs: Prefs, net: NetworkState, vm: MainV
                 val right = listOfNotNull(
                     t.speedBps.takeIf { it > 0 }?.let { Format.speed(it) },
                     Format.eta(t.etaSec).takeIf { it.isNotEmpty() },
-                    if (t.torrent && t.connections > 0) "${t.connections} sharing" else if (t.direct && t.connections > 1) "${t.connections} connections" else null,
+                    if (t.torrent && t.connections > 0) tr("{0} sharing", t.connections) else if (t.direct && t.connections > 1) tr("{0} connections", t.connections) else null,
                 ).joinToString(" · ")
                 Text(right, style = PrismType.caption, color = Prism.colors.secondaryLabel, maxLines = 1)
             }

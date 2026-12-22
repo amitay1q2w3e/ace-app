@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.tr
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.shadow
 import dev.prism.android.ui.components.GlassBackdrop
@@ -74,12 +75,12 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
     GlassBackdrop(now.track.artwork, Modifier.fillMaxSize().clickable(enabled = false) {}) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(AceIcons.KeyboardArrowDown, "Close player", onClose)
+                RoundIcon(AceIcons.KeyboardArrowDown, tr("Close player"), onClose)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("PLAYING", style = PrismType.caption.copy(fontWeight = FontWeight.SemiBold), color = Color.White.copy(alpha = 0.7f))
-                    Text("${now.index + 1} of ${now.queue.size}", style = PrismType.footnote, color = Color.White)
+                    Text(tr("PLAYING"), style = PrismType.caption.copy(fontWeight = FontWeight.SemiBold), color = Color.White.copy(alpha = 0.7f))
+                    Text(tr("{0} of {1}", now.index + 1, now.queue.size), style = PrismType.footnote, color = Color.White)
                 }
-                RoundIcon(AceIcons.QueueMusic, "Queue", { queueOpen = true })
+                RoundIcon(AceIcons.QueueMusic, tr("Queue"), { queueOpen = true })
             }
             Spacer(Modifier.weight(0.6f))
             Thumb(
@@ -90,46 +91,46 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
             // The controls sit on one glass panel over the blurred cover.
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(28.dp), onDark = true).padding(horizontal = 18.dp, vertical = 16.dp)) {
             Text(now.track.title, style = PrismType.title2.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(now.track.artist.orEmpty().ifBlank { "Unknown artist" }, style = PrismType.body, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(now.track.artist.orEmpty().ifBlank { tr("Unknown artist") }, style = PrismType.body, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
-            Slider(
+            PlaybackDirection { Slider(
                 value = shown.coerceIn(0f, 1f),
                 onValueChange = { dragging = true; dragPos = it },
                 onValueChangeFinished = { playback.seekTo((dragPos * duration).toLong()); dragging = false },
                 colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.25f)),
-            )
-            Row(Modifier.fillMaxWidth()) {
+            ) }
+            PlaybackDirection { Row(Modifier.fillMaxWidth()) {
                 Text(Format.clock((shown * duration / 1000).toLong()), style = PrismType.caption, color = Color.White.copy(alpha = 0.7f))
                 Spacer(Modifier.weight(1f))
                 Text(Format.clock(duration / 1000), style = PrismType.caption, color = Color.White.copy(alpha = 0.7f))
-            }
+            } }
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(AceIcons.Shuffle, if (now.shuffle) "Shuffle on" else "Shuffle off", { playback.setShuffle(!now.shuffle) }, on = now.shuffle)
-                RoundIcon(AceIcons.SkipPrevious, "Previous", playback::previous, size = 52)
+            PlaybackDirection { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                RoundIcon(AceIcons.Shuffle, if (now.shuffle) tr("Shuffle on") else tr("Shuffle off"), { playback.setShuffle(!now.shuffle) }, on = now.shuffle)
+                RoundIcon(AceIcons.SkipPrevious, tr("Previous"), playback::previous, size = 52)
                 Box(
                     Modifier.size(72.dp).shadow(12.dp, CircleShape).clip(CircleShape)
                         .background(Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.82f)))).clickable { playback.toggle() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(if (now.isPlaying) AceIcons.Pause else AceIcons.PlayArrow, if (now.isPlaying) "Pause" else "Play", tint = Color.Black, modifier = Modifier.size(38.dp))
+                    Icon(if (now.isPlaying) AceIcons.Pause else AceIcons.PlayArrow, if (now.isPlaying) tr("Pause") else tr("Play"), tint = Color.Black, modifier = Modifier.size(38.dp))
                 }
-                RoundIcon(AceIcons.SkipNext, "Next", playback::next, size = 52)
+                RoundIcon(AceIcons.SkipNext, tr("Next"), playback::next, size = 52)
                 RoundIcon(
                     if (now.repeat == Player.REPEAT_MODE_ONE) AceIcons.RepeatOne else AceIcons.Repeat,
-                    when (now.repeat) { Player.REPEAT_MODE_ALL -> "Repeat all"; Player.REPEAT_MODE_ONE -> "Repeat one"; else -> "Repeat off" },
+                    when (now.repeat) { Player.REPEAT_MODE_ALL -> tr("Repeat all"); Player.REPEAT_MODE_ONE -> tr("Repeat one"); else -> tr("Repeat off") },
                     playback::cycleRepeat, on = now.repeat != Player.REPEAT_MODE_OFF,
                 )
-            }
+            } }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
                 if (!now.track.isVideo) Text(
-                    "Lyrics", style = PrismType.subhead, color = Color.White,
+                    tr("Lyrics"), style = PrismType.subhead, color = Color.White,
                     modifier = Modifier.glass(RoundedCornerShape(14.dp), onDark = true, strength = 0.8f).clickable { lyricsOpen = true }
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 )
                 Text(
-                    "Speed ${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}×",
+                    tr("Speed {0}×", if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()),
                     style = PrismType.subhead, color = Color.White,
                     modifier = Modifier.glass(RoundedCornerShape(14.dp), onDark = true, strength = 0.8f).clickable {
                         speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size]
@@ -146,9 +147,9 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
 
     if (queueOpen) {
         ModalBottomSheet(onDismissRequest = { queueOpen = false }, containerColor = Color(0xF0141419)) {
-            Text("Up next", style = PrismType.title3, color = Color.White, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+            Text(tr("Up next"), style = PrismType.title3, color = Color.White, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                itemsIndexed(now.queue, key = { i, t -> "$i-${t.id}" }) { i, t ->
+                itemsIndexed(now.queue, key = { i, t -> "${i}-${t.id}" }) { i, t ->
                     val current = i == now.index
                     Row(
                         Modifier.fillMaxWidth().clickable { playback.skipTo(i) }.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -160,8 +161,8 @@ fun NowPlayingScreen(now: NowPlaying, playback: Playback, onClose: () -> Unit) {
                             Text(t.title, style = PrismType.body, color = if (current) Brand.violet else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             t.artist?.let { Text(it, style = PrismType.footnote, color = Color.White.copy(alpha = 0.6f), maxLines = 1) }
                         }
-                        if (i > 0) RoundIcon(AceIcons.ArrowUpward, "Move up", { playback.move(i, i - 1) }, size = 40)
-                        if (!current) RoundIcon(AceIcons.Close, "Remove from queue", { playback.removeAt(i) }, size = 40)
+                        if (i > 0) RoundIcon(AceIcons.ArrowUpward, tr("Move up"), { playback.move(i, i - 1) }, size = 40)
+                        if (!current) RoundIcon(AceIcons.Close, tr("Remove from queue"), { playback.removeAt(i) }, size = 40)
                     }
                 }
             }
@@ -187,10 +188,10 @@ private fun LyricsSheet(now: NowPlaying, playback: Playback, onDismiss: () -> Un
             val r = result
             val lyrics = r?.getOrNull()
             when {
-                r == null -> Text("Looking for the lyrics…", style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
-                r.isFailure -> Text("Couldn't reach the lyrics service. Check your connection.", style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
-                lyrics == null -> Text("No lyrics found for this song.", style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
-                lyrics.instrumental && !lyrics.synced && lyrics.plain.isBlank() -> Text("Instrumental", style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
+                r == null -> Text(tr("Looking for the lyrics…"), style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
+                r.isFailure -> Text(tr("Couldn't reach the lyrics service. Check your connection."), style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
+                lyrics == null -> Text(tr("No lyrics found for this song."), style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
+                lyrics.instrumental && !lyrics.synced && lyrics.plain.isBlank() -> Text(tr("Instrumental"), style = PrismType.body, color = Color.White.copy(alpha = 0.7f))
                 lyrics.synced -> {
                     val at = lyrics.lineAt(now.positionMs)
                     androidx.compose.runtime.LaunchedEffect(at) { if (at >= 0) list.animateScrollToItem((at - 2).coerceAtLeast(0)) }
@@ -209,7 +210,7 @@ private fun LyricsSheet(now: NowPlaying, playback: Playback, onDismiss: () -> Un
                     item { Text(lyrics.plain, style = PrismType.body, color = Color.White) }
                 }
             }
-            Text("Lyrics from LRCLIB. Only the song's name, artist and length are sent.", style = PrismType.caption, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 12.dp))
+            Text(tr("Lyrics from LRCLIB. Only the song's name, artist and length are sent."), style = PrismType.caption, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 12.dp))
         }
     }
 }
@@ -223,3 +224,9 @@ private fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit, on:
     )
 }
 
+
+/** Previous, play, next and the time run left to right in every language, as on other players. */
+@Composable
+internal fun PlaybackDirection(content: @Composable () -> Unit) = androidx.compose.runtime.CompositionLocalProvider(
+    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr, content = content,
+)

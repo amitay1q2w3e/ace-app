@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.tr
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -78,7 +79,7 @@ fun StatusScreen(vm: MainViewModel, bottomPadding: Dp, onClose: () -> Unit) {
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, READ) }
             vm.updatePrefs { it.copy(statusTreeUri = uri.toString()) }
-            if (!StatusSaver.looksRight(uri)) vm.show("That isn't WhatsApp's .Statuses folder; showing it anyway")
+            if (!StatusSaver.looksRight(uri)) vm.show(tr("That isn't WhatsApp's .Statuses folder; showing it anyway"))
             refresh++
         }
     }
@@ -101,9 +102,9 @@ fun StatusScreen(vm: MainViewModel, bottomPadding: Dp, onClose: () -> Unit) {
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CircleIconButton(AceIcons.ArrowBackIosNew, "Back", onClick = onClose, background = Color.Transparent, size = 40.dp)
-                    Text("WhatsApp Status", style = PrismType.title2, color = Prism.colors.label, modifier = Modifier.weight(1f))
-                    if (!needsFolder) CircleIconButton(AceIcons.Refresh, "Refresh", onClick = { refresh++ }, background = Color.Transparent, size = 40.dp)
+                    CircleIconButton(AceIcons.ArrowBackIosNew, tr("Back"), onClick = onClose, background = Color.Transparent, size = 40.dp)
+                    Text(tr("WhatsApp Status"), style = PrismType.title2, color = Prism.colors.label, modifier = Modifier.weight(1f))
+                    if (!needsFolder) CircleIconButton(AceIcons.Refresh, tr("Refresh"), onClick = { refresh++ }, background = Color.Transparent, size = 40.dp)
                 }
             }
             when {
@@ -112,11 +113,11 @@ fun StatusScreen(vm: MainViewModel, bottomPadding: Dp, onClose: () -> Unit) {
                         Icon(AceIcons.PhotoLibrary, null, tint = Prism.colors.accent, modifier = Modifier.size(56.dp))
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            "Watch the statuses in WhatsApp first. Then open WhatsApp's status folder once, and tap “Use this folder”.",
+                            tr("Watch the statuses in WhatsApp first. Then open WhatsApp's status folder once, and tap “Use this folder”."),
                             style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(18.dp))
-                        PillButton("Open the status folder", onClick = { runCatching { pick.launch(StatusSaver.initialUri()) } }, icon = AceIcons.Folder, large = true)
+                        PillButton(tr("Open the status folder"), onClick = { runCatching { pick.launch(StatusSaver.initialUri()) } }, icon = AceIcons.Folder, large = true)
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "WhatsApp Business", style = PrismType.subhead, color = Prism.colors.accent,
@@ -129,7 +130,7 @@ fun StatusScreen(vm: MainViewModel, bottomPadding: Dp, onClose: () -> Unit) {
                 }
                 list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        "No statuses right now. Watch some in WhatsApp, then come back and refresh.",
+                        tr("No statuses right now. Watch some in WhatsApp, then come back and refresh."),
                         style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(28.dp),
                     )
@@ -137,9 +138,9 @@ fun StatusScreen(vm: MainViewModel, bottomPadding: Dp, onClose: () -> Unit) {
                 else -> {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) {
-                            Text("${list.size} statuses · ${picked.size} picked", style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.weight(1f))
+                            Text(tr("{0} statuses · {1} picked", list.size, picked.size), style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.weight(1f))
                             Text(
-                                if (picked.size == list.size) "Pick none" else "Pick all", style = PrismType.subhead.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent,
+                                if (picked.size == list.size) tr("Pick none") else tr("Pick all"), style = PrismType.subhead.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent,
                                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { picked = if (picked.size == list.size) emptySet() else list.map { it.uri }.toSet() }.padding(8.dp),
                             )
                         }
@@ -161,7 +162,7 @@ fun StatusScreen(vm: MainViewModel, bottomPadding: Dp, onClose: () -> Unit) {
         }
         if (picked.isNotEmpty()) {
             PillButton(
-                "Save ${picked.size}", onClick = {
+                tr("Save {0}", picked.size), onClick = {
                     vm.saveStatuses(list.filter { it.uri in picked })
                     picked = emptySet()
                 }, icon = AceIcons.Download, large = true,

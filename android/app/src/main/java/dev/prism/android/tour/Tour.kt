@@ -46,6 +46,8 @@ enum class Spot(val tab: Tab, val title: String, val text: String) {
 
 /** What is shown over the app when it opens after an install or an update. */
 sealed interface Welcome {
+    /** Pick a language: first of all after an install or an update ([next] follows), or from Settings. */
+    data class Language(val next: Welcome?) : Welcome
     /** "Is this your first time with Ace?" */
     data object Ask : Welcome
     /** What the last 3 versions added. */
@@ -60,11 +62,12 @@ sealed interface Welcome {
         /** The question once, then What's new after every update. Null when this version's was already seen. */
         fun onStart(context: Context): Welcome? {
             val sp = sp(context)
-            return when {
-                sp.getInt(DONE, 0) == BuildConfig.VERSION_CODE -> null
+            val next = when {
+                sp.getInt(DONE, 0) == BuildConfig.VERSION_CODE -> return null
                 sp.getBoolean(ASKED, false) -> News
                 else -> Ask
             }
+            return if (dev.prism.android.lang.Lang.shouldAsk(context)) Language(next) else next
         }
 
         /** The question was answered. */

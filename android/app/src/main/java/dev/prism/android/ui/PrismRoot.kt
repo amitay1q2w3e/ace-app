@@ -1,5 +1,9 @@
 package dev.prism.android.ui
 
+import dev.prism.android.ui.components.LanguageEditor
+import dev.prism.android.ui.components.LanguageDialog
+import dev.prism.android.lang.Lang
+import dev.prism.android.lang.tr
 import android.Manifest
 import android.app.Activity
 import android.content.ClipboardManager
@@ -170,7 +174,7 @@ fun PrismRoot(
         pendingDeleteId = null
         if (result.resultCode == Activity.RESULT_OK && id != null) {
             id.split(',').filter { it.isNotEmpty() }.forEach(vm::remove)
-            vm.show("Deleted")
+            vm.show(tr("Deleted"))
         }
     }
 
@@ -181,12 +185,12 @@ fun PrismRoot(
             result.onSuccess { sender ->
                 if (sender == null) {
                     vm.remove(t.id)
-                    vm.show("Deleted")
+                    vm.show(tr("Deleted"))
                 } else {
                     pendingDeleteId = t.id
                     deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
                 }
-            }.onFailure { vm.show("Couldn't delete the file") }
+            }.onFailure { vm.show(tr("Couldn't delete the file")) }
         }
     }
 
@@ -207,7 +211,7 @@ fun PrismRoot(
                 pendingDeleteId = ask.joinToString(",") { it.id }
                 deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
             }
-            if (done > 0) vm.show("Deleted $done")
+            if (done > 0) vm.show(tr("Deleted {0}", done))
         }
     }
 
@@ -251,7 +255,7 @@ fun PrismRoot(
             Tab.LIBRARY -> LibraryScreen(vm, bottom, actions)
             Tab.MUSIC -> MusicScreen(vm, bottom, onOpenPlayer = { showPlayer = true })
             Tab.SETTINGS -> SettingsScreen(vm, bottom, onClearBrowsing = {
-                browser.clearData { vm.show("Browsing data cleared") }
+                browser.clearData { vm.show(tr("Browsing data cleared")) }
             })
         }
         TabBar(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter), badge = active)
@@ -301,30 +305,18 @@ fun PrismRoot(
     update?.let { r ->
         AlertDialog(
             onDismissRequest = later,
-            title = { Text("Ace ${r.version} is available") },
+            title = { Text(tr("Ace {0} is available", r.version)) },
             text = {
                 Text(
                     (if (r.notes.isNotBlank()) r.notes + "\n\n" else "") +
-                        (updateProgress?.let { "Downloading… ${(it * 100).toInt()}%" } ?: "Your downloads and settings stay."),
+                        (updateProgress?.let { if (it >= 1f) tr("Installing…") else tr("Downloading… {0}%", (it * 100).toInt()) } ?: tr("Your downloads and settings stay.")),
                 )
             },
             confirmButton = {
-                if (!prefs.funnyUpdate) {
-                    TextButton(enabled = updateProgress == null, onClick = vm::installUpdate) { Text("Update") }
-                } else {
-                    // A joke: the button moves away twice before it gives in.
-                    var stage by rememberSaveable(r.version) { mutableIntStateOf(0) }
-                    val labels = listOf("✅ I AGREE", "✅ I REALLY AGREE", "✅ FINE, I AGREE 👑")
-                    val place = listOf(Alignment.CenterEnd, Alignment.CenterStart, Alignment.Center)[stage]
-                    Box(Modifier.fillMaxWidth(), contentAlignment = place) {
-                        TextButton(enabled = updateProgress == null, onClick = {
-                            if (stage < labels.lastIndex) stage++ else vm.installUpdate()
-                        }) { Text(labels[stage]) }
-                    }
-                }
+                TextButton(enabled = updateProgress == null, onClick = vm::installUpdate) { Text(tr("Update")) }
             },
             dismissButton = {
-                if (updateProgress == null) TextButton(onClick = later) { Text("Later") }
+                if (updateProgress == null) TextButton(onClick = later) { Text(tr("Later")) }
             },
         )
     }
@@ -336,7 +328,12 @@ fun PrismRoot(
     }
     // After an install or an update: the first-time question, What's new, or the tour. An update window goes first.
     fun closeWelcome() { Welcome.done(context); vm.welcome.value = null; askNotifications() }
-    if (started && update == null && !playerOpen) when (val w = welcome) {
+    var editLanguage by rememberSaveable { mutableStateOf<String?>(null) }
+    if (started && update == null && !playerOpen && editLanguage == null) when (val w = welcome) {
+        is Welcome.Language -> LanguageDialog(
+            onEdit = { editLanguage = it },
+            onClose = { Lang.asked(context); Notifications.ensureChannels(context); vm.welcome.value = w.next },
+        )
         Welcome.Ask -> FirstTimeDialog(
             onYes = { Welcome.answered(context); vm.welcome.value = Welcome.Guide(Spot.full) },
             onNo = { Welcome.answered(context); vm.welcome.value = Welcome.News },
@@ -353,13 +350,15 @@ fun PrismRoot(
         null -> {}
     }
 
+    editLanguage?.let { LanguageEditor(it, onClose = { editLanguage = null }) }
+
     val report by vm.importReport.collectAsStateWithLifecycle()
     report?.let { r ->
         AlertDialog(
             onDismissRequest = { vm.importReport.value = null },
-            title = { Text("Playlists") },
+            title = { Text(tr("Playlists")) },
             text = { Text(r, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) },
-            confirmButton = { TextButton(onClick = { vm.importReport.value = null }) { Text("OK") } },
+            confirmButton = { TextButton(onClick = { vm.importReport.value = null }) { Text(tr("OK")) } },
         )
     }
 
@@ -367,27 +366,27 @@ fun PrismRoot(
         val list = confirmDeleteMany
         AlertDialog(
             onDismissRequest = { confirmDeleteMany = emptyList() },
-            title = { Text("Delete ${list.size} files?") },
-            text = { Text("They are removed from your phone. This can't be undone.") },
+            title = { Text(tr("Delete {0} files?", list.size)) },
+            text = { Text(tr("They are removed from your phone. This can't be undone.")) },
             confirmButton = {
-                TextButton(onClick = { confirmDeleteMany = emptyList(); deleteFiles(list) }) { Text("Delete", color = Prism.colors.red) }
+                TextButton(onClick = { confirmDeleteMany = emptyList(); deleteFiles(list) }) { Text(tr("Delete"), color = Prism.colors.red) }
             },
-            dismissButton = { TextButton(onClick = { confirmDeleteMany = emptyList() }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDeleteMany = emptyList() }) { Text(tr("Cancel")) } },
         )
     }
 
     confirmDelete?.let { t ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete “${(t.savedName ?: t.title).substringBeforeLast('.')}”?") },
-            text = { Text("The file is removed from your phone. This can't be undone.") },
+            title = { Text(tr("Delete “{0}”?", (t.savedName ?: t.title).substringBeforeLast('.'))) },
+            text = { Text(tr("The file is removed from your phone. This can't be undone.")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = null
                     deleteFile(t)
-                }) { Text("Delete", color = Prism.colors.red) }
+                }) { Text(tr("Delete"), color = Prism.colors.red) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(tr("Cancel")) } },
         )
     }
 }
@@ -395,7 +394,7 @@ fun PrismRoot(
 private fun shareMany(context: Context, list: List<DownloadTask>) {
     val uris = ArrayList(list.mapNotNull { it.contentUri?.toUri() })
     if (uris.isEmpty()) return
-    val type = list.mapNotNull { it.mimeType?.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
+    val type = list.mapNotNull { it.mimeType?.substringBefore('/') }.distinct().singleOrNull()?.let { "${it}/*" } ?: "*/*"
     val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching { context.startActivity(Intent.createChooser(send, null)) }
 }
@@ -407,7 +406,7 @@ private fun readClipboard(context: Context): String? = runCatching {
 private fun openWith(context: Context, t: DownloadTask) {
     val uri = t.contentUri ?: return
     val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri.toUri(), t.mimeType ?: "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    runCatching { context.startActivity(Intent.createChooser(view, "Open with")) }
+    runCatching { context.startActivity(Intent.createChooser(view, tr("Open with"))) }
 }
 
 private fun share(context: Context, t: DownloadTask) {
@@ -428,8 +427,8 @@ private fun StartScreen(onTap: () -> Unit) {
         dev.prism.android.ui.components.AceLogo(Modifier.size(180.dp))
         androidx.compose.foundation.layout.Spacer(Modifier.height(22.dp))
         Text("Ace", style = PrismType.largeTitle, color = androidx.compose.ui.graphics.Color.White)
-        Text("Fast file downloader", style = PrismType.subhead, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f))
+        Text(tr("Fast file downloader"), style = PrismType.subhead, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f))
         androidx.compose.foundation.layout.Spacer(Modifier.height(48.dp))
-        Text("Made with Claude Code", style = PrismType.footnote, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
+        Text(tr("Made with Claude Code"), style = PrismType.footnote, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
     }
 }

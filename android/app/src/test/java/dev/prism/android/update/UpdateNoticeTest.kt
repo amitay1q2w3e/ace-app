@@ -47,6 +47,21 @@ class UpdateNoticeTest {
         val shown = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
         assertEquals("Ace 9.0.1 is out", shown.extras.getString("android.title"))
         assertEquals("dev.prism.android.MainActivity", shadowOf(shown.contentIntent).savedIntent.component?.className)
+        // The tap on the notification is the one tap: it starts the update.
+        assertEquals(Notifications.ACTION_UPDATE, shadowOf(shown.contentIntent).savedIntent.action)
+    }
+
+    @Test fun afterAnUpdateByAceThereIsAWayBackIn() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
+        val replaced = android.content.Intent(android.content.Intent.ACTION_MY_PACKAGE_REPLACED)
+        UpdatedReceiver().onReceive(app, replaced)
+        assertEquals(0, nm.allNotifications.size) // installed by hand: the person is already there
+        Updater.state(app).edit().putBoolean("installing", true).commit()
+        UpdatedReceiver().onReceive(app, replaced)
+        assertEquals("Ace was updated to ${Updater.current()}", nm.allNotifications.single().extras.getString("android.title"))
+        UpdatedReceiver().onReceive(app, replaced)
+        assertEquals(1, nm.allNotifications.size)
     }
 
     @Test fun cancelledInstallIsReported() {

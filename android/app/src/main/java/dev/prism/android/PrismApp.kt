@@ -44,6 +44,7 @@ class PrismApp : Application() {
     override fun onCreate() {
         super.onCreate()
         dev.prism.android.safe.CrashGuard.install(this)
+        runCatching { dev.prism.android.lang.Lang.init(this) } // before the safe screen too; falls back to English
         if (dev.prism.android.safe.CrashGuard.crashedLastTime(this)) {
             safeMode = true
             return

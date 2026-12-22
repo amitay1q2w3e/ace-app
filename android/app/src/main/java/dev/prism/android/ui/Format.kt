@@ -1,5 +1,6 @@
 package dev.prism.android.ui
 
+import dev.prism.android.lang.tr
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -9,7 +10,7 @@ import kotlin.math.abs
 object Format {
     fun bytes(b: Long): String = when {
         b < 0 -> "—"
-        b < 1_000 -> "$b B"
+        b < 1_000 -> "${b} B"
         b < 1_000_000 -> String.format(Locale.getDefault(), "%.0f KB", b / 1e3)
         b < 1_000_000_000 -> String.format(Locale.getDefault(), "%.1f MB", b / 1e6)
         else -> String.format(Locale.getDefault(), "%.2f GB", b / 1e9)
@@ -28,17 +29,17 @@ object Format {
 
     fun eta(sec: Long): String = when {
         sec < 0 -> ""
-        sec < 60 -> "${sec}s left"
-        else -> "${clock(sec)} left"
+        sec < 60 -> tr("{0}s left", sec)
+        else -> tr("{0} left", clock(sec))
     }
 
     fun ago(ms: Long, now: Long = System.currentTimeMillis()): String {
         val d = abs(now - ms) / 1000
         return when {
-            d < 60 -> "Just now"
-            d < 3600 -> "${d / 60} min ago"
-            d < 86_400 -> "${d / 3600} h ago"
-            d < 2 * 86_400 -> "Yesterday"
+            d < 60 -> tr("Just now")
+            d < 3600 -> tr("{0} min ago", d / 60)
+            d < 86_400 -> tr("{0} h ago", d / 3600)
+            d < 2 * 86_400 -> tr("Yesterday")
             else -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(ms))
         }
     }

@@ -42,6 +42,8 @@ class TourTest {
             ViewModelProvider(it)[MainViewModel::class.java].welcome.value = Welcome.onStart(context)
         }
         settle()
+        tap("English")
+        tap("Continue")
     }
 
     @After fun closeAce() { ace.close() }
@@ -85,6 +87,9 @@ class TourTest {
         assertNull(Welcome.onStart(context))
         context.getSharedPreferences("ace_welcome", 0).edit().putInt("doneVersionCode", BuildConfig.VERSION_CODE - 1).commit()
         assertEquals(Welcome.News, Welcome.onStart(context))
+        // A real update also asks for the language again, before What's new.
+        context.getSharedPreferences("ace_lang", 0).edit().putInt("askedVersionCode", BuildConfig.VERSION_CODE - 1).commit()
+        assertEquals(Welcome.Language(Welcome.News), Welcome.onStart(context))
     }
 
     @Test fun thisVersionHasItsOwnNews() {

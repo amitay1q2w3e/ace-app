@@ -1,5 +1,10 @@
 package dev.prism.android.ui.theme
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import dev.prism.android.lang.Lang
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -94,17 +99,26 @@ private val ProgressColors = listOf(Brand.teal, Brand.violet, Brand.pink, Brand.
 
 fun spectrumBrush(width: Float) = Brush.horizontalGradient(ProgressColors, startX = 0f, endX = width)
 
+/**
+ * In a right-to-left language the text sits on the right, but each text keeps its own direction, so an
+ * English song name with brackets still reads correctly.
+ */
+private class Style(private val ltr: TextStyle) {
+    private val rtl = ltr.copy(textDirection = TextDirection.Content, textAlign = TextAlign.Right)
+    operator fun getValue(owner: Any?, p: kotlin.reflect.KProperty<*>) = if (Lang.rtl) rtl else ltr
+}
+
 object PrismType {
-    val largeTitle = TextStyle(fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.25.sp)
-    val title2 = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
-    val title3 = TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold)
-    val headline = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-    val body = TextStyle(fontSize = 17.sp, lineHeight = 22.sp)
-    val callout = TextStyle(fontSize = 16.sp, lineHeight = 21.sp)
-    val subhead = TextStyle(fontSize = 15.sp, lineHeight = 20.sp)
-    val footnote = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
-    val caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
-    val caption2 = TextStyle(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+    val largeTitle by Style(TextStyle(fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.25.sp))
+    val title2 by Style(TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold))
+    val title3 by Style(TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold))
+    val headline by Style(TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold))
+    val body by Style(TextStyle(fontSize = 17.sp, lineHeight = 22.sp))
+    val callout by Style(TextStyle(fontSize = 16.sp, lineHeight = 21.sp))
+    val subhead by Style(TextStyle(fontSize = 15.sp, lineHeight = 20.sp))
+    val footnote by Style(TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
+    val caption by Style(TextStyle(fontSize = 12.sp, lineHeight = 16.sp))
+    val caption2 by Style(TextStyle(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium))
 }
 
 val LocalPrismColors = staticCompositionLocalOf { LightColors }
@@ -132,7 +146,7 @@ fun PrismTheme(dark: Boolean, content: @Composable () -> Unit) {
             outline = c.separator, outlineVariant = c.separator, error = c.red,
         )
     }
-    CompositionLocalProvider(LocalPrismColors provides c) {
+    CompositionLocalProvider(LocalPrismColors provides c, LocalLayoutDirection provides if (Lang.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

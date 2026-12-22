@@ -1,5 +1,8 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.Lang
+import dev.prism.android.lang.tr
+import dev.prism.android.lang.trn
 import androidx.compose.ui.focus.onFocusChanged
 import dev.prism.android.search.SearchContext
 import dev.prism.android.search.Suggestions
@@ -122,7 +125,7 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
             // Interruptible: leaving the page stops the searches for a Spotify list at once.
             value = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
                 runCatching {
-                    if (SpotifyImport.isId(opened.id)) SpotifyImport.open(opened.id) { done, total -> matching = "Finding the songs on YouTube Music: $done of $total" }
+                    if (SpotifyImport.isId(opened.id)) SpotifyImport.open(opened.id) { done, total -> matching = tr("Finding the songs on YouTube Music: {0} of {1}", done, total) }
                     else when (opened.kind) {
                         MusicKind.ALBUM -> YtMusic.album(opened.id)
                         MusicKind.ARTIST -> YtMusic.artist(opened.id)
@@ -187,7 +190,7 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val mine = top.mapNotNull { a ->
-                    runCatching { YtMusic.search(a, MusicKind.ALBUM).take(12) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { YtMusic.Shelf("Because you listen to $a", it) }
+                    runCatching { YtMusic.search(a, MusicKind.ALBUM).take(12) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { YtMusic.Shelf(tr("Because you listen to {0}", a), it) }
                 }
                 mine + YtMusic.home()
             }
@@ -228,7 +231,7 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
             RecentChips(recent, onPick = { submit(it) }, onRemove = { RecentSearches.remove(context, RecentSearches.MUSIC, it) })
         }
         item(key = "kinds") {
-            SegmentedControl(MusicKind.entries.map { it.label }, kindIdx, onSelect = { kindIdx = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+            SegmentedControl(MusicKind.entries.map { tr(it.label) }, kindIdx, onSelect = { kindIdx = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         }
         item(key = "batch") {
             val work by vm.batchWork.collectAsStateWithLifecycle()
@@ -239,22 +242,22 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
             // Many phones don't know the CSV type, so any file can be picked; a wrong one only gives a message.
             val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importFile) }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                PillButton("Download playlists from a file (CSV)", onClick = { runCatching { pick.launch(arrayOf("*/*")) } }, icon = AceIcons.PlaylistAdd, filled = false)
-                Text("Or paste one or more Spotify links above: every list downloads at once and becomes a playlist.", style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp))
+                PillButton(tr("Download playlists from a file (CSV)"), onClick = { runCatching { pick.launch(arrayOf("*/*")) } }, icon = AceIcons.PlaylistAdd, filled = false)
+                Text(tr("Or paste one or more Spotify links above: every list downloads at once and becomes a playlist."), style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp))
             }
         }
         when {
             spotify -> item(key = "spotify") {
-                Note("Ace opens public Spotify playlist, album and song links. This one isn't one of those: in Spotify, tap Share, then Copy link.")
+                Note(tr("Ace opens public Spotify playlist, album and song links. This one isn't one of those: in Spotify, tap Share, then Copy link."))
             }
             submitted.isBlank() -> {
                 if (recent.isEmpty()) item(key = "hint") {
-                    Note("Search an artist, a song, an album or a playlist, or paste a public Spotify playlist link. Download one song, or a whole album or playlist in one tap. Covers and tags are saved inside every file.")
+                    Note(tr("Search an artist, a song, an album or a playlist, or paste a public Spotify playlist link. Download one song, or a whole album or playlist in one tap. Covers and tags are saved inside every file."))
                 }
                 val rows = home?.getOrNull().orEmpty()
                 when {
                     home == null -> item(key = "homeLoading") { Loading() }
-                    home!!.isFailure -> item(key = "homeError") { Note("Couldn't load the music home. Search still works.") }
+                    home!!.isFailure -> item(key = "homeError") { Note(tr("Couldn't load the music home. Search still works.")) }
                 }
                 for (row in rows) {
                     item(key = "hh${row.title}") { Section(row.title) }
@@ -275,13 +278,13 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
             results!!.isFailure -> item(key = "error") {
                 Failure(results!!.exceptionOrNull(), onRetry = { attempt++ })
             }
-            results!!.getOrNull().isNullOrEmpty() -> item(key = "none") { Note("Nothing found. Try other words.") }
+            results!!.getOrNull().isNullOrEmpty() -> item(key = "none") { Note(tr("Nothing found. Try other words.")) }
             else -> {
                 val list = results!!.getOrThrow()
                 val from = batch * MusicSearch.BATCH + 1
                 item(key = "range") {
                     Text(
-                        if (batch == 0) "Top ${list.size}" else "Results $from–${from + list.size - 1}",
+                        if (batch == 0) tr("Top {0}", list.size) else tr("Results {0}–{1}", from, from + list.size - 1),
                         style = PrismType.footnote.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.secondaryLabel,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
                     )
@@ -319,10 +322,10 @@ private fun PageView(
     if (askAlbums && p0 != null) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { askAlbums = false },
-            title = { Text("Download all of ${p0.title}?") },
-            text = { Text("Every album, each song with its tags and cover. Singles and EPs too if you like.") },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { askAlbums = false; onDownloadArtist(p0, false) }) { Text("Albums") } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { askAlbums = false; onDownloadArtist(p0, true) }) { Text("Albums + singles") } },
+            title = { Text(tr("Download all of {0}?", p0.title)) },
+            text = { Text(tr("Every album, each song with its tags and cover. Singles and EPs too if you like.")) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { askAlbums = false; onDownloadArtist(p0, false) }) { Text(tr("Albums")) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { askAlbums = false; onDownloadArtist(p0, true) }) { Text(tr("Albums + singles")) } },
         )
     }
     LazyColumn(
@@ -333,13 +336,13 @@ private fun PageView(
             Row(Modifier.clickable(onClick = onBack).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(AceIcons.ArrowBackIosNew, null, tint = Prism.colors.accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Back", style = PrismType.body, color = Prism.colors.accent)
+                Text(tr("Back"), style = PrismType.body, color = Prism.colors.accent)
             }
         }
         val p = page?.getOrNull()
         when {
             page == null -> item(key = "loading") { Loading(); matching?.let { Note(it) } }
-            p == null -> item(key = "error") { Failure(page.exceptionOrNull(), onRetry, if (SpotifyImport.isId(opened.id)) "Couldn't open this Spotify link." else "Couldn't reach YouTube Music.") }
+            p == null -> item(key = "error") { Failure(page.exceptionOrNull(), onRetry, if (SpotifyImport.isId(opened.id)) tr("Couldn't open this Spotify link.") else tr("Couldn't reach YouTube Music.")) }
             else -> {
                 item(key = "header") {
                   // The cover, blurred, behind a glass frame: the Liquid Glass look of the player.
@@ -352,8 +355,8 @@ private fun PageView(
                         Spacer(Modifier.height(14.dp))
                         Text(p.title.ifBlank { opened.title }, style = PrismType.title2, color = Color.White, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         val sub = listOf(
-                            if (p.kind == MusicKind.ARTIST) "Artist" else p.artist,
-                            p.year, if (p.tracks.isNotEmpty() && p.kind != MusicKind.ARTIST) "${p.tracks.size} songs" else "",
+                            if (p.kind == MusicKind.ARTIST) tr("Artist") else p.artist,
+                            p.year, if (p.tracks.isNotEmpty() && p.kind != MusicKind.ARTIST) tr("{0} songs", p.tracks.size) else "",
                         ).filter { it.isNotBlank() }.joinToString(" · ")
                         if (sub.isNotBlank()) Text(sub, style = PrismType.subhead, color = Color.White.copy(alpha = 0.75f), textAlign = TextAlign.Center)
                     }
@@ -370,7 +373,7 @@ private fun PageView(
                             }
                         } else {
                             PillButton(
-                                "Download all albums", onClick = { askAlbums = true }, icon = AceIcons.Download, large = true, filled = false,
+                                tr("Download all albums"), onClick = { askAlbums = true }, icon = AceIcons.Download, large = true, filled = false,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(),
                             )
                         }
@@ -380,12 +383,12 @@ private fun PageView(
                 val shown = if (p.kind == MusicKind.ARTIST) songs.drop(songBatch * MusicSearch.BATCH).take(MusicSearch.BATCH) else songs
                 if (shown.isNotEmpty()) {
                     item(key = "all") {
-                        val label = when (p.kind) { MusicKind.ALBUM -> "Download album"; MusicKind.ARTIST -> "Download these songs"; else -> "Download playlist" }
+                        val label = when (p.kind) { MusicKind.ALBUM -> tr("Download album"); MusicKind.ARTIST -> tr("Download these songs"); else -> tr("Download playlist") }
                         DownloadAll(shown.size, label) { onDownload(shown, p.title.takeIf { p.kind != MusicKind.ARTIST }) }
                     }
                     if (p.kind == MusicKind.ARTIST) item(key = "top") {
                         val from = songBatch * MusicSearch.BATCH + 1
-                        Section(if (songBatch == 0) "Top songs" else "Songs $from–${from + shown.size - 1}")
+                        Section(if (songBatch == 0) tr("Top songs") else tr("Songs {0}–{1}", from, from + shown.size - 1))
                     }
                     items(shown, key = { "t" + it.id }) { m ->
                         SongRow(m, byUrl[m.url], number = m.trackNo.takeIf { p.kind == MusicKind.ALBUM }, queue = shown, onDownload = { onDownload(listOf(m), p.title.takeIf { p.kind != MusicKind.ARTIST }) })
@@ -393,13 +396,13 @@ private fun PageView(
                     if (p.kind == MusicKind.ARTIST && songs.size > (songBatch + 1) * MusicSearch.BATCH) {
                         item(key = "more") { MoreButton { songBatch++ } }
                     } else if (p.kind == MusicKind.ARTIST && songBatch > 0) {
-                        item(key = "again") { MoreButton("♻️  Back to the top songs") { songBatch = 0 } }
+                        item(key = "again") { MoreButton(tr("♻️  Back to the top songs")) { songBatch = 0 } }
                     }
                 }
-                for ((name, list) in listOf("Albums" to p.albums, "Singles & EPs" to p.singles)) {
+                for ((name, list) in listOf(tr("Albums") to p.albums, tr("Singles & EPs") to p.singles)) {
                     if (list.isEmpty()) continue
-                    item(key = "h$name") { Section(name) }
-                    item(key = "r$name") {
+                    item(key = "h${name}") { Section(name) }
+                    item(key = "r${name}") {
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(list, key = { it.id }) { a ->
                                 Column(Modifier.width(132.dp).clip(RoundedCornerShape(10.dp)).clickable { onOpen(Opened(a.kind, a.id, a.title)) }) {
@@ -427,7 +430,7 @@ private fun SongRow(m: MusicItem, task: DownloadTask?, number: Int? = null, queu
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (number != null && number > 0) {
-            Text("$number", style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
+            Text("${number}", style = PrismType.subhead, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.width(28.dp))
         } else {
             Thumb(m.cover.ifBlank { null }, null, Kind.AUDIO, Modifier.size(48.dp), corner = 6.dp)
         }
@@ -453,8 +456,8 @@ private fun SongState(task: DownloadTask?) {
     Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
         when {
             task == null || task.status == Status.FAILED || task.status == Status.CANCELED ->
-                Icon(if (task?.status == Status.FAILED) AceIcons.Refresh else AceIcons.Download, "Download", tint = Prism.colors.accent, modifier = Modifier.size(24.dp))
-            task.status == Status.COMPLETED -> Icon(AceIcons.Check, "Saved", tint = Prism.colors.green, modifier = Modifier.size(24.dp))
+                Icon(if (task?.status == Status.FAILED) AceIcons.Refresh else AceIcons.Download, tr("Download"), tint = Prism.colors.accent, modifier = Modifier.size(24.dp))
+            task.status == Status.COMPLETED -> Icon(AceIcons.Check, tr("Saved"), tint = Prism.colors.green, modifier = Modifier.size(24.dp))
             task.progress > 0f -> CircularProgressIndicator(progress = { task.progress }, modifier = Modifier.size(24.dp), color = Prism.colors.accent, strokeWidth = 2.5.dp)
             else -> CircularProgressIndicator(Modifier.size(24.dp), color = Prism.colors.accent, strokeWidth = 2.5.dp)
         }
@@ -469,9 +472,9 @@ private fun CollectionRow(m: MusicItem, onOpen: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(m.title, style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val sub = when (m.kind) {
-                MusicKind.ALBUM -> listOf("Album", m.artist, m.year)
-                MusicKind.ARTIST -> listOf("Artist")
-                else -> listOf("Playlist", m.artist)
+                MusicKind.ALBUM -> listOf(tr("Album"), m.artist, m.year)
+                MusicKind.ARTIST -> listOf(tr("Artist"))
+                else -> listOf(tr("Playlist"), m.artist)
             }.filter { it.isNotBlank() }.joinToString(" · ")
             Text(sub, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -489,23 +492,23 @@ private fun BatchProgress(tasks: List<DownloadTask>) {
     val total = active.size + done
     val progress = (done + active.sumOf { it.progress.toDouble() }.toFloat()) / total
     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().themedGlass(RoundedCornerShape(18.dp)).padding(14.dp)) {
-        Text("Downloading ${active.size} song${if (active.size == 1) "" else "s"} · $done of $total saved", style = PrismType.subhead, color = Prism.colors.label)
+        Text(trn(active.size, "Downloading {0} song · {1} of {2} saved", "Downloading {0} songs · {1} of {2} saved", active.size, done, total), style = PrismType.subhead, color = Prism.colors.label)
         Spacer(Modifier.height(8.dp))
         LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = Prism.colors.accent, trackColor = Prism.colors.fill)
     }
 }
 
 @Composable
-private fun DownloadAll(count: Int, label: String = "Download all", onClick: () -> Unit) {
+private fun DownloadAll(count: Int, label: String = tr("Download all"), onClick: () -> Unit) {
     PillButton(
-        "$label ($count)", onClick = onClick, icon = AceIcons.Download, large = true,
+        "${label} (${count})", onClick = onClick, icon = AceIcons.Download, large = true,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(),
     )
 }
 
 /** ♻️: the next 30, none the same as before. */
 @Composable
-private fun MoreButton(label: String = "♻️  Next 30", onClick: () -> Unit) {
+private fun MoreButton(label: String = tr("♻️  Next 30"), onClick: () -> Unit) {
     PillButton(label, onClick = onClick, filled = false, large = true, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth())
 }
 
@@ -525,12 +528,12 @@ private fun Loading() {
 }
 
 @Composable
-private fun Failure(t: Throwable?, onRetry: () -> Unit, title: String = "Couldn't reach YouTube Music.") {
+private fun Failure(t: Throwable?, onRetry: () -> Unit, title: String = tr("Couldn't reach YouTube Music.")) {
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(title, style = PrismType.headline, color = Prism.colors.label)
-        Text(t?.message?.take(120) ?: "Check your connection.", style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center)
+        Text(t?.message?.take(120)?.let(Lang::any) ?: tr("Check your connection."), style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
-        PillButton("Try again", onClick = onRetry, icon = AceIcons.Refresh, filled = false)
+        PillButton(tr("Try again"), onClick = onRetry, icon = AceIcons.Refresh, filled = false)
     }
 }
 
@@ -551,18 +554,18 @@ private fun MusicQuery(query: String, onChange: (String) -> Unit, onSubmit: () -
             modifier = Modifier.weight(1f).onFocusChanged { onFocus(it.isFocused) },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Text("Artist, song, album or playlist", style = PrismType.body, color = Prism.colors.secondaryLabel)
+                    if (query.isEmpty()) Text(tr("Artist, song, album or playlist"), style = PrismType.body, color = Prism.colors.secondaryLabel)
                     inner()
                 }
             },
         )
         if (query.isNotEmpty()) {
             Icon(
-                AceIcons.Cancel, "Clear", tint = Prism.colors.tertiaryLabel,
+                AceIcons.Cancel, tr("Clear"), tint = Prism.colors.tertiaryLabel,
                 modifier = Modifier.size(34.dp).clip(CircleShape).clickable { onChange("") }.padding(8.dp),
             )
             Box(Modifier.size(30.dp).clip(CircleShape).background(Prism.colors.accent).clickable { focus.clearFocus(); onSubmit() }, contentAlignment = Alignment.Center) {
-                Icon(AceIcons.Search, "Search", tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(AceIcons.Search, tr("Search"), tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
     }

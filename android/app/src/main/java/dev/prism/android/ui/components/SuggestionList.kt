@@ -1,5 +1,7 @@
 package dev.prism.android.ui.components
 
+import dev.prism.android.lang.Lang
+import dev.prism.android.lang.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -91,19 +93,19 @@ fun SuggestionList(
     if (state.items.isEmpty() && !state.loading && !state.offline) return
     Column(modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Prism.colors.card)) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            val title = if (query.isBlank()) "Recent searches" else "Suggestions"
+            val title = if (query.isBlank()) tr("Recent searches") else tr("Suggestions")
             Text(title.uppercase(), style = PrismType.caption, color = Prism.colors.secondaryLabel, modifier = Modifier.weight(1f))
             if (state.loading) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Prism.colors.secondaryLabel)
             if (query.isBlank() && onClearHistory != null && state.items.isNotEmpty()) {
                 Text(
-                    "Clear", style = PrismType.subhead, color = Prism.colors.accent,
+                    tr("Clear"), style = PrismType.subhead, color = Prism.colors.accent,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClearHistory).padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
         }
         if (state.offline) {
             Text(
-                "Offline: showing only what's on this phone.", style = PrismType.footnote, color = Prism.colors.secondaryLabel,
+                tr("Offline: showing only what's on this phone."), style = PrismType.footnote, color = Prism.colors.secondaryLabel,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
             )
         }
@@ -130,17 +132,17 @@ private fun SuggestionRow(
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(bold(s.text, query), style = PrismType.body, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val sub = when (s.kind) {
-                SuggestionKind.URL -> "Open this address"
-                else -> s.detail
+                SuggestionKind.URL -> tr("Open this address")
+                else -> Lang.any(s.detail)
             }
             if (sub.isNotBlank()) Text(sub, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (s.kind == SuggestionKind.RECENT || s.kind == SuggestionKind.RECENT_URL || s.kind == SuggestionKind.VISITED) {
-            CircleIconButton(AceIcons.Close, "Forget ${s.text}", onClick = { onRemove(s) }, tint = Prism.colors.tertiaryLabel, background = androidx.compose.ui.graphics.Color.Transparent, size = 36.dp)
+            CircleIconButton(AceIcons.Close, tr("Forget {0}", s.text), onClick = { onRemove(s) }, tint = Prism.colors.tertiaryLabel, background = androidx.compose.ui.graphics.Color.Transparent, size = 36.dp)
         }
         if (s.kind != SuggestionKind.URL) {
             Icon(
-                AceIcons.ArrowUpward, "Put in the search field", tint = Prism.colors.tertiaryLabel,
+                AceIcons.ArrowUpward, tr("Put in the search field"), tint = Prism.colors.tertiaryLabel,
                 modifier = Modifier.size(36.dp).clip(RoundedCornerShape(18.dp)).clickable { onFill(s) }.padding(9.dp).rotate(-45f),
             )
         }

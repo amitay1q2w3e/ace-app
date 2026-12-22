@@ -1,5 +1,7 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.Lang
+import dev.prism.android.lang.tr
 import dev.prism.android.tour.Spot
 import dev.prism.android.tour.spot
 import dev.prism.android.ui.icons.AceIcons
@@ -178,7 +180,7 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(bottom = bottom)) {
         if (onStart) {
-            LargeTitleHeader("Browse")
+            LargeTitleHeader(tr("Browse"))
             Row(Modifier.padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 bar(Modifier.weight(1f), false)
                 TabsButton(browser, vm)
@@ -190,7 +192,7 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleIconButton(
-                    AceIcons.ArrowBackIosNew, if (state.canGoBack) "Back" else "Start page",
+                    AceIcons.ArrowBackIosNew, if (state.canGoBack) tr("Back") else tr("Start page"),
                     onClick = { if (state.canGoBack) browser.goBack() else browser.home() },
                     background = Color.Transparent, size = 40.dp,
                 )
@@ -200,13 +202,13 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
                     val saved by browser.bookmarks.all.collectAsStateWithLifecycle()
                     val marked = saved.any { !it.tile && MediaSniffer.pageKey(it.url).trimEnd('/') == MediaSniffer.pageKey(state.url).trimEnd('/') }
                     CircleIconButton(
-                        AceIcons.MoreHoriz, "More",
+                        AceIcons.MoreHoriz, tr("More"),
                         onClick = { menu = true }, background = Color.Transparent, size = 40.dp,
                         tint = if (marked) Prism.colors.accent else Prism.colors.label,
                     )
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Forward") },
+                            text = { Text(tr("Forward")) },
                             enabled = state.canGoForward,
                             leadingIcon = { Icon(AceIcons.ArrowBackIosNew, null, Modifier.size(18.dp).rotate(180f)) },
                             onClick = { menu = false; browser.goForward() },
@@ -218,8 +220,8 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
                             DropdownMenuItem(
                                 text = {
                                     Column {
-                                        Text(if (allowed) "Block ads on this site" else "Allow ads on this site")
-                                        if (!allowed) Text("${state.blocked} blocked on this page", style = PrismType.caption, color = Prism.colors.secondaryLabel)
+                                        Text(if (allowed) tr("Block ads on this site") else tr("Allow ads on this site"))
+                                        if (!allowed) Text(tr("{0} blocked on this page", state.blocked), style = PrismType.caption, color = Prism.colors.secondaryLabel)
                                     }
                                 },
                                 leadingIcon = { Icon(if (allowed) AceIcons.LockOpen else AceIcons.Lock, null, Modifier.size(18.dp)) },
@@ -227,37 +229,37 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
                                     menu = false
                                     browser.adBlock.setAllowed(host, !allowed)
                                     allowed = !allowed
-                                    vm.show(if (allowed) "Ads allowed on ${AdBlockSite(host)}" else "Ads blocked on ${AdBlockSite(host)}")
+                                    vm.show(if (allowed) tr("Ads allowed on {0}", AdBlockSite(host)) else tr("Ads blocked on {0}", AdBlockSite(host)))
                                     browser.reload()
                                 },
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Share page") },
+                            text = { Text(tr("Share page")) },
                             leadingIcon = { Icon(AceIcons.Share, null, Modifier.size(18.dp)) },
                             onClick = {
                                 menu = false
                                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                                     .putExtra(Intent.EXTRA_TEXT, state.url)
                                     .putExtra(Intent.EXTRA_SUBJECT, state.title)
-                                runCatching { context.startActivity(Intent.createChooser(send, "Share page")) }
+                                runCatching { context.startActivity(Intent.createChooser(send, tr("Share page"))) }
                             },
                         )
                         DropdownMenuItem(
                             leadingIcon = { Icon(if (marked) AceIcons.Bookmark else AceIcons.BookmarkAdd, null, Modifier.size(18.dp)) },
-                            text = { Text(if (marked) "Remove bookmark" else "Bookmark this page") },
-                            onClick = { menu = false; vm.show(if (browser.bookmarks.toggle(state.title, state.url)) "Bookmarked" else "Bookmark removed") },
+                            text = { Text(if (marked) tr("Remove bookmark") else tr("Bookmark this page")) },
+                            onClick = { menu = false; vm.show(if (browser.bookmarks.toggle(state.title, state.url)) tr("Bookmarked") else tr("Bookmark removed")) },
                         )
                         DropdownMenuItem(
                             leadingIcon = { Icon(AceIcons.Star, null, Modifier.size(18.dp)) },
-                            text = { Text("Add to start page") },
-                            onClick = { menu = false; browser.bookmarks.addTile(state.title, state.url); vm.show("Added to the start page") },
+                            text = { Text(tr("Add to start page")) },
+                            onClick = { menu = false; browser.bookmarks.addTile(state.title, state.url); vm.show(tr("Added to the start page")) },
                         )
                     }
                 }
                 TabsButton(browser, vm)
                 CircleIconButton(
-                    AceIcons.Download, "Download from this page",
+                    AceIcons.Download, tr("Download from this page"),
                     onClick = { vm.analyzeAny(browser.candidates(found)) },
                     tint = Color.White, background = Prism.colors.accent, size = 38.dp,
                 )
@@ -280,7 +282,7 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
                     onDismiss = browser::dismissFound,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
-                state.error?.let { message ->
+                state.error?.let(Lang::any)?.let { message ->
                     LoadErrorCard(message, state.url, onRetry = browser::reload, onHome = browser::home, modifier = Modifier.fillMaxSize())
                 }
                 if (editing) suggestions(Modifier.fillMaxSize())
@@ -310,10 +312,10 @@ private fun TabsButton(browser: BrowserController, vm: MainViewModel) {
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Tabs", style = PrismType.title3, color = Prism.colors.label, modifier = Modifier.weight(1f))
-                PillButton("New tab", onClick = {
+                Text(tr("Tabs"), style = PrismType.title3, color = Prism.colors.label, modifier = Modifier.weight(1f))
+                PillButton(tr("New tab"), onClick = {
                     open = false
-                    if (!browser.newTab()) vm.show("Close a tab first (12 at most)")
+                    if (!browser.newTab()) vm.show(tr("Close a tab first (12 at most)"))
                 }, icon = AceIcons.Add, filled = false)
             }
             Spacer(Modifier.height(8.dp))
@@ -330,12 +332,12 @@ private fun TabsButton(browser: BrowserController, vm: MainViewModel) {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                t.title.ifBlank { if (t.url.isEmpty()) "Start page" else Format.host(t.url) },
+                                t.title.ifBlank { if (t.url.isEmpty()) tr("Start page") else Format.host(t.url) },
                                 style = PrismType.body, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                             if (t.url.isNotEmpty()) Text(Format.host(t.url), style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1)
                         }
-                        CircleIconButton(AceIcons.Close, "Close tab", onClick = { browser.closeTab(i) }, tint = Prism.colors.secondaryLabel, background = Color.Transparent, size = 36.dp)
+                        CircleIconButton(AceIcons.Close, tr("Close tab"), onClick = { browser.closeTab(i) }, tint = Prism.colors.secondaryLabel, background = Color.Transparent, size = 36.dp)
                     }
                     if (i < tabs.list.lastIndex) RowDivider(inset = 46.dp)
                 }
@@ -386,27 +388,27 @@ private fun AddressBar(
                 },
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (field.text.isEmpty()) Text(PLACEHOLDER, style = PrismType.body, color = Prism.colors.tertiaryLabel, maxLines = 1)
+                        if (field.text.isEmpty()) Text(tr(PLACEHOLDER), style = PrismType.body, color = Prism.colors.tertiaryLabel, maxLines = 1)
                         inner()
                     }
                 },
             )
             if (field.text.isNotEmpty()) {
-                CircleIconButton(AceIcons.Cancel, "Clear", onClick = { onField(TextFieldValue("")) }, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 32.dp)
+                CircleIconButton(AceIcons.Cancel, tr("Clear"), onClick = { onField(TextFieldValue("")) }, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 32.dp)
             }
             LaunchedEffect(Unit) { requester.requestFocus() }
         } else {
             Row(
-                Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = "Edit address") { onStartEditing() },
+                Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = tr("Edit address")) { onStartEditing() },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (url.isEmpty()) {
                     Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(PLACEHOLDER, style = PrismType.body, color = Prism.colors.tertiaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(tr(PLACEHOLDER), style = PrismType.body, color = Prism.colors.tertiaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
                     if (url.startsWith("https://", ignoreCase = true)) {
-                        Icon(AceIcons.Lock, "Secure", tint = Prism.colors.secondaryLabel, modifier = Modifier.size(14.dp))
+                        Icon(AceIcons.Lock, tr("Secure"), tint = Prism.colors.secondaryLabel, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(MediaSniffer.displayHost(url), style = PrismType.body, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -414,7 +416,7 @@ private fun AddressBar(
             }
             if (url.isNotEmpty()) {
                 CircleIconButton(
-                    if (loading) AceIcons.Close else AceIcons.Refresh, if (loading) "Stop loading" else "Reload",
+                    if (loading) AceIcons.Close else AceIcons.Refresh, if (loading) tr("Stop loading") else tr("Reload"),
                     onClick = if (loading) onStop else onReload, tint = Prism.colors.label, background = Color.Transparent, size = 34.dp,
                 )
             }
@@ -464,7 +466,7 @@ private fun BrowseSuggestions(
         )
         if (state.items.isEmpty() && !state.loading) {
             Text(
-                if (query.isBlank()) "Your searches will show here." else "Press Go to search for \"${query.trim()}\".",
+                if (query.isBlank()) tr("Your searches will show here.") else tr("Press Go to search for \"{0}\".", query.trim()),
                 style = PrismType.footnote, color = Prism.colors.secondaryLabel,
                 modifier = Modifier.padding(horizontal = 28.dp, vertical = 14.dp),
             )
@@ -481,7 +483,7 @@ private fun LoadErrorCard(message: String, url: String, onRetry: () -> Unit, onH
     ) {
         Icon(AceIcons.WifiOff, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(44.dp))
         Spacer(Modifier.height(14.dp))
-        Text("Can't open this page", style = PrismType.title3, color = Prism.colors.label)
+        Text(tr("Can't open this page"), style = PrismType.title3, color = Prism.colors.label)
         Spacer(Modifier.height(6.dp))
         Text(message, style = PrismType.subhead, color = Prism.colors.secondaryLabel)
         if (url.isNotEmpty()) {
@@ -490,8 +492,8 @@ private fun LoadErrorCard(message: String, url: String, onRetry: () -> Unit, onH
         }
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("Try again", onClick = onRetry, icon = AceIcons.Refresh)
-            PillButton("Start page", onClick = onHome, filled = false)
+            PillButton(tr("Try again"), onClick = onRetry, icon = AceIcons.Refresh)
+            PillButton(tr("Start page"), onClick = onHome, filled = false)
         }
     }
 }
@@ -538,15 +540,15 @@ private fun FoundCard(found: FoundMedia, fallbackTitle: String, onDownload: () -
             AceLogo(Modifier.size(44.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(found.label.uppercase(), style = PrismType.caption.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent)
+                Text(tr(found.label).uppercase(), style = PrismType.caption.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent)
                 val title = found.title.ifBlank { fallbackTitle }.ifBlank { MediaSniffer.displayHost(found.pageUrl) }
                 Text(title, style = PrismType.subhead.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            CircleIconButton(AceIcons.Close, "Not now", onClick = onDismiss, tint = Prism.colors.secondaryLabel, background = Color.Transparent, size = 34.dp)
+            CircleIconButton(AceIcons.Close, tr("Not now"), onClick = onDismiss, tint = Prism.colors.secondaryLabel, background = Color.Transparent, size = 34.dp)
         }
         Spacer(Modifier.height(12.dp))
         PillButton(
-            "Download · choose quality", onClick = onDownload, icon = AceIcons.Download, large = true,
+            tr("Download · choose quality"), onClick = onDownload, icon = AceIcons.Download, large = true,
             modifier = Modifier.padding(end = 8.dp).fillMaxWidth(),
         )
     }
@@ -566,15 +568,15 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
     var editMode by rememberSaveable { mutableStateOf(false) }
     var noEmailApp by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
-        SectionHeader("Saved sites") {
+        SectionHeader(tr("Saved sites")) {
             Text(
-                if (editMode) "Done" else "Edit", style = PrismType.footnote, color = Prism.colors.accent,
+                if (editMode) tr("Done") else tr("Edit"), style = PrismType.footnote, color = Prism.colors.accent,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { editMode = !editMode }.padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
         if (tiles.isEmpty()) {
             Text(
-                "Restore the usual sites", style = PrismType.subhead, color = Prism.colors.accent,
+                tr("Restore the usual sites"), style = PrismType.subhead, color = Prism.colors.accent,
                 modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp).clickable { bookmarks.restoreDefaults() },
             )
         }
@@ -588,15 +590,15 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         } }
-        SectionFooter(if (editMode) "Tap a site to rename it, change its address, move it or remove it. Tap + to add one." else "Tap Edit to add, rename, move or remove sites. Touch and hold a site to edit it.")
+        SectionFooter(if (editMode) tr("Tap a site to rename it, change its address, move it or remove it. Tap + to add one.") else tr("Tap Edit to add, rename, move or remove sites. Touch and hold a site to edit it."))
         if (recent.isNotEmpty()) {
-            SectionHeader("Recent searches") { ClearLink { RecentSearches.clear(context, RecentSearches.BROWSE) } }
+            SectionHeader(tr("Recent searches")) { ClearLink { RecentSearches.clear(context, RecentSearches.BROWSE) } }
             GroupCard {
                 val five = recent.take(5)
                 five.forEachIndexed { i, q ->
                     val isUrl = Suggestions.looksLikeUrl(q)
                     HistoryRow(
-                        q, if (isUrl) AceIcons.Link else AceIcons.History, if (isUrl) "Address" else null,
+                        q, if (isUrl) AceIcons.Link else AceIcons.History, if (isUrl) tr("Address") else null,
                         onClick = { onSearch(q) }, onRemove = { RecentSearches.remove(context, RecentSearches.BROWSE, q) },
                     )
                     if (i < five.lastIndex) RowDivider(inset = 46.dp)
@@ -604,7 +606,7 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
             }
         }
         if (visited.isNotEmpty()) {
-            SectionHeader("Recently visited") { ClearLink { VisitedPages.clear(context) } }
+            SectionHeader(tr("Recently visited")) { ClearLink { VisitedPages.clear(context) } }
             GroupCard {
                 val five = visited.take(5)
                 five.forEachIndexed { i, p ->
@@ -617,7 +619,7 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
             }
         }
         if (marks.isNotEmpty()) {
-            SectionHeader("Bookmarks")
+            SectionHeader(tr("Bookmarks"))
             GroupCard {
                 marks.forEachIndexed { i, b ->
                     GroupRow(
@@ -634,22 +636,21 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
                 AceLogo(Modifier.size(48.dp))
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Play it, then save it", style = PrismType.headline, color = Prism.colors.label)
+                    Text(tr("Play it, then save it"), style = PrismType.headline, color = Prism.colors.label)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "When a video or song starts playing, Ace offers to download it in every quality the site has. " +
-                            "On any page, the download button looks for videos too.",
+                        tr("When a video or song starts playing, Ace offers to download it in every quality the site has. On any page, the download button looks for videos too."),
                         style = PrismType.footnote, color = Prism.colors.secondaryLabel,
                     )
                 }
             }
         }
-        SectionFooter("Only save what you have the right to. Ace's browser blocks cross-site cookies and opens other apps only when you tap a link.")
+        SectionFooter(tr("Only save what you have the right to. Ace's browser blocks cross-site cookies and opens other apps only when you tap a link."))
         Spacer(Modifier.height(18.dp))
         GroupCard {
             GroupRow(
-                "Report a bug / Suggest improvement", icon = AceIcons.ErrorOutline, iconColor = Brand.amber,
-                subtitle = "Opens your email app with the details filled in", chevron = true,
+                tr("Report a bug / Suggest improvement"), icon = AceIcons.ErrorOutline, iconColor = Brand.amber,
+                subtitle = tr("Opens your email app with the details filled in"), chevron = true,
                 onClick = { if (!Feedback.open(context)) noEmailApp = true },
             )
         }
@@ -657,14 +658,14 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
     if (noEmailApp) {
         AlertDialog(
             onDismissRequest = { noEmailApp = false },
-            confirmButton = { TextButton(onClick = { noEmailApp = false }) { Text("OK") } },
-            title = { Text("No email app found") },
-            text = { Text("Install or set up an email app, then try again. Nothing was sent.") },
+            confirmButton = { TextButton(onClick = { noEmailApp = false }) { Text(tr("OK")) } },
+            title = { Text(tr("No email app found")) },
+            text = { Text(tr("Install or set up an email app, then try again. Nothing was sent.")) },
         )
     }
     editing?.let { b ->
         SiteEditor(
-            title = if (b.tile) "Edit site" else "Edit bookmark", initialName = b.title, initialUrl = b.url,
+            title = if (b.tile) tr("Edit site") else tr("Edit bookmark"), initialName = b.title, initialUrl = b.url,
             onSave = { name, url -> bookmarks.update(b, name, url).also { if (it) editing = null } },
             onDelete = { bookmarks.remove(b); editing = null },
             onMove = if (b.tile) { d -> bookmarks.move(b, d) } else null,
@@ -673,7 +674,7 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
     }
     if (adding) {
         SiteEditor(
-            title = "Add site", initialName = "", initialUrl = "",
+            title = tr("Add site"), initialName = "", initialUrl = "",
             onSave = { name, url -> bookmarks.addSite(name, url).also { if (it) adding = false } },
             onDelete = null, onMove = null, onDismiss = { adding = false },
         )
@@ -683,7 +684,7 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
 @Composable
 private fun ClearLink(onClick: () -> Unit) {
     Text(
-        "Clear", style = PrismType.footnote, color = Prism.colors.accent,
+        tr("Clear"), style = PrismType.footnote, color = Prism.colors.accent,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
@@ -700,7 +701,7 @@ private fun HistoryRow(text: String, icon: androidx.compose.ui.graphics.vector.I
             Text(text, style = PrismType.body, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrBlank()) Text(subtitle, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        CircleIconButton(AceIcons.Close, "Forget", onClick = onRemove, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 36.dp)
+        CircleIconButton(AceIcons.Close, tr("Forget"), onClick = onRemove, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 36.dp)
     }
 }
 
@@ -711,10 +712,10 @@ private fun AddTile(modifier: Modifier = Modifier, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(58.dp).clip(RoundedCornerShape(15.dp)).border(1.5.dp, Prism.colors.separator, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-            Icon(AceIcons.Add, "Add site", tint = Prism.colors.accent, modifier = Modifier.size(26.dp))
+            Icon(AceIcons.Add, tr("Add site"), tint = Prism.colors.accent, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.height(6.dp))
-        Text("Add", style = PrismType.caption, color = Prism.colors.label, maxLines = 1)
+        Text(tr("Add"), style = PrismType.caption, color = Prism.colors.label, maxLines = 1)
     }
 }
 
@@ -737,24 +738,24 @@ private fun SiteEditor(
         title = { Text(title) },
         text = {
             Column {
-                EditorField("Name", name, KeyboardType.Text) { name = it }
+                EditorField(tr("Name"), name, KeyboardType.Text) { name = it }
                 Spacer(Modifier.height(10.dp))
-                EditorField("Address", url, KeyboardType.Uri) { url = it; bad = false }
-                if (bad) Text("That isn't a web address. Try something like example.com", style = PrismType.footnote, color = Prism.colors.red, modifier = Modifier.padding(top = 6.dp))
+                EditorField(tr("Address"), url, KeyboardType.Uri) { url = it; bad = false }
+                if (bad) Text(tr("That isn't a web address. Try something like example.com"), style = PrismType.footnote, color = Prism.colors.red, modifier = Modifier.padding(top = 6.dp))
                 if (onMove != null) {
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillButton("Move left", onClick = { onMove(-1) }, filled = false)
-                        PillButton("Move right", onClick = { onMove(1) }, filled = false)
+                        PillButton(tr("Move left"), onClick = { onMove(if (Lang.rtl) 1 else -1) }, filled = false)
+                        PillButton(tr("Move right"), onClick = { onMove(if (Lang.rtl) -1 else 1) }, filled = false)
                     }
                 }
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete, modifier = Modifier.padding(top = 6.dp)) { Text("Remove", color = Prism.colors.red) }
+                    TextButton(onClick = onDelete, modifier = Modifier.padding(top = 6.dp)) { Text(tr("Remove"), color = Prism.colors.red) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { if (!onSave(name, url)) bad = true }, enabled = url.isNotBlank()) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { if (!onSave(name, url)) bad = true }, enabled = url.isNotBlank()) { Text(tr("Save")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -787,7 +788,7 @@ private fun SiteTile(site: Bookmark, modifier: Modifier = Modifier, editMode: Bo
             Text(site.title.take(1).uppercase(), style = PrismType.title2, color = Color.White)
             if (editMode) {
                 Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                    Icon(AceIcons.MoreHoriz, "Edit", tint = Color.White, modifier = Modifier.size(12.dp))
+                    Icon(AceIcons.MoreHoriz, tr("Edit"), tint = Color.White, modifier = Modifier.size(12.dp))
                 }
             }
         }

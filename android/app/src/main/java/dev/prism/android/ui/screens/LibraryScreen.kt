@@ -1,5 +1,7 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.tr
+import dev.prism.android.lang.trn
 import dev.prism.android.tour.Spot
 import dev.prism.android.tour.spot
 import dev.prism.android.ui.icons.AceIcons
@@ -153,10 +155,10 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                 // The grid already insets its content by 16 dp; shift the title back so it lines up with the other tabs.
                 // (Compose rejects negative padding, so this must be an offset.)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LargeTitleHeader("Library", Modifier.offset(x = (-16).dp).weight(1f))
+                    LargeTitleHeader(tr("Library"), Modifier.offset(x = (-16).dp).weight(1f))
                     if (all.isNotEmpty()) {
                         Text(
-                            if (selecting) "Done" else "Select", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent,
+                            if (selecting) tr("Done") else tr("Select"), style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { selecting = !selecting; picked = emptyList() }.padding(8.dp),
                         )
                     }
@@ -164,7 +166,7 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                 if (all.isNotEmpty()) {
                     Row(Modifier.padding(start = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "${all.size} item${if (all.size == 1) "" else "s"} · ${Format.bytes(total)}",
+                            trn(all.size, "{0} item · {1}", "{0} items · {1}", all.size, Format.bytes(total)),
                             style = PrismType.footnote, color = Prism.colors.secondaryLabel, modifier = Modifier.weight(1f),
                         )
                         Box {
@@ -180,7 +182,7 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                             }
                         }
                         Text(
-                            "Check storage", style = PrismType.footnote, color = Prism.colors.accent,
+                            tr("Check storage"), style = PrismType.footnote, color = Prism.colors.accent,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { assistant = true }.padding(6.dp),
                         )
                     }
@@ -195,8 +197,8 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                 Icon(AceIcons.Movie, null, tint = Prism.colors.accent, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Free films online", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
-                    Text("Classic films and cartoons to watch now or save", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                    Text(tr("Free films online"), style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
+                    Text(tr("Classic films and cartoons to watch now or save"), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
                 }
                 Icon(AceIcons.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.size(20.dp))
             }
@@ -209,8 +211,8 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                 Icon(AceIcons.PhotoLibrary, null, tint = Prism.colors.green, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("WhatsApp Status", style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
-                    Text("Save photos and videos from statuses you watched", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                    Text(tr("WhatsApp Status"), style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
+                    Text(tr("Save photos and videos from statuses you watched"), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
                 }
                 Icon(AceIcons.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.size(20.dp))
             }
@@ -219,14 +221,14 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
             SearchField(query, onChange = { query = it }, files = { all.map { (it.savedName ?: it.title) to (it.site ?: "") } })
         }
         item(key = "filter", span = { GridItemSpan(maxLineSpan) }) {
-            SegmentedControl(listOf("All", "Videos", "Music", "Files"), filter, onSelect = { filter = it })
+            SegmentedControl(listOf(tr("All"), tr("Videos"), tr("Music"), tr("Files")), filter, onSelect = { filter = it })
         }
         if (shown.isEmpty()) {
             item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 if (all.isEmpty()) {
-                    EmptyState("Your library is empty", "Finished downloads appear here, and in your phone's gallery, music and files apps.")
+                    EmptyState(tr("Your library is empty"), tr("Finished downloads appear here, and in your phone's gallery, music and files apps."))
                 } else {
-                    Text("Nothing matches.", style = PrismType.subhead, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(24.dp))
+                    Text(tr("Nothing matches."), style = PrismType.subhead, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(24.dp))
                 }
             }
         }
@@ -255,14 +257,14 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (picked.size == shown.size) "None" else "All", style = PrismType.subhead, color = Prism.colors.accent,
+                    if (picked.size == shown.size) tr("None") else tr("All"), style = PrismType.subhead, color = Prism.colors.accent,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { picked = if (picked.size == shown.size) emptyList() else shown.map { it.id } }.padding(10.dp),
                 )
-                Text("${chosen.size} picked", style = PrismType.subhead, color = Prism.colors.secondaryLabel, modifier = Modifier.weight(1f))
+                Text(tr("{0} picked", chosen.size), style = PrismType.subhead, color = Prism.colors.secondaryLabel, modifier = Modifier.weight(1f))
                 val ok = chosen.isNotEmpty()
-                SelectAction(AceIcons.PlayArrow, "Play", ok) { actions.playMany(chosen); selecting = false; picked = emptyList() }
-                SelectAction(AceIcons.Share, "Share", ok) { actions.shareMany(chosen) }
-                SelectAction(AceIcons.Delete, "Delete", ok, Prism.colors.red) { actions.deleteMany(chosen); selecting = false; picked = emptyList() }
+                SelectAction(AceIcons.PlayArrow, tr("Play"), ok) { actions.playMany(chosen); selecting = false; picked = emptyList() }
+                SelectAction(AceIcons.Share, tr("Share"), ok) { actions.shareMany(chosen) }
+                SelectAction(AceIcons.Delete, tr("Delete"), ok, Prism.colors.red) { actions.deleteMany(chosen); selecting = false; picked = emptyList() }
             }
         }
     }
@@ -295,14 +297,14 @@ private fun SearchField(query: String, onChange: (String) -> Unit, files: () -> 
                 modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) Text("Search", style = PrismType.body, color = Prism.colors.secondaryLabel)
+                        if (query.isEmpty()) Text(tr("Search"), style = PrismType.body, color = Prism.colors.secondaryLabel)
                         inner()
                     }
                 },
             )
             if (query.isNotEmpty()) {
                 Icon(
-                    AceIcons.Close, "Clear", tint = Prism.colors.secondaryLabel,
+                    AceIcons.Close, tr("Clear"), tint = Prism.colors.secondaryLabel,
                     modifier = Modifier.size(18.dp).clip(RoundedCornerShape(50)).combinedClickableCompat { onChange("") },
                 )
             }
@@ -313,7 +315,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, files: () -> 
                 query, where, recent, online = null,
                 local = {
                     val list = files()
-                    list.map { it.second }.filter { it.isNotBlank() }.distinct().map { dev.prism.android.search.Suggestion(it, dev.prism.android.search.SuggestionKind.LOCAL, "Site") } +
+                    list.map { it.second }.filter { it.isNotBlank() }.distinct().map { dev.prism.android.search.Suggestion(it, dev.prism.android.search.SuggestionKind.LOCAL, tr("Site")) } +
                         list.map { dev.prism.android.search.Suggestion(it.first, dev.prism.android.search.SuggestionKind.LOCAL, it.second) }
                 },
             )
@@ -373,28 +375,28 @@ private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActio
                 color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (missing) "Deleted in another app" else listOfNotNull(Format.bytes(t.savedSize).takeIf { t.savedSize > 0 }, t.site).joinToString(" · "),
+                if (missing) tr("Deleted in another app") else listOfNotNull(Format.bytes(t.savedSize).takeIf { t.savedSize > 0 }, t.site).joinToString(" · "),
                 style = PrismType.caption, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
             if (!missing) {
-                if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text("Play") }, leadingIcon = { Icon(AceIcons.PlayArrow, null) }, onClick = { menu = false; actions.open(t) })
-                if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text("Play next") }, leadingIcon = { Icon(AceIcons.SkipNext, null) }, onClick = { menu = false; actions.playNext(t) })
-                if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text("Add to queue") }, leadingIcon = { Icon(AceIcons.QueueMusic, null) }, onClick = { menu = false; actions.enqueue(t) })
-                DropdownMenuItem(text = { Text("Open with…") }, leadingIcon = { Icon(AceIcons.OpenInNew, null) }, onClick = { menu = false; actions.openWith(t) })
-                DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(AceIcons.Share, null) }, onClick = { menu = false; actions.share(t) })
+                if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text(tr("Play")) }, leadingIcon = { Icon(AceIcons.PlayArrow, null) }, onClick = { menu = false; actions.open(t) })
+                if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text(tr("Play next")) }, leadingIcon = { Icon(AceIcons.SkipNext, null) }, onClick = { menu = false; actions.playNext(t) })
+                if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text(tr("Add to queue")) }, leadingIcon = { Icon(AceIcons.QueueMusic, null) }, onClick = { menu = false; actions.enqueue(t) })
+                DropdownMenuItem(text = { Text(tr("Open with…")) }, leadingIcon = { Icon(AceIcons.OpenInNew, null) }, onClick = { menu = false; actions.openWith(t) })
+                DropdownMenuItem(text = { Text(tr("Share")) }, leadingIcon = { Icon(AceIcons.Share, null) }, onClick = { menu = false; actions.share(t) })
                 DropdownMenuItem(
-                    text = { Text("Delete file", color = Prism.colors.red) }, leadingIcon = { Icon(AceIcons.Delete, null, tint = Prism.colors.red) },
+                    text = { Text(tr("Delete file"), color = Prism.colors.red) }, leadingIcon = { Icon(AceIcons.Delete, null, tint = Prism.colors.red) },
                     onClick = { menu = false; actions.delete(t) },
                 )
             }
-            DropdownMenuItem(text = { Text("Remove from list") }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { menu = false; actions.forget(t) })
+            DropdownMenuItem(text = { Text(tr("Remove from list")) }, leadingIcon = { Icon(AceIcons.Close, null) }, onClick = { menu = false; actions.forget(t) })
         }
     }
 }
 
-private val SORTS = listOf("Newest", "Oldest", "Largest", "Name")
+private val SORTS get() = listOf(tr("Newest"), tr("Oldest"), tr("Largest"), tr("Name"))
 
 /** Points at large, duplicate, missing, unfinished and old downloads. Nothing is deleted from here without the person choosing it. */
 @Composable
@@ -407,10 +409,10 @@ private fun StorageAssistant(
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Storage check") },
+        title = { Text(tr("Storage check")) },
         text = {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                if (r.empty) Text("Nothing to tidy up.", style = PrismType.body, color = Prism.colors.label)
+                if (r.empty) Text(tr("Nothing to tidy up."), style = PrismType.body, color = Prism.colors.label)
                 @Composable
                 fun line(title: String, detail: String, action: String, onAction: () -> Unit) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -421,18 +423,18 @@ private fun StorageAssistant(
                         androidx.compose.material3.TextButton(onClick = onAction) { Text(action) }
                     }
                 }
-                if (r.large.isNotEmpty()) line("${r.large.size} large file${if (r.large.size == 1) "" else "s"}", "200 MB or more · ${Format.bytes(r.large.sumOf { it.savedSize })}", "Select") { onSelect(r.large.map { it.id }) }
+                if (r.large.isNotEmpty()) line(trn(r.large.size, "{0} large file", "{0} large files", r.large.size), tr("200 MB or more · {0}", Format.bytes(r.large.sumOf { it.savedSize })), tr("Select")) { onSelect(r.large.map { it.id }) }
                 if (r.duplicates.isNotEmpty()) {
                     val extra = r.duplicates.flatMap { it.drop(1) }
-                    line("${extra.size} duplicate${if (extra.size == 1) "" else "s"}", "Saved more than once · ${Format.bytes(extra.sumOf { it.savedSize })}. The newest copy is kept out of the selection.", "Select") { onSelect(extra.map { it.id }) }
+                    line(trn(extra.size, "{0} duplicate", "{0} duplicates", extra.size), tr("Saved more than once · {0}. The newest copy is kept out of the selection.", Format.bytes(extra.sumOf { it.savedSize })), tr("Select")) { onSelect(extra.map { it.id }) }
                 }
-                if (r.old.isNotEmpty()) line("${r.old.size} old download${if (r.old.size == 1) "" else "s"}", "Finished more than 90 days ago · ${Format.bytes(r.old.sumOf { it.savedSize })}", "Select") { onSelect(r.old.map { it.id }) }
-                if (r.missing.isNotEmpty()) line("${r.missing.size} missing file${if (r.missing.size == 1) "" else "s"}", "Deleted in another app; only the list entry is left", "Remove") { onForgetMissing(r.missing.map { it.id }) }
-                if (r.incomplete.isNotEmpty()) line("${r.incomplete.size} unfinished download${if (r.incomplete.size == 1) "" else "s"}", "Failed, canceled or paused (see Downloads)", "Clear") { onClearIncomplete() }
+                if (r.old.isNotEmpty()) line(trn(r.old.size, "{0} old download", "{0} old downloads", r.old.size), tr("Finished more than 90 days ago · {0}", Format.bytes(r.old.sumOf { it.savedSize })), tr("Select")) { onSelect(r.old.map { it.id }) }
+                if (r.missing.isNotEmpty()) line(trn(r.missing.size, "{0} missing file", "{0} missing files", r.missing.size), tr("Deleted in another app; only the list entry is left"), tr("Remove")) { onForgetMissing(r.missing.map { it.id }) }
+                if (r.incomplete.isNotEmpty()) line(trn(r.incomplete.size, "{0} unfinished download", "{0} unfinished downloads", r.incomplete.size), tr("Failed, canceled or paused (see Downloads)"), tr("Clear")) { onClearIncomplete() }
                 Spacer(Modifier.height(8.dp))
-                Text("Select puts the files in a selection so you can look before deleting. Clear removes failed and canceled entries only.", style = PrismType.caption, color = Prism.colors.secondaryLabel)
+                Text(tr("Select puts the files in a selection so you can look before deleting. Clear removes failed and canceled entries only."), style = PrismType.caption, color = Prism.colors.secondaryLabel)
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Done") } },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(tr("Done")) } },
     )
 }

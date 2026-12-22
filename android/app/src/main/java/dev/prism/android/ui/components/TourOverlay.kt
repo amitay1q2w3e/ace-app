@@ -1,5 +1,6 @@
 package dev.prism.android.ui.components
 
+import dev.prism.android.lang.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -79,7 +80,7 @@ fun TourOverlay(stops: List<Spot>, onTab: (Tab) -> Unit, still: Boolean, onEnd: 
     ).value
     val ring = Prism.colors.accent
     BoxWithConstraints(
-        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Next") { i++ },
+        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = tr("Next")) { i++ },
     ) {
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             drawRect(Color.Black.copy(alpha = 0.76f))
@@ -105,13 +106,13 @@ fun TourOverlay(stops: List<Spot>, onTab: (Tab) -> Unit, still: Boolean, onEnd: 
                 .padding(horizontal = 20.dp).widthIn(max = 420.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp)).background(Prism.colors.card).padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 8.dp),
         ) {
-            Text(stop.title, style = PrismType.title3, color = Prism.colors.label)
-            Text(stop.text, style = PrismType.body, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
+            Text(tr(stop.title), style = PrismType.title3, color = Prism.colors.label)
+            Text(tr(stop.text), style = PrismType.body, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (stops.size > 1) Text("${i + 1} of ${stops.size}", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                if (stops.size > 1) Text(tr("{0} of {1}", i + 1, stops.size), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
                 Spacer(Modifier.weight(1f))
-                if (i < stops.lastIndex) TextButton(onClick = onEnd) { Text("Skip") }
-                TextButton(onClick = { i++ }) { Text(if (i < stops.lastIndex) "Next" else "Done") }
+                if (i < stops.lastIndex) TextButton(onClick = onEnd) { Text(tr("Skip")) }
+                TextButton(onClick = { i++ }) { Text(if (i < stops.lastIndex) tr("Next") else tr("Done")) }
             }
         }
     }
@@ -122,10 +123,10 @@ fun TourOverlay(stops: List<Spot>, onTab: (Tab) -> Unit, still: Boolean, onEnd: 
 fun FirstTimeDialog(onYes: () -> Unit, onNo: () -> Unit) {
     AlertDialog(
         onDismissRequest = onNo,
-        title = { Text("Is this your first time with Ace?") },
-        text = { Text("Yes shows you around, button by button. No shows only what's new.") },
-        confirmButton = { TextButton(onClick = onYes) { Text("Yes, show me around") } },
-        dismissButton = { TextButton(onClick = onNo) { Text("No") } },
+        title = { Text(tr("Is this your first time with Ace?")) },
+        text = { Text(tr("Yes shows you around, button by button. No shows only what's new.")) },
+        confirmButton = { TextButton(onClick = onYes) { Text(tr("Yes, show me around")) } },
+        dismissButton = { TextButton(onClick = onNo) { Text(tr("No")) } },
     )
 }
 
@@ -134,26 +135,26 @@ fun FirstTimeDialog(onYes: () -> Unit, onNo: () -> Unit) {
 fun WhatsNewDialog(onShow: (Spot) -> Unit, onTour: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("What's new in Ace") },
+        title = { Text(tr("What's new in Ace")) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 Changelog.latest.forEachIndexed { n, v ->
                     Text(
-                        "Version ${v.version}", style = PrismType.subhead.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label,
+                        tr("Version {0}", v.version), style = PrismType.subhead.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label,
                         modifier = Modifier.padding(top = if (n == 0) 0.dp else 16.dp),
                     )
                     v.changes.forEach { c ->
-                        Text("• ${c.text}", style = PrismType.subhead, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp))
+                        Text("• " + tr(c.text), style = PrismType.subhead, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(top = 6.dp))
                         c.spot?.let { s ->
                             Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onShow(s) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                Text("Show me", style = PrismType.subhead.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent)
+                                Text(tr("Show me"), style = PrismType.subhead.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.accent)
                             }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onTour) { Text("Full tour") } },
+        confirmButton = { TextButton(onClick = onClose) { Text(tr("OK")) } },
+        dismissButton = { TextButton(onClick = onTour) { Text(tr("Full tour")) } },
     )
 }

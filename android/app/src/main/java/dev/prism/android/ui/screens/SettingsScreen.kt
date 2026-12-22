@@ -1,5 +1,8 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.Lang
+import dev.prism.android.lang.tr
+import dev.prism.android.lang.trn
 import dev.prism.android.tour.Spot
 import dev.prism.android.tour.Welcome
 import dev.prism.android.tour.spot
@@ -104,20 +107,20 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
     LaunchedEffect(Unit) { vm.loadEngineVersion() }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState()).padding(bottom = bottomPadding + 28.dp)) {
-        LargeTitleHeader("Settings")
+        LargeTitleHeader(tr("Settings"))
 
-        SectionHeader("Downloads")
+        SectionHeader(tr("Downloads"))
         GroupCard {
             Box {
                 var presetMenu by remember { mutableStateOf(false) }
                 GroupRow(
-                    "Download preset", icon = AceIcons.Bolt, iconColor = Brand.amber,
-                    value = dev.prism.android.engine.MediaOptions.presetName(prefs.preset), chevron = true, onClick = { presetMenu = true },
+                    tr("Download preset"), icon = AceIcons.Bolt, iconColor = Brand.amber,
+                    value = Lang.any(dev.prism.android.engine.MediaOptions.presetName(prefs.preset)), chevron = true, onClick = { presetMenu = true },
                 )
                 DropdownMenu(presetMenu, onDismissRequest = { presetMenu = false }) {
                     dev.prism.android.engine.MediaOptions.PRESETS.forEach { id ->
                         DropdownMenuItem(
-                            text = { Text(dev.prism.android.engine.MediaOptions.presetName(id)) },
+                            text = { Text(Lang.any(dev.prism.android.engine.MediaOptions.presetName(id))) },
                             onClick = { presetMenu = false; vm.updatePrefs { it.copy(preset = id) } },
                         )
                     }
@@ -127,22 +130,22 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
             val allTasks by vm.tasks.collectAsStateWithLifecycle()
             val done = allTasks.filter { it.status == dev.prism.android.data.Status.COMPLETED && it.savedSize > 0 }
             GroupRow(
-                "Space used by downloads", icon = AceIcons.Folder, iconColor = Brand.gray,
-                value = "${dev.prism.android.ui.Format.bytes(done.sumOf { it.savedSize })} · ${done.size} file${if (done.size == 1) "" else "s"}",
+                tr("Space used by downloads"), icon = AceIcons.Folder, iconColor = Brand.gray,
+                value = trn(done.size, "{0} · {1} file", "{0} · {1} files", dev.prism.android.ui.Format.bytes(done.sumOf { it.savedSize }), done.size),
             )
         }
-        SectionFooter("A preset picks the first choice when you open a link, and is used for links added in a batch. Only qualities the site really has are offered.")
+        SectionFooter(tr("A preset picks the first choice when you open a link, and is used for links added in a batch. Only qualities the site really has are offered."))
 
-        SectionHeader("Video")
+        SectionHeader(tr("Video"))
         GroupCard {
-            GroupRow("Watch while it downloads", icon = AceIcons.PlayArrow, iconColor = Brand.violet) {
+            GroupRow(tr("Watch while it downloads"), icon = AceIcons.PlayArrow, iconColor = Brand.violet) {
                 PrismSwitch(prefs.watchWhileSaving) { on -> vm.updatePrefs { it.copy(watchWhileSaving = on) } }
             }
             RowDivider(inset = 59.dp)
             Box {
                 GroupRow(
-                    "Preferred quality", icon = AceIcons.HighQuality, iconColor = Brand.violet,
-                    value = QUALITIES.firstOrNull { it.first == prefs.videoQuality }?.second ?: "${prefs.videoQuality}p",
+                    tr("Preferred quality"), icon = AceIcons.HighQuality, iconColor = Brand.violet,
+                    value = QUALITIES.firstOrNull { it.first == prefs.videoQuality }?.second?.let(Lang::any) ?: "${prefs.videoQuality}p",
                     chevron = true, onClick = { qualityMenu = true },
                 )
                 DropdownMenu(qualityMenu, onDismissRequest = { qualityMenu = false }) {
@@ -152,11 +155,11 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Most compatible (H.264)", icon = AceIcons.Movie, iconColor = Brand.orange) {
+            GroupRow(tr("Most compatible (H.264)"), icon = AceIcons.Movie, iconColor = Brand.orange) {
                 PrismSwitch(prefs.preferH264) { on -> vm.updatePrefs { it.copy(preferH264 = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Audio format", icon = AceIcons.MusicNote, iconColor = Brand.pink) {
+            GroupRow(tr("Audio format"), icon = AceIcons.MusicNote, iconColor = Brand.pink) {
                 Box(Modifier.size(width = 132.dp, height = 34.dp)) {
                     SegmentedControl(listOf("MP3", "M4A"), if (prefs.audioFormat == "m4a") 1 else 0, onSelect = { i ->
                         vm.updatePrefs { it.copy(audioFormat = if (i == 1) "m4a" else "mp3") }
@@ -164,56 +167,56 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 }
             }
         }
-        SectionFooter("H.264 plays on every phone and TV. Turn it off for smaller VP9 or AV1 files.")
+        SectionFooter(tr("H.264 plays on every phone and TV. Turn it off for smaller VP9 or AV1 files."))
 
-        SectionHeader("Downloads")
+        SectionHeader(tr("Downloads"))
         GroupCard {
-            GroupRow("At the same time", icon = AceIcons.Download, iconColor = Prism.colors.accent, value = "${prefs.maxParallel}  ") {
+            GroupRow(tr("At the same time"), icon = AceIcons.Download, iconColor = Prism.colors.accent, value = "${prefs.maxParallel}  ") {
                 Stepper(prefs.maxParallel, 1..4) { n -> vm.updatePrefs { it.copy(maxParallel = n) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Connections per file", icon = AceIcons.Lan, iconColor = Brand.purple, value = "${prefs.fileConnections}  ") {
+            GroupRow(tr("Connections per file"), icon = AceIcons.Lan, iconColor = Brand.purple, value = "${prefs.fileConnections}  ") {
                 Stepper(prefs.fileConnections, 1..16) { n -> vm.updatePrefs { it.copy(fileConnections = n) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Stream fragments", icon = AceIcons.Bolt, iconColor = Brand.amber, value = "${prefs.streamFragments}  ") {
+            GroupRow(tr("Stream fragments"), icon = AceIcons.Bolt, iconColor = Brand.amber, value = "${prefs.streamFragments}  ") {
                 Stepper(prefs.streamFragments, 1..16) { n -> vm.updatePrefs { it.copy(streamFragments = n) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Wi-Fi only", icon = AceIcons.Wifi, iconColor = Brand.sky) {
+            GroupRow(tr("Wi-Fi only"), icon = AceIcons.Wifi, iconColor = Brand.sky) {
                 PrismSwitch(prefs.wifiOnly) { on -> vm.updatePrefs { it.copy(wifiOnly = on) } }
             }
         }
-        SectionFooter("More connections help on servers that slow down each one. Downloads pause on mobile data with Wi-Fi only on, and continue on Wi-Fi.")
+        SectionFooter(tr("More connections help on servers that slow down each one. Downloads pause on mobile data with Wi-Fi only on, and continue on Wi-Fi."))
 
         SectionHeader("Instagram, TikTok, Facebook, X")
         GroupCard {
-            GroupRow("Read the video from the page", icon = AceIcons.Bolt, iconColor = Brand.orange) {
+            GroupRow(tr("Read the video from the page"), icon = AceIcons.Bolt, iconColor = Brand.orange) {
                 PrismSwitch(prefs.pageFirst) { on -> vm.updatePrefs { it.copy(pageFirst = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("If that fails, try yt-dlp", icon = AceIcons.Refresh, iconColor = Brand.violet) {
+            GroupRow(tr("If that fails, try yt-dlp"), icon = AceIcons.Refresh, iconColor = Brand.violet) {
                 PrismSwitch(prefs.ytdlpFallback) { on -> vm.updatePrefs { it.copy(ytdlpFallback = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Wait for the page", icon = AceIcons.Info, iconColor = Brand.gray) {
+            GroupRow(tr("Wait for the page"), icon = AceIcons.Info, iconColor = Brand.gray) {
                 Box(Modifier.size(width = 186.dp, height = 34.dp)) {
                     val steps = listOf(15, 25, 40)
-                    SegmentedControl(steps.map { "$it s" }, steps.indexOf(prefs.pageTimeoutSec).coerceAtLeast(1), onSelect = { i ->
+                    SegmentedControl(steps.map { "${it} s" }, steps.indexOf(prefs.pageTimeoutSec).coerceAtLeast(1), onSelect = { i ->
                         vm.updatePrefs { it.copy(pageTimeoutSec = steps[i]) }
                     })
                 }
             }
         }
-        SectionFooter("Ace opens the post in a hidden browser, finds the video the page shows, and downloads it in parts (Connections per file). Nothing is signed in: only public posts.")
+        SectionFooter(tr("Ace opens the post in a hidden browser, finds the video the page shows, and downloads it in parts (Connections per file). Nothing is signed in: only public posts."))
 
-        SectionHeader("Search")
+        SectionHeader(tr("Search"))
         GroupCard {
-            GroupRow("Search from the link bar", icon = AceIcons.Search, iconColor = Brand.sky) {
+            GroupRow(tr("Search from the link bar"), icon = AceIcons.Search, iconColor = Brand.sky) {
                 PrismSwitch(prefs.search) { on -> vm.updatePrefs { it.copy(search = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Search on", icon = AceIcons.Explore, iconColor = Brand.gray) {
+            GroupRow(tr("Search on"), icon = AceIcons.Explore, iconColor = Brand.gray) {
                 Box(Modifier.size(width = 206.dp, height = 34.dp)) {
                     SegmentedControl(listOf("YouTube", "SoundCloud"), if (prefs.searchSite == "soundcloud") 1 else 0, onSelect = { i ->
                         vm.updatePrefs { it.copy(searchSite = if (i == 1) "soundcloud" else "youtube") }
@@ -221,81 +224,81 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Results", icon = AceIcons.Sort, iconColor = Brand.gray) {
+            GroupRow(tr("Results"), icon = AceIcons.Sort, iconColor = Brand.gray) {
                 Box(Modifier.size(width = 186.dp, height = 34.dp)) {
                     val steps = listOf(10, 20, 40)
-                    SegmentedControl(steps.map { "$it" }, steps.indexOf(prefs.searchResults).coerceAtLeast(0), onSelect = { i ->
+                    SegmentedControl(steps.map { "${it}" }, steps.indexOf(prefs.searchResults).coerceAtLeast(0), onSelect = { i ->
                         vm.updatePrefs { it.copy(searchResults = steps[i]) }
                     })
                 }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Online suggestions", icon = AceIcons.Search, iconColor = Brand.sky) {
+            GroupRow(tr("Online suggestions"), icon = AceIcons.Search, iconColor = Brand.sky) {
                 PrismSwitch(prefs.onlineSuggestions) { on -> vm.updatePrefs { it.copy(onlineSuggestions = on) } }
             }
             RowDivider(inset = 59.dp)
             val ctx = androidx.compose.ui.platform.LocalContext.current
-            GroupRow("Clear search history", icon = AceIcons.History, iconColor = Brand.gray, onClick = {
+            GroupRow(tr("Clear search history"), icon = AceIcons.History, iconColor = Brand.gray, onClick = {
                 dev.prism.android.data.RecentSearches.clear(ctx)
-                vm.show("Search history cleared")
+                vm.show(tr("Search history cleared"))
             })
             RowDivider(inset = 59.dp)
-            GroupRow("Clear pages visited", icon = AceIcons.History, iconColor = Brand.gray, onClick = {
+            GroupRow(tr("Clear pages visited"), icon = AceIcons.History, iconColor = Brand.gray, onClick = {
                 dev.prism.android.data.VisitedPages.clear(ctx)
-                vm.show("Pages visited cleared")
+                vm.show(tr("Pages visited cleared"))
             })
         }
-        SectionFooter("Type words instead of a link to find videos or songs. Tap a result to pick its quality. Search history and pages visited stay on this phone. With online suggestions on, the letters you type go to the search service (DuckDuckGo in Browse, YouTube in the link bar, YouTube Music in Get music); Library and My Music suggestions never leave the phone.")
+        SectionFooter(tr("Type words instead of a link to find videos or songs. Tap a result to pick its quality. Search history and pages visited stay on this phone. With online suggestions on, the letters you type go to the search service (DuckDuckGo in Browse, YouTube in the link bar, YouTube Music in Get music); Library and My Music suggestions never leave the phone."))
 
-        SectionHeader("WhatsApp Status")
+        SectionHeader(tr("WhatsApp Status"))
         GroupCard {
-            GroupRow("Show Status saver in Library", icon = AceIcons.PhotoLibrary, iconColor = Brand.deepTeal) {
+            GroupRow(tr("Show Status saver in Library"), icon = AceIcons.PhotoLibrary, iconColor = Brand.deepTeal) {
                 PrismSwitch(prefs.statusSaver) { on -> vm.updatePrefs { it.copy(statusSaver = on) } }
             }
             if (prefs.statusTreeUri.isNotEmpty()) {
                 RowDivider(inset = 59.dp)
-                GroupRow("Forget the status folder", icon = AceIcons.Refresh, iconColor = Brand.gray, titleColor = Prism.colors.accent, onClick = {
+                GroupRow(tr("Forget the status folder"), icon = AceIcons.Refresh, iconColor = Brand.gray, titleColor = Prism.colors.accent, onClick = {
                     runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(prefs.statusTreeUri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                     vm.updatePrefs { it.copy(statusTreeUri = "") }
                 })
             }
         }
-        SectionFooter("Statuses stay on your phone. Ace only reads the folder you open and copies what you pick.")
+        SectionFooter(tr("Statuses stay on your phone. Ace only reads the folder you open and copies what you pick."))
 
-        SectionHeader("Files")
+        SectionHeader(tr("Files"))
         GroupCard {
-            GroupRow("Add title and artist", icon = AceIcons.Label, iconColor = Brand.gray) {
+            GroupRow(tr("Add title and artist"), icon = AceIcons.Label, iconColor = Brand.gray) {
                 PrismSwitch(prefs.embedMetadata) { on -> vm.updatePrefs { it.copy(embedMetadata = on) } }
             }
             RowDivider(inset = 59.dp)
             GroupRow(
-                "Save to", icon = AceIcons.Folder, iconColor = Brand.amber, chevron = true,
+                tr("Save to"), icon = AceIcons.Folder, iconColor = Brand.amber, chevron = true,
                 subtitle = if (prefs.saveTreeUri.isNotEmpty()) Publisher.folderLabel(prefs.saveTreeUri)
                 else listOf(Kind.VIDEO, Kind.AUDIO, Kind.FILE).joinToString(" · ") { folderOf(it) },
                 onClick = { runCatching { pickFolder.launch(null) } },
             )
             if (prefs.saveTreeUri.isNotEmpty()) {
                 RowDivider(inset = 59.dp)
-                GroupRow("Use the usual folders", icon = AceIcons.Refresh, iconColor = Brand.gray, titleColor = Prism.colors.accent, onClick = {
+                GroupRow(tr("Use the usual folders"), icon = AceIcons.Refresh, iconColor = Brand.gray, titleColor = Prism.colors.accent, onClick = {
                     runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(prefs.saveTreeUri), FLAGS) }
                     vm.updatePrefs { it.copy(saveTreeUri = "") }
                 })
             }
         }
-        SectionFooter("Pick any folder, also on an SD card. The usual folders show up in your gallery and music apps by themselves.")
+        SectionFooter(tr("Pick any folder, also on an SD card. The usual folders show up in your gallery and music apps by themselves."))
 
-        SectionHeader("Get music")
+        SectionHeader(tr("Get music"))
         GroupCard {
-            GroupRow("Cover inside each song", icon = AceIcons.PhotoLibrary, iconColor = Brand.pink) {
+            GroupRow(tr("Cover inside each song"), icon = AceIcons.PhotoLibrary, iconColor = Brand.pink) {
                 PrismSwitch(prefs.embedCover) { on -> vm.updatePrefs { it.copy(embedCover = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Name files “Artist - Title”", icon = AceIcons.Label, iconColor = Brand.gray) {
+            GroupRow(tr("Name files “Artist - Title”"), icon = AceIcons.Label, iconColor = Brand.gray) {
                 PrismSwitch(prefs.musicNames) { on -> vm.updatePrefs { it.copy(musicNames = on) } }
             }
             RowDivider(inset = 59.dp)
             GroupRow(
-                "Songs save to", icon = AceIcons.Folder, iconColor = Brand.amber, chevron = true,
+                tr("Songs save to"), icon = AceIcons.Folder, iconColor = Brand.amber, chevron = true,
                 subtitle = when {
                     prefs.musicTreeUri.isNotEmpty() -> Publisher.folderLabel(prefs.musicTreeUri)
                     prefs.saveTreeUri.isNotEmpty() -> Publisher.folderLabel(prefs.saveTreeUri)
@@ -305,43 +308,43 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
             )
             if (prefs.musicTreeUri.isNotEmpty()) {
                 RowDivider(inset = 59.dp)
-                GroupRow("Save songs with other files", icon = AceIcons.Refresh, iconColor = Brand.gray, titleColor = Prism.colors.accent, onClick = {
+                GroupRow(tr("Save songs with other files"), icon = AceIcons.Refresh, iconColor = Brand.gray, titleColor = Prism.colors.accent, onClick = {
                     runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(prefs.musicTreeUri), FLAGS) }
                     vm.updatePrefs { it.copy(musicTreeUri = "") }
                 })
             }
         }
-        SectionFooter("Music tab › Get music finds songs, albums, artists and playlists on YouTube Music. Title, artist, album, track number and cover are written into every file.")
+        SectionFooter(tr("Music tab › Get music finds songs, albums, artists and playlists on YouTube Music. Title, artist, album, track number and cover are written into every file."))
 
-        SectionHeader("Skip talking and sponsors")
+        SectionHeader(tr("Skip talking and sponsors"))
         Column(Modifier.spot(Spot.SPONSOR)) {
             val modes = listOf("off", "music", "all")
             SegmentedControl(
-                listOf("Off", "Music", "Music and videos"), modes.indexOf(prefs.sponsorBlock).coerceAtLeast(0),
+                listOf(tr("Off"), tr("Music"), tr("Music and videos")), modes.indexOf(prefs.sponsorBlock).coerceAtLeast(0),
                 onSelect = { i -> vm.updatePrefs { it.copy(sponsorBlock = modes[i]) } }, modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
-        SectionFooter("For what you save from YouTube. Talking, sponsors and other parts that aren't the song are cut out, as marked by the SponsorBlock community (sponsor.ajay.app). Ace never sends it the full video ID.")
+        SectionFooter(tr("For what you save from YouTube. Talking, sponsors and other parts that aren't the song are cut out, as marked by the SponsorBlock community (sponsor.ajay.app). Ace never sends it the full video ID."))
 
-        SectionHeader("Playback")
+        SectionHeader(tr("Playback"))
         GroupCard {
-            GroupRow("Keep playing in the background", icon = AceIcons.MusicNote, iconColor = Brand.pink) {
+            GroupRow(tr("Keep playing in the background"), icon = AceIcons.MusicNote, iconColor = Brand.pink) {
                 PrismSwitch(prefs.backgroundAudio) { on -> vm.updatePrefs { it.copy(backgroundAudio = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Floating video window", icon = AceIcons.Movie, iconColor = Brand.orange) {
+            GroupRow(tr("Floating video window"), icon = AceIcons.Movie, iconColor = Brand.orange) {
                 PrismSwitch(prefs.pipVideo) { on -> vm.updatePrefs { it.copy(pipVideo = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Mini-player above the tabs", icon = AceIcons.Bolt, iconColor = Brand.violet) {
+            GroupRow(tr("Mini-player above the tabs"), icon = AceIcons.Bolt, iconColor = Brand.violet) {
                 PrismSwitch(prefs.miniPlayer) { on -> vm.updatePrefs { it.copy(miniPlayer = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Continue where I stopped", icon = AceIcons.Refresh, iconColor = Brand.sky) {
+            GroupRow(tr("Continue where I stopped"), icon = AceIcons.Refresh, iconColor = Brand.sky) {
                 PrismSwitch(prefs.resumePlayback) { on -> vm.updatePrefs { it.copy(resumePlayback = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Skip silence", icon = AceIcons.Label, iconColor = Brand.gray) {
+            GroupRow(tr("Skip silence"), icon = AceIcons.Label, iconColor = Brand.gray) {
                 PrismSwitch(prefs.skipSilence) { on -> vm.updatePrefs { it.copy(skipSilence = on) } }
             }
             val ctxEq = androidx.compose.ui.platform.LocalContext.current
@@ -351,11 +354,11 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 Box {
                     var eqMenu by remember { mutableStateOf(false) }
                     GroupRow(
-                        "Equalizer", icon = AceIcons.MusicNote, iconColor = Brand.violet,
-                        value = eqNames.getOrNull(prefs.eqPreset) ?: "Off", chevron = true, onClick = { eqMenu = true },
+                        tr("Equalizer"), icon = AceIcons.MusicNote, iconColor = Brand.violet,
+                        value = eqNames.getOrNull(prefs.eqPreset) ?: tr("Off"), chevron = true, onClick = { eqMenu = true },
                     )
                     DropdownMenu(eqMenu, onDismissRequest = { eqMenu = false }) {
-                        DropdownMenuItem(text = { Text("Off") }, onClick = { eqMenu = false; vm.updatePrefs { it.copy(eqPreset = -1) } })
+                        DropdownMenuItem(text = { Text(tr("Off")) }, onClick = { eqMenu = false; vm.updatePrefs { it.copy(eqPreset = -1) } })
                         eqNames.forEachIndexed { i, name ->
                             DropdownMenuItem(text = { Text(name) }, onClick = { eqMenu = false; vm.updatePrefs { it.copy(eqPreset = i) } })
                         }
@@ -363,20 +366,20 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Bass boost", icon = AceIcons.Bolt, iconColor = Brand.pink) {
+            GroupRow(tr("Bass boost"), icon = AceIcons.Bolt, iconColor = Brand.pink) {
                 Box(Modifier.size(width = 186.dp, height = 34.dp)) {
                     val steps = listOf(0, 400, 800)
-                    SegmentedControl(listOf("Off", "Some", "More"), steps.indexOf(prefs.bassBoost).coerceAtLeast(0), onSelect = { i ->
+                    SegmentedControl(listOf(tr("Off"), tr("Some"), tr("More")), steps.indexOf(prefs.bassBoost).coerceAtLeast(0), onSelect = { i ->
                         vm.updatePrefs { it.copy(bassBoost = steps[i]) }
                     })
                 }
             }
         }
-        SectionFooter("Music keeps playing with the screen off or in other apps; control it from the notification. A playing video shrinks into a small window when you leave Ace. The equalizer and bass boost use the phone's own sound effects and change only Ace's sound.")
+        SectionFooter(tr("Music keeps playing with the screen off or in other apps; control it from the notification. A playing video shrinks into a small window when you leave Ace. The equalizer and bass boost use the phone's own sound effects and change only Ace's sound."))
 
-        SectionHeader("Subtitles")
+        SectionHeader(tr("Subtitles"))
         GroupCard {
-            GroupRow("Add subtitles to videos", icon = AceIcons.Label, iconColor = Brand.deepTeal) {
+            GroupRow(tr("Add subtitles to videos"), icon = AceIcons.Label, iconColor = Brand.deepTeal) {
                 PrismSwitch(prefs.subtitles) { on -> vm.updatePrefs { it.copy(subtitles = on) } }
             }
             if (prefs.subtitles) {
@@ -384,139 +387,138 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 var lang by remember(prefs.subLang) { mutableStateOf(prefs.subLang) }
                 OutlinedTextField(
                     value = lang, onValueChange = { lang = it.take(40) }, singleLine = true,
-                    label = { Text("Languages, e.g. en or en,he") },
+                    label = { Text(tr("Languages, e.g. en or en,he")) },
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    trailingIcon = { if (lang != prefs.subLang) TextButton(onClick = { vm.updatePrefs { it.copy(subLang = lang) } }) { Text("Save") } },
+                    trailingIcon = { if (lang != prefs.subLang) TextButton(onClick = { vm.updatePrefs { it.copy(subLang = lang) } }) { Text(tr("Save")) } },
                 )
             }
         }
-        SectionFooter("Subtitles are saved inside the video, so they play offline. If the site has none written by people, automatic ones are used.")
+        SectionFooter(tr("Subtitles are saved inside the video, so they play offline. If the site has none written by people, automatic ones are used."))
 
-        SectionHeader("Privacy & look")
+        SectionHeader(tr("Privacy & look"))
         GroupCard {
-            GroupRow("Offer copied links", icon = AceIcons.ContentPaste, iconColor = Brand.deepTeal) {
+            GroupRow(tr("Offer copied links"), icon = AceIcons.ContentPaste, iconColor = Brand.deepTeal) {
                 PrismSwitch(prefs.clipboardDetect) { on -> vm.updatePrefs { it.copy(clipboardDetect = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Block ads and pop-ups", icon = AceIcons.Lock, iconColor = Brand.deepTeal) {
+            GroupRow(tr("Block ads and pop-ups"), icon = AceIcons.Lock, iconColor = Brand.deepTeal) {
                 PrismSwitch(prefs.blockAds) { on -> vm.updatePrefs { it.copy(blockAds = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Reduce motion", icon = AceIcons.Bolt, iconColor = Brand.gray) {
+            GroupRow(tr("Reduce motion"), icon = AceIcons.Bolt, iconColor = Brand.gray) {
                 PrismSwitch(prefs.reduceMotion) { on -> vm.updatePrefs { it.copy(reduceMotion = on) } }
             }
             RowDivider(inset = 59.dp)
-            GroupRow("Clear browsing data", icon = AceIcons.DeleteSweep, iconColor = Brand.pink, onClick = onClearBrowsing)
+            GroupRow(tr("Clear browsing data"), icon = AceIcons.DeleteSweep, iconColor = Brand.pink, onClick = onClearBrowsing)
             RowDivider(inset = 59.dp)
-            GroupRow("Appearance", icon = AceIcons.DarkMode, iconColor = Brand.purple) {
+            GroupRow(tr("Appearance"), icon = AceIcons.DarkMode, iconColor = Brand.purple) {
                 Box(Modifier.size(width = 186.dp, height = 34.dp)) {
                     val idx = when (prefs.theme) { "light" -> 1; "dark" -> 2; else -> 0 }
-                    SegmentedControl(listOf("Auto", "Light", "Dark"), idx, onSelect = { i ->
+                    SegmentedControl(listOf(tr("Auto"), tr("Light"), tr("Dark")), idx, onSelect = { i ->
                         vm.updatePrefs { it.copy(theme = listOf("system", "light", "dark")[i]) }
                     })
                 }
             }
         }
-        SectionFooter("Ace looks at the clipboard only while it is open, and only offers the link: nothing downloads until you tap. Clearing browsing data signs you out of sites in the Browse tab.")
+        SectionFooter(tr("Ace looks at the clipboard only while it is open, and only offers the link: nothing downloads until you tap. Clearing browsing data signs you out of sites in the Browse tab."))
 
-        SectionHeader("App icon")
+        SectionHeader(tr("App icon"))
         GroupCard { AppIconPicker(onMessage = vm::show) }
-        SectionFooter("Pick any icon; it stays until you pick another. Some home screens take a moment to change, or remove the Ace shortcut you placed: add it again from the app list.")
+        SectionFooter(tr("Pick any icon; it stays until you pick another. Some home screens take a moment to change, or remove the Ace shortcut you placed: add it again from the app list."))
 
-        SectionHeader("App")
+        SectionHeader(tr("App"))
         GroupCard {
+            // Always in two languages: it must be found also when the chosen one can't be read.
+            GroupRow("Language · שפה", icon = AceIcons.Chat, iconColor = Brand.teal, value = dev.prism.android.lang.Lang.nameOf(dev.prism.android.lang.Lang.id), chevron = true, onClick = { vm.welcome.value = Welcome.Language(null) })
+            RowDivider(inset = 59.dp)
             Column(Modifier.spot(Spot.SETTINGS_TOUR)) {
-                GroupRow("Take the tour", icon = AceIcons.Star, iconColor = Brand.violet, chevron = true, onClick = { vm.welcome.value = Welcome.Guide(Spot.full) })
+                GroupRow(tr("Take the tour"), icon = AceIcons.Star, iconColor = Brand.violet, chevron = true, onClick = { vm.welcome.value = Welcome.Guide(Spot.full) })
                 RowDivider(inset = 59.dp)
-                GroupRow("What's new", icon = AceIcons.Info, iconColor = Brand.sky, chevron = true, onClick = { vm.welcome.value = Welcome.News })
+                GroupRow(tr("What's new"), icon = AceIcons.Info, iconColor = Brand.sky, chevron = true, onClick = { vm.welcome.value = Welcome.News })
             }
             RowDivider(inset = 59.dp)
             GroupRow("Ace", icon = AceIcons.Info, iconColor = Brand.gray, value = dev.prism.android.update.Updater.current())
             RowDivider(inset = 59.dp)
-            GroupRow("Check for updates", icon = AceIcons.SystemUpdate, iconColor = Prism.colors.accent,
+            GroupRow(tr("Check for updates"), icon = AceIcons.SystemUpdate, iconColor = Prism.colors.accent,
                 titleColor = Prism.colors.accent, onClick = { vm.checkForUpdate() })
             RowDivider(inset = 59.dp)
-            GroupRow("Playful update button", icon = AceIcons.Star, iconColor = Brand.amber) {
-                PrismSwitch(prefs.funnyUpdate) { on -> vm.updatePrefs { it.copy(funnyUpdate = on) } }
-            }
-            RowDivider(inset = 59.dp)
-            GroupRow("Start screen", icon = AceIcons.PhotoLibrary, iconColor = Brand.sky) {
+            GroupRow(tr("Start screen"), icon = AceIcons.PhotoLibrary, iconColor = Brand.sky) {
                 PrismSwitch(prefs.startScreen) { on -> vm.updatePrefs { it.copy(startScreen = on) } }
             }
         }
-        SectionFooter("Ace looks for a new version when you open it, and you choose when to install it. Updating keeps your downloads and settings.")
+        SectionFooter(tr("Ace looks for a new version when you open it, and on Wi-Fi it gets it ready, so one tap on Update installs it. Updating keeps your downloads and settings."))
 
-        SectionHeader("Video engine")
+        SectionHeader(tr("Video engine"))
         GroupCard {
             GroupRow("yt-dlp", icon = AceIcons.Info, iconColor = Brand.gray, value = version ?: "…")
             RowDivider(inset = 59.dp)
             GroupRow(
-                if (busy) "Updating…" else "Update video engine", icon = AceIcons.SystemUpdate, iconColor = Prism.colors.accent,
+                if (busy) tr("Updating…") else tr("Update video engine"), icon = AceIcons.SystemUpdate, iconColor = Prism.colors.accent,
                 titleColor = if (busy) Prism.colors.secondaryLabel else Prism.colors.accent,
                 onClick = if (busy) null else vm::updateEngine,
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Prism.colors.accent)
             }
         }
-        SectionFooter("Sites change often. If a link stops working, update the engine. It downloads the newest yt-dlp from its official GitHub releases. Ace also updates it by itself when a download is blocked, and retries as other YouTube apps.")
+        SectionFooter(tr("Sites change often. If a link stops working, update the engine. It downloads the newest yt-dlp from its official GitHub releases. Ace also updates it by itself when a download is blocked, and retries as other YouTube apps."))
 
-        SectionHeader("YouTube token (advanced)")
+        SectionHeader(tr("YouTube token (advanced)"))
         GroupCard {
             var token by remember(prefs.youtubePoToken) { mutableStateOf(prefs.youtubePoToken) }
             OutlinedTextField(
                 value = token,
                 onValueChange = { token = it.trim().take(500) },
-                placeholder = { Text("PO token (optional)") },
+                placeholder = { Text(tr("PO token (optional)")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                 trailingIcon = {
-                    if (token != prefs.youtubePoToken) TextButton(onClick = { vm.updatePrefs { it.copy(youtubePoToken = token) } }) { Text("Save") }
+                    if (token != prefs.youtubePoToken) TextButton(onClick = { vm.updatePrefs { it.copy(youtubePoToken = token) } }) { Text(tr("Save")) }
                 },
             )
         }
-        SectionFooter("Only if YouTube keeps asking to confirm you're not a bot. Paste a PO token (\"web.gvs+TOKEN\" or just the token). It stays on this phone.")
+        SectionFooter(tr("Only if YouTube keeps asking to confirm you're not a bot. Paste a PO token (\"web.gvs+TOKEN\" or just the token). It stays on this phone."))
 
-        SectionHeader("Background")
+        SectionHeader(tr("Background"))
         GroupCard {
             GroupRow(
-                "Battery optimisation", icon = AceIcons.BatteryChargingFull, iconColor = Brand.deepTeal, chevron = true,
+                tr("Battery optimisation"), icon = AceIcons.BatteryChargingFull, iconColor = Brand.deepTeal, chevron = true,
                 onClick = { runCatching { context.startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } },
             )
         }
-        SectionFooter("Some phones stop apps in the background. If long downloads pause by themselves, let Ace run without battery limits.")
+        SectionFooter(tr("Some phones stop apps in the background. If long downloads pause by themselves, let Ace run without battery limits."))
 
-        SectionHeader("About")
+        SectionHeader(tr("About"))
         GroupCard {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 AceLogo(Modifier.size(58.dp))
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text("Ace", style = PrismType.title3, color = Prism.colors.label)
-                    Text("Download at lightning speed", style = PrismType.subhead, color = Prism.colors.secondaryLabel)
-                    Text("Made with Claude Code", style = PrismType.footnote, color = Prism.colors.tertiaryLabel)
+                    Text(tr("Download at lightning speed"), style = PrismType.subhead, color = Prism.colors.secondaryLabel)
+                    Text(tr("Made with Claude Code"), style = PrismType.footnote, color = Prism.colors.tertiaryLabel)
                 }
             }
             RowDivider()
-            GroupRow("Version", value = BuildConfig.VERSION_NAME)
+            GroupRow(tr("Version"), value = BuildConfig.VERSION_NAME)
             RowDivider()
             GroupRow(
-                "Report a bug / Suggest improvement", icon = AceIcons.ErrorOutline, iconColor = Brand.amber,
-                subtitle = "Opens your email app with the details filled in", chevron = true,
+                tr("Report a bug / Suggest improvement"), icon = AceIcons.ErrorOutline, iconColor = Brand.amber,
+                subtitle = tr("Opens your email app with the details filled in"), chevron = true,
                 onClick = { if (!Feedback.open(context)) noEmailApp = true },
             )
             RowDivider()
             val older by vm.older.collectAsStateWithLifecycle()
             older.forEach { p ->
-                GroupRow("Go back to ${p.version}", chevron = true, onClick = { goBackTo = p })
+                GroupRow(tr("Go back to {0}", p.version), chevron = true, onClick = { goBackTo = p })
                 RowDivider()
             }
-            GroupRow("Open-source licences", chevron = true, onClick = { licenses = true })
+            GroupRow(tr("Open-source licences"), chevron = true, onClick = { licenses = true })
             RowDivider()
-            GroupRow("Fair use", icon = null, subtitle = "Download only what you have the right to. Respect each site's terms.", onClick = null)
+            GroupRow(tr("Fair use"), icon = null, subtitle = tr("Download only what you have the right to. Respect each site's terms."), onClick = null)
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "Ace was inspired by Prism for desktop by FortoGraphy (MIT). It shares no code with it.",
+            tr("Ace was inspired by Prism for desktop by FortoGraphy (MIT). It shares no code with it."),
             style = PrismType.footnote, color = Prism.colors.tertiaryLabel, modifier = Modifier.padding(horizontal = 36.dp),
         )
     }
@@ -527,29 +529,25 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
         val context = androidx.compose.ui.platform.LocalContext.current
         AlertDialog(
             onDismissRequest = { goBackTo = null },
-            title = { Text("Go back to ${p.version}") },
+            title = { Text(tr("Go back to {0}", p.version)) },
             text = {
                 Column {
                     Text(
-                        "Android doesn't let an older version install over a newer one, so going back takes three steps:\n\n" +
-                            "1. Save the older version to Downloads.\n" +
-                            "2. Uninstall Ace.\n" +
-                            "3. Open Downloads, tap the saved file and install it.\n\n" +
-                            "Downloads and music you saved stay on the phone. Ace's settings and its app data are removed when Ace is uninstalled.",
+                        tr("Android doesn't let an older version install over a newer one, so going back takes three steps:\n\n1. Save the older version to Downloads.\n2. Uninstall Ace.\n3. Open Downloads, tap the saved file and install it.\n\nDownloads and music you saved stay on the phone. Ace's settings and its app data are removed when Ace is uninstalled."),
                     )
-                    saved?.let { Text("Saved as $it. Now uninstall Ace.", modifier = Modifier.padding(top = 10.dp)) }
+                    saved?.let { Text(tr("Saved as {0}. Now uninstall Ace.", it), modifier = Modifier.padding(top = 10.dp)) }
                 }
             },
             confirmButton = {
                 TextButton(enabled = !saving, onClick = {
                     saving = true
                     vm.savePrevious(p) { name -> saving = false; saved = name }
-                }) { Text(if (saving) "Saving…" else "Save to Downloads") }
+                }) { Text(if (saving) tr("Saving…") else tr("Save to Downloads")) }
             },
             dismissButton = {
                 TextButton(enabled = saved != null, onClick = {
                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:${context.packageName}")))
-                }) { Text("Uninstall Ace") }
+                }) { Text(tr("Uninstall Ace")) }
             },
         )
     }
@@ -557,24 +555,22 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
     if (noEmailApp) {
         AlertDialog(
             onDismissRequest = { noEmailApp = false },
-            confirmButton = { TextButton(onClick = { noEmailApp = false }) { Text("OK") } },
-            title = { Text("No email app found") },
-            text = { Text("Install or set up an email app, then try again. Nothing was sent.") },
+            confirmButton = { TextButton(onClick = { noEmailApp = false }) { Text(tr("OK")) } },
+            title = { Text(tr("No email app found")) },
+            text = { Text(tr("Install or set up an email app, then try again. Nothing was sent.")) },
         )
     }
 
     if (licenses) {
         AlertDialog(
             onDismissRequest = { licenses = false },
-            confirmButton = { TextButton(onClick = { licenses = false }) { Text("Done") } },
-            title = { Text("Open-source licences") },
+            confirmButton = { TextButton(onClick = { licenses = false }) { Text(tr("Done")) } },
+            title = { Text(tr("Open-source licences")) },
             text = {
                 Text(
                     "Ace for Android is free software under the GNU GPL v3.\n\n" +
                         "• youtubedl-android: GPL-3.0\n• yt-dlp: Unlicense\n• Python: PSF License\n• FFmpeg (with x264, x265): GPL\n" +
-                        "• LAME, GnuTLS: LGPL\n• OpenSSL: Apache-2.0\n• mutagen: GPL-2.0+\n• pycryptodomex: BSD\n" +
-                        "• QuickJS: MIT\n• AndroidX, Jetpack Compose, Media3: Apache-2.0\n• Coil, OkHttp: Apache-2.0\n" +
-                        "• Kotlin, kotlinx: Apache-2.0\n• Jackson, Apache Commons: Apache-2.0\n• librqbit (torrents): Apache-2.0; its Rust libraries: MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0\n• SponsorBlock data: CC BY-NC-SA 4.0 (sponsor.ajay.app)",
+                        "• LAME, GnuTLS: LGPL\n• OpenSSL: Apache-2.0\n• mutagen: GPL-2.0+\n• pycryptodomex: BSD\n• QuickJS: MIT\n• AndroidX, Jetpack Compose, Media3: Apache-2.0\n• Coil, OkHttp: Apache-2.0\n• Kotlin, kotlinx: Apache-2.0\n• Jackson, Apache Commons: Apache-2.0\n• librqbit (torrents): Apache-2.0; its Rust libraries: MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0\n• SponsorBlock data: CC BY-NC-SA 4.0 (sponsor.ajay.app)",
                     style = PrismType.subhead,
                 )
             },
@@ -590,7 +586,7 @@ private fun AppIconPicker(onMessage: (String) -> Unit) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         for (icon in AppIcon.entries) {
             IconTile(icon, selected = icon == chosen) {
-                if (icon != chosen) { AppIcons.choose(context, icon); tick++; onMessage("Icon changed") }
+                if (icon != chosen) { AppIcons.choose(context, icon); tick++; onMessage(tr("Icon changed")) }
             }
         }
     }
@@ -612,8 +608,8 @@ private fun IconTile(icon: AppIcon, selected: Boolean, onClick: () -> Unit) {
                 .border(if (selected) 3.dp else 0.dp, if (selected) Prism.colors.accent else Color.Transparent, RoundedCornerShape(16.dp))
                 .clickable(onClick = onClick),
         ) {
-            bitmap?.let { androidx.compose.foundation.Image(it, icon.label, modifier = Modifier.fillMaxSize().padding(if (selected) 3.dp else 0.dp).clip(RoundedCornerShape(13.dp))) }
+            bitmap?.let { androidx.compose.foundation.Image(it, tr(icon.label), modifier = Modifier.fillMaxSize().padding(if (selected) 3.dp else 0.dp).clip(RoundedCornerShape(13.dp))) }
         }
-        Text(icon.label, style = PrismType.caption, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(top = 4.dp))
+        Text(tr(icon.label), style = PrismType.caption, color = Prism.colors.secondaryLabel, modifier = Modifier.padding(top = 4.dp))
     }
 }

@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.tr
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.shadow
@@ -46,7 +47,7 @@ import dev.prism.android.ui.theme.PrismType
 @Composable
 fun VideoPlayerScreen(now: NowPlaying, playback: Playback, pip: Boolean, onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(
+        PlaybackDirection { AndroidView(
             factory = {
                 PlayerView(it).apply {
                     player = playback.player
@@ -61,10 +62,10 @@ fun VideoPlayerScreen(now: NowPlaying, playback: Playback, pip: Boolean, onClose
             },
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
-        )
+        ) }
         if (!pip) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircleIconButton(AceIcons.Close, "Close", onClick = onClose, tint = Color.White, background = Color.White.copy(alpha = 0.18f))
+                CircleIconButton(AceIcons.Close, tr("Close"), onClick = onClose, tint = Color.White, background = Color.White.copy(alpha = 0.18f))
                 Spacer(Modifier.width(12.dp))
                 Text(
                     now.track.title, style = PrismType.headline, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -94,18 +95,18 @@ fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, onClose:
                 }
             }
             Icon(
-                if (now.isPlaying) AceIcons.Pause else AceIcons.PlayArrow, if (now.isPlaying) "Pause" else "Play",
+                if (now.isPlaying) AceIcons.Pause else AceIcons.PlayArrow, if (now.isPlaying) tr("Pause") else tr("Play"),
                 tint = Prism.colors.label, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { playback.toggle() }.padding(9.dp),
             )
             if (now.queue.size > 1) {
                 Icon(
-                    AceIcons.SkipNext, "Next", tint = Prism.colors.label,
+                    AceIcons.SkipNext, tr("Next"), tint = Prism.colors.label,
                     modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { playback.next() }.padding(9.dp),
                 )
             }
             // Only hides the bar: the music, the queue and the notification controls stay.
             Icon(
-                AceIcons.Close, "Close mini-player", tint = Prism.colors.secondaryLabel,
+                AceIcons.Close, tr("Close mini-player"), tint = Prism.colors.secondaryLabel,
                 modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClose).padding(10.dp),
             )
         }

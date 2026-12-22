@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
                     return
                 }
                 if (url == null) {
-                    vm.show("There's no link in what was shared")
+                    vm.show(dev.prism.android.lang.tr("There's no link in what was shared"))
                     return
                 }
                 tabRequests.value = Tab.DOWNLOADS
@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             PlaybackService.ACTION_SHOW_PLAYER -> playerRequests.value = true
+            Notifications.ACTION_UPDATE -> vm.updateNow()
             Notifications.ACTION_SHOW_LIBRARY -> tabRequests.value = Tab.LIBRARY
             Notifications.ACTION_SHOW_DOWNLOADS -> tabRequests.value = Tab.DOWNLOADS
         }

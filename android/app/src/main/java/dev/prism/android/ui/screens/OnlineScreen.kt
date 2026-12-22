@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.lang.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -107,10 +108,10 @@ fun OnlineScreen(vm: MainViewModel, bottomPadding: Dp, onPlay: (Track) -> Unit, 
         item(key = "head", span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CircleIconButton(AceIcons.ArrowBackIosNew, "Back to Library", onClick = onClose, background = Color.Transparent, size = 40.dp)
+                    CircleIconButton(AceIcons.ArrowBackIosNew, tr("Back to Library"), onClick = onClose, background = Color.Transparent, size = 40.dp)
                     Column(Modifier.weight(1f)) {
-                        Text("Free films", style = PrismType.title2.copy(fontWeight = FontWeight.Bold), color = Prism.colors.label)
-                        Text("Public-domain and freely shared, from the Internet Archive", style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 2)
+                        Text(tr("Free films"), style = PrismType.title2.copy(fontWeight = FontWeight.Bold), color = Prism.colors.label)
+                        Text(tr("Public-domain and freely shared, from the Internet Archive"), style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 2)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -126,14 +127,14 @@ fun OnlineScreen(vm: MainViewModel, bottomPadding: Dp, onPlay: (Track) -> Unit, 
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submit() }),
                         modifier = Modifier.weight(1f),
-                        decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (field.isEmpty()) Text("Search films, cartoons, classics", style = PrismType.body, color = Prism.colors.secondaryLabel); inner() } },
+                        decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (field.isEmpty()) Text(tr("Search films, cartoons, classics"), style = PrismType.body, color = Prism.colors.secondaryLabel); inner() } },
                     )
                     if (field.isNotEmpty()) {
-                        CircleIconButton(AceIcons.Cancel, "Clear", onClick = { field = ""; if (query.isNotEmpty()) { films = emptyList(); page = 1; query = "" } }, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 32.dp)
+                        CircleIconButton(AceIcons.Cancel, tr("Clear"), onClick = { field = ""; if (query.isNotEmpty()) { films = emptyList(); page = 1; query = "" } }, tint = Prism.colors.tertiaryLabel, background = Color.Transparent, size = 32.dp)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(if (query.isBlank()) "Most watched" else "Results for \"$query\"", style = PrismType.footnote.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.secondaryLabel)
+                Text(if (query.isBlank()) tr("Most watched") else tr("Results for \"{0}\"", query), style = PrismType.footnote.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.secondaryLabel)
             }
         }
         items(films, key = { it.id }) { f ->
@@ -148,11 +149,11 @@ fun OnlineScreen(vm: MainViewModel, bottomPadding: Dp, onPlay: (Track) -> Unit, 
                 when {
                     loading -> CircularProgressIndicator(Modifier.size(28.dp), color = Prism.colors.accent)
                     failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Couldn't reach the Internet Archive. Check your connection.", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
-                        TextButton(onClick = { attempt++ }) { Text("Try again") }
+                        Text(tr("Couldn't reach the Internet Archive. Check your connection."), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                        TextButton(onClick = { attempt++ }) { Text(tr("Try again")) }
                     }
-                    films.isEmpty() -> Text("No films found. Try other words.", style = PrismType.footnote, color = Prism.colors.secondaryLabel)
-                    more -> PillButton("More films", onClick = { page++ }, filled = false)
+                    films.isEmpty() -> Text(tr("No films found. Try other words."), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                    more -> PillButton(tr("More films"), onClick = { page++ }, filled = false)
                 }
             }
         }
@@ -168,7 +169,7 @@ fun OnlineScreen(vm: MainViewModel, bottomPadding: Dp, onPlay: (Track) -> Unit, 
                     Thumb(f.thumb, null, Kind.VIDEO, Modifier.fillMaxWidth().aspectRatio(4f / 3f), corner = 12.dp)
                     Spacer(Modifier.height(8.dp))
                     Text(listOfNotNull(f.year.ifBlank { null }, "Internet Archive").joinToString(" · "), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
-                    if (working) Text("Finding the film…", style = PrismType.footnote, color = Prism.colors.accent, modifier = Modifier.padding(top = 6.dp))
+                    if (working) Text(tr("Finding the film…"), style = PrismType.footnote, color = Prism.colors.accent, modifier = Modifier.padding(top = 6.dp))
                 }
             },
             confirmButton = {
@@ -178,17 +179,17 @@ fun OnlineScreen(vm: MainViewModel, bottomPadding: Dp, onPlay: (Track) -> Unit, 
                         working = false
                         if (file != null) { picked = null; onPlay(Track("archive:${f.id}", file.url, f.title, "Internet Archive", artwork = f.thumb, isVideo = true)) }
                     }
-                }) { Text("Play") }
+                }) { Text(tr("Play")) }
             },
             dismissButton = {
-                TextButton(enabled = !working, onClick = { picked = null; vm.analyze(ArchiveFilms.torrent(f.id)) }) { Text("Torrent") }
+                TextButton(enabled = !working, onClick = { picked = null; vm.analyze(ArchiveFilms.torrent(f.id)) }) { Text(tr("Torrent")) }
                 TextButton(enabled = !working, onClick = {
                     working = true
                     vm.filmFile(f) { file ->
                         working = false
                         if (file != null) { picked = null; vm.analyze(file.url) }
                     }
-                }) { Text("Save to phone") }
+                }) { Text(tr("Save to phone")) }
             },
         )
     }
