@@ -44,6 +44,7 @@ data class Prefs(
     val bassBoost: Int = 0,              // 0 = off .. 1000
     val reduceMotion: Boolean = false,   // no entrance animations
     val blockAds: Boolean = true,        // the browser's ad and pop-up blocker
+    val sponsorBlock: String = "music",  // cut non-music and sponsor parts from YouTube: off, music, all
     val watchWhileSaving: Boolean = true, // a single video starts playing as soon as its download starts
 )
 
@@ -91,6 +92,7 @@ class Settings(context: Context) {
         bassBoost = sp.getInt("bassBoost", 0),
         reduceMotion = sp.getBoolean("reduceMotion", false),
         blockAds = sp.getBoolean("blockAds", true),
+        sponsorBlock = sp.getString("sponsorBlock", "music") ?: "music",
         watchWhileSaving = sp.getBoolean("watchWhileSaving", true),
     )
 
@@ -135,6 +137,7 @@ class Settings(context: Context) {
             putInt("bassBoost", p.bassBoost.coerceIn(0, 1000))
             putBoolean("reduceMotion", p.reduceMotion)
             putBoolean("blockAds", p.blockAds)
+            putString("sponsorBlock", p.sponsorBlock.takeIf { it in setOf("off", "music", "all") } ?: "music")
             putBoolean("watchWhileSaving", p.watchWhileSaving)
         }
         _prefs.value = read()

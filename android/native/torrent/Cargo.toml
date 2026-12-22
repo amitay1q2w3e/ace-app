@@ -18,7 +18,7 @@ librqbit = { version = "=9.1.0", default-features = false }
 librqbit-core = { version = "=9.1.0", default-features = false, features = ["sha1-ring"] }
 sha1w = { version = "=9.1.0", package = "librqbit-sha1-wrapper", default-features = false, features = ["sha1-ring"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
 url = "2"
 
 [dev-dependencies]

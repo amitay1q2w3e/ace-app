@@ -5,7 +5,6 @@ import dev.prism.android.engine.MediaEngine
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
@@ -20,7 +19,7 @@ object StreamLinks {
     private val cache = ConcurrentHashMap<String, Pair<String, Long>>()
     private val inflight = ConcurrentHashMap<String, FutureTask<String>>()
     /** Lookups ahead of time: two at once, so they never crowd out the one being played. */
-    private val ahead = Executors.newFixedThreadPool(2) { r -> Thread(r, "ace-prefetch").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+    private val ahead = java.util.concurrent.ThreadPoolExecutor(2, 2, 0L, TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()) { r -> Thread(r, "ace-prefetch").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
     @Volatile private var poToken: () -> String = { "" }
 
     fun init(token: () -> String) { poToken = token }
@@ -50,6 +49,9 @@ object StreamLinks {
             ahead.execute { runCatching { get(context, u) } }
         }
     }
+
+    /** Forgets look-ups that haven't started: the person stopped playing or left the list. */
+    fun cancelAhead() = ahead.queue.clear()
 
     /** When to stop trusting [link]: 10 minutes before its `expire=` time, else 2 hours from now. */
     internal fun expiry(link: String, nowMs: Long): Long {

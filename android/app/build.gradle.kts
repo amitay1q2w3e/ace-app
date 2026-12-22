@@ -27,8 +27,8 @@ android {
         applicationId = "dev.prism.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 22
-        versionName = "3.0.12"
+        versionCode = 23
+        versionName = "3.1.0"
         ndk { abiFilters += targetAbis }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -116,6 +116,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 }
 
 kotlin {

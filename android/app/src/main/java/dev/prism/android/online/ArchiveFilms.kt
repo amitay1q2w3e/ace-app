@@ -85,9 +85,9 @@ object ArchiveFilms {
         return FilmFile("https://archive.org/download/${enc(id)}/$path", best.third, best.second)
     }
 
-    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+    internal fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun get(url: String): String {
+    internal fun get(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 10_000; c.readTimeout = 20_000

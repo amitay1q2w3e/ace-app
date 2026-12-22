@@ -1,5 +1,0 @@
-• Subtitles: turn them on in Settings and they are saved inside the video.
-• Updates in the app: Ace checks for new versions and installs them in one tap. Your downloads and settings stay.
-• YouTube: when a download is blocked, Ace updates its engine and tries again.
-• Playlists: download a whole playlist or channel at once.
-• Clearer errors, and broken tiny files are no longer saved.

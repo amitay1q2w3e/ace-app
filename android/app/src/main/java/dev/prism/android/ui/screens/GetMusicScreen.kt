@@ -68,6 +68,7 @@ import dev.prism.android.data.RecentSearches
 import dev.prism.android.ui.components.RecentChips
 import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlinx.coroutines.launch
+import dev.prism.android.music.SpotifyImport
 import dev.prism.android.music.YtMusic
 import dev.prism.android.ui.Format
 import dev.prism.android.ui.MainViewModel
@@ -109,12 +110,20 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
     fun download(items: List<MusicItem>, collection: String? = null) = vm.downloadMusic(items, collection)
 
     val opened = stack.lastOrNull()
+    // A Spotify link pasted in Downloads or shared to Ace lands here.
+    val link by vm.musicLink.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(link) { link?.let { stack = listOf(Opened(MusicKind.PLAYLIST, it, "")); vm.musicLink.value = null } }
+    var matching by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.leaveMusicSearch() } }
     if (opened != null) {
         val page by produceState<Result<MusicPage>?>(null, opened, attempt) {
             value = null
-            value = withContext(Dispatchers.IO) {
+            matching = null
+            // Interruptible: leaving the page stops the searches for a Spotify list at once.
+            value = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
                 runCatching {
-                    when (opened.kind) {
+                    if (SpotifyImport.isId(opened.id)) SpotifyImport.open(opened.id) { done, total -> matching = "Finding the songs on YouTube Music: $done of $total" }
+                    else when (opened.kind) {
                         MusicKind.ALBUM -> YtMusic.album(opened.id)
                         MusicKind.ARTIST -> YtMusic.artist(opened.id)
                         else -> YtMusic.playlist(opened.id)
@@ -124,7 +133,7 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
         }
         val artistWork by vm.artistWork.collectAsStateWithLifecycle()
         PageView(
-            opened, page, byUrl, bottomPadding, artistWork,
+            opened, page, byUrl, bottomPadding, artistWork, matching,
             onBack = { stack = stack.dropLast(1) },
             onRetry = { attempt++ },
             onOpen = { stack = stack + it },
@@ -134,8 +143,9 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
         return
     }
 
-    val spotify = "spotify.com" in submitted || submitted.startsWith("spotify:")
-    val pasted = remember(submitted) { YtMusic.pageIdOf(submitted) }
+    val spotify = "spotify.com" in submitted || "spotify.link" in submitted || submitted.startsWith("spotify:")
+    val pasted = remember(submitted) { YtMusic.pageIdOf(submitted) ?: SpotifyImport.idOf(submitted)?.let { MusicKind.PLAYLIST to it } }
+
     androidx.compose.runtime.LaunchedEffect(pasted) {
         // A YouTube Music album, playlist or artist link: open it straight away.
         if (pasted != null) {
@@ -219,11 +229,11 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
         item(key = "batch") { BatchProgress(tasks) }
         when {
             spotify -> item(key = "spotify") {
-                Note("Spotify links can't be opened here. Search the song, album or playlist name instead: Ace finds it on YouTube Music with the same tags and cover.")
+                Note("Ace opens public Spotify playlist, album and song links. This one isn't one of those: in Spotify, tap Share, then Copy link.")
             }
             submitted.isBlank() -> {
                 if (recent.isEmpty()) item(key = "hint") {
-                    Note("Search an artist, a song, an album or a playlist. Download one song, or a whole album or playlist in one tap. Covers and tags are saved inside every file.")
+                    Note("Search an artist, a song, an album or a playlist, or paste a public Spotify playlist link. Download one song, or a whole album or playlist in one tap. Covers and tags are saved inside every file.")
                 }
                 val rows = home?.getOrNull().orEmpty()
                 when {
@@ -247,7 +257,7 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
             }
             results == null -> item(key = "loading") { Loading() }
             results!!.isFailure -> item(key = "error") {
-                Failure(results!!.exceptionOrNull()) { attempt++ }
+                Failure(results!!.exceptionOrNull(), onRetry = { attempt++ })
             }
             results!!.getOrNull().isNullOrEmpty() -> item(key = "none") { Note("Nothing found. Try other words.") }
             else -> {
@@ -278,7 +288,7 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
 
 @Composable
 private fun PageView(
-    opened: Opened, page: Result<MusicPage>?, byUrl: Map<String, DownloadTask>, bottomPadding: Dp, artistWork: String?,
+    opened: Opened, page: Result<MusicPage>?, byUrl: Map<String, DownloadTask>, bottomPadding: Dp, artistWork: String?, matching: String?,
     onBack: () -> Unit, onRetry: () -> Unit, onOpen: (Opened) -> Unit, onDownload: (List<MusicItem>, String?) -> Unit,
     onDownloadArtist: (MusicPage, Boolean) -> Unit,
 ) {
@@ -312,8 +322,8 @@ private fun PageView(
         }
         val p = page?.getOrNull()
         when {
-            page == null -> item(key = "loading") { Loading() }
-            p == null -> item(key = "error") { Failure(page.exceptionOrNull(), onRetry) }
+            page == null -> item(key = "loading") { Loading(); matching?.let { Note(it) } }
+            p == null -> item(key = "error") { Failure(page.exceptionOrNull(), onRetry, if (SpotifyImport.isId(opened.id)) "Couldn't open this Spotify link." else "Couldn't reach YouTube Music.") }
             else -> {
                 item(key = "header") {
                   // The cover, blurred, behind a glass frame: the Liquid Glass look of the player.
@@ -499,9 +509,9 @@ private fun Loading() {
 }
 
 @Composable
-private fun Failure(t: Throwable?, onRetry: () -> Unit) {
+private fun Failure(t: Throwable?, onRetry: () -> Unit, title: String = "Couldn't reach YouTube Music.") {
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Couldn't reach YouTube Music.", style = PrismType.headline, color = Prism.colors.label)
+        Text(title, style = PrismType.headline, color = Prism.colors.label)
         Text(t?.message?.take(120) ?: "Check your connection.", style = PrismType.footnote, color = Prism.colors.secondaryLabel, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
         PillButton("Try again", onClick = onRetry, icon = AceIcons.Refresh, filled = false)

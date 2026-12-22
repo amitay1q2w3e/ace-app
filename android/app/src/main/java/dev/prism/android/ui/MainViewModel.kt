@@ -23,6 +23,7 @@ import dev.prism.android.engine.MediaOptions
 import dev.prism.android.engine.PlaylistInfo
 import dev.prism.android.engine.Playlists
 import dev.prism.android.update.Release
+import dev.prism.android.tour.Welcome
 import dev.prism.android.update.Updater
 import dev.prism.android.engine.QualityOption
 import kotlinx.coroutines.Dispatchers
@@ -103,8 +104,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val update: StateFlow<Release?> = _update.asStateFlow()
     /** Lives in [Updater], not here: leaving the app must not cancel or reset the download. */
     val updateProgress: StateFlow<Float?> = Updater.progress
-    private val _whatsNew = MutableStateFlow<Pair<String, String>?>(null)
-    val whatsNew: StateFlow<Pair<String, String>?> = _whatsNew.asStateFlow()
+    /** What to show over the app: the first-time question, What's new, or the guided tour. */
+    val welcome = MutableStateFlow<Welcome?>(null)
 
     /** Asks the screen to open the full player (a video started from the download sheet). */
     val openPlayer = MutableStateFlow(false)
@@ -121,21 +122,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         playback.onError = { why -> show("Couldn't play it: ${why.take(100)}") }
-        _whatsNew.value = runCatching { Updater.takeWhatsNew(app) }.getOrNull()
+        welcome.value = runCatching { Welcome.onStart(app) }.getOrNull()
     }
 
     /**
-     * Updates are required: Ace checks every time it comes to the front, and while a newer version
-     * exists the update dialog blocks the app until it is installed.
+     * Ace looks for a newer version when it comes to the front, at most every 10 minutes. The
+     * window can be closed with Later.
      */
     fun checkOnResume() {
-        if (updateProgress.value == null) checkForUpdate(quiet = true)
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (updateProgress.value != null || (lastQuietCheck != 0L && now - lastQuietCheck < 10 * 60_000)) return
+        lastQuietCheck = now
+        checkForUpdate(quiet = true)
     }
+    private var lastQuietCheck = 0L
 
     /** The version the person chose "Later" for this session: not offered again until the app restarts. */
     private var laterVersion: String? = null
-    /** The version before this one, for Settings → Previous version. */
-    val previous = MutableStateFlow<Updater.Previous?>(null)
+    /** Up to 3 versions before this one, for Settings → Go back to an older version. */
+    val older = MutableStateFlow<List<Updater.Previous>>(emptyList())
 
     /** Closes the update window without installing; the update stays available in Settings. */
     fun dismissUpdate() {
@@ -150,14 +155,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // A manual check always reports a newer version, even one closed with Later.
                 val found = checked?.takeIf { !quiet || it.version != laterVersion }
                 if (found != null) Updater.firstMention(getApplication(), found.version) // the window tells them
-                previous.value = Updater.previous()
+                older.value = Updater.older()
                 if (updateProgress.value == null) _update.value = found
                 if (found == null && !quiet) show("Ace ${Updater.current()} is the newest version")
             }.onFailure { if (!quiet) show("Couldn't check for updates. Check your connection.") }
         }
     }
-
-    fun dismissWhatsNew() { _whatsNew.value = null }
 
     /**
      * Saves the previous version's APK to Downloads (checked against its published hash). Android won't
@@ -185,7 +188,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Updater.installInBackground(getApplication(), r)
     }
 
+    /** A Spotify link waiting for Get music to open it. */
+    val musicLink = MutableStateFlow<String?>(null)
+
     fun analyze(text: String) {
+        dev.prism.android.music.SpotifyImport.idOf(text)?.let { if (_clip.value == text) _clip.value = null; musicLink.value = it; return }
         if (prefs.value.search && Torrents.magnetIn(text) == null && Playlists.isSearchText(text)) return search(text, prefs.value.searchSite)
         val url = Torrents.magnetIn(text) ?: MediaOptions.extractUrl(text.trim()) ?: text.trim()
         if (url.isBlank()) return
@@ -257,6 +264,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun closeAnalysis() {
         lastSearch = null
         analyzeJob?.cancel()
+        Torrents.cancelReading()
         _analysis.value = null
     }
 
@@ -277,13 +285,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * same spot, so the rest plays without the network. Off in Settings → Video.
      */
     private fun watchWhileSaving(task: DownloadTask, link: () -> String) {
-        if (!prefs.value.watchWhileSaving) return
+        // On mobile data the video would be fetched twice (to watch and to save), so it is only saved.
+        if (!prefs.value.watchWhileSaving || !network.value.unmetered) return
+        val stops = playback.stops
         if (task.status == Status.COMPLETED && task.contentUri != null) { play(task); openPlayer.value = true; return }
         viewModelScope.launch {
             val uri = withContext(Dispatchers.IO) { runCatching(link) }.getOrElse {
                 show("Couldn't play it yet. It keeps downloading.")
                 return@launch
             }
+            if (playback.stops != stops) return@launch // the person closed the player meanwhile
             val now = tasks.value.firstOrNull { it.id == task.id } ?: return@launch
             if (now.status == Status.COMPLETED && now.contentUri != null) play(now)
             else if (now.status != Status.CANCELED) {
@@ -390,6 +401,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Every part of an audiobook, saved as its MP3. */
+    fun downloadBook(b: dev.prism.android.online.Audiobook, parts: List<dev.prism.android.online.Chapter>) {
+        val n = downloads.addBook(b, parts)
+        show(if (n == 0) "Already in Downloads" else "Saving ${b.title.take(60)}: $n part${if (n == 1) "" else "s"}")
+    }
+
     /** Songs from Get music: queued as audio with their tags and cover. */
     fun downloadMusic(items: List<dev.prism.android.music.MusicItem>, collection: String? = null) {
         val n = downloads.addMusic(items, prefs.value, collection)
@@ -431,8 +448,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Looks up stream links for songs the person is likely to tap (top results). */
-    fun prefetchStreams(items: List<dev.prism.android.music.MusicItem>) =
-        dev.prism.android.playback.StreamLinks.prefetch(getApplication(), items.filter { it.kind == dev.prism.android.music.MusicKind.SONG }.take(3).map { it.url })
+    fun prefetchStreams(items: List<dev.prism.android.music.MusicItem>) {
+        if (network.value.unmetered) dev.prism.android.playback.StreamLinks.prefetch(getApplication(), items.filter { it.kind == dev.prism.android.music.MusicKind.SONG }.take(2).map { it.url })
+    }
+
+    /** Get music was left: links nobody asked for yet aren't looked up. */
+    fun leaveMusicSearch() = dev.prism.android.playback.StreamLinks.cancelAhead()
 
     /** The text in the "Add many links" box while it is open, or null. */
     val batchDraft = MutableStateFlow<String?>(null)

@@ -339,12 +339,27 @@ object MediaEngine {
         val result = File(dir, RESULT)
         result.delete()
         val tracker = Tracker(task.streams.coerceAtLeast(1), task.totalBytes)
-        withRetries(context, task.url) { attempt -> runOnce(context, task, prefs, dir, result, tracker, attempt, onProgress) }
+        val cut = sponsorParts(task, prefs)
+        try {
+            withRetries(context, task.url) { attempt -> runOnce(context, task, prefs, dir, result, tracker, attempt, cut, onProgress) }
+        } catch (t: Throwable) {
+            // SponsorBlock being down must never cost the person their download.
+            if (cut == null || isCanceled(t) || !t.message.orEmpty().contains("sponsorblock", ignoreCase = true)) throw t
+            withRetries(context, task.url) { attempt -> runOnce(context, task, prefs, dir, result, tracker, attempt, null, onProgress) }
+        }
         return finalFile(dir, result)
     }
 
+    /** The parts SponsorBlock cuts out of this download, or null. YouTube only: the service knows no other site. */
+    internal fun sponsorParts(task: DownloadTask, prefs: Prefs): String? = when {
+        !isYouTube(task.url) -> null
+        prefs.sponsorBlock == "all" -> if (task.kind == Kind.AUDIO) "music_offtopic,sponsor,selfpromo,interaction" else "sponsor,selfpromo,interaction"
+        prefs.sponsorBlock == "music" && task.kind == Kind.AUDIO -> "music_offtopic,sponsor,selfpromo,interaction"
+        else -> null
+    }
+
     private fun runOnce(
-        context: Context, task: DownloadTask, prefs: Prefs, dir: File, result: File, tracker: Tracker, attempt: Int,
+        context: Context, task: DownloadTask, prefs: Prefs, dir: File, result: File, tracker: Tracker, attempt: Int, cut: String?,
         onProgress: (MediaProgress) -> Unit,
     ) {
         val req = base(task.url, attempt, prefs.youtubePoToken).apply {
@@ -357,6 +372,7 @@ object MediaEngine {
             addOption("--fragment-retries", 10)
             addOption("-N", prefs.streamFragments.coerceIn(1, 16))
             addOption("-f", task.formatSelector ?: "bv*+ba/b")
+            if (cut != null) addOption("--sponsorblock-remove", cut)
             if (task.kind == Kind.AUDIO) {
                 addOption("-x")
                 addOption("--audio-format", task.audioFormat ?: "mp3")

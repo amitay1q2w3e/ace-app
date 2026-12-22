@@ -54,7 +54,13 @@ import dev.prism.android.data.Kind
 import dev.prism.android.data.Status
 import dev.prism.android.engine.Publisher
 import dev.prism.android.service.Notifications
+import dev.prism.android.tour.Spot
+import dev.prism.android.tour.Welcome
 import dev.prism.android.ui.components.Banner
+import dev.prism.android.ui.components.FirstTimeDialog
+import dev.prism.android.ui.components.TourOverlay
+import dev.prism.android.ui.components.WhatsNewDialog
+import dev.prism.android.ui.components.reducedMotion
 import dev.prism.android.ui.components.Tab
 import dev.prism.android.ui.components.TabBar
 import dev.prism.android.ui.components.TabBarHeight
@@ -119,7 +125,14 @@ fun PrismRoot(
     // Registered first, so screens' own back handlers (the browser's history, its address bar,
     // a full-screen video) take precedence over these.
     BackHandler(enabled = !playerOpen && tab != Tab.DOWNLOADS) { tab = Tab.DOWNLOADS }
-    BackHandler(enabled = playerOpen) { showPlayer = false }
+    // Leaving a video stops it and its loading at once. Songs, and videos saved on the phone, go on in the mini-player.
+    val closeVideo: () -> Unit = { showPlayer = false; vm.playback.stop() }
+    BackHandler(enabled = playerOpen) {
+        val t = now?.track
+        if (t?.isVideo == true && t.uri.startsWith("http")) closeVideo() else showPlayer = false
+    }
+    val musicLink by vm.musicLink.collectAsStateWithLifecycle()
+    LaunchedEffect(musicLink) { if (musicLink != null) { tab = Tab.MUSIC; showPlayer = false } }
 
     LaunchedEffect(request) {
         request?.let {
@@ -195,7 +208,7 @@ fun PrismRoot(
         }
     }
 
-    val actions = LibraryActions(
+    val actions = remember(vm, context) { LibraryActions(
         open = { t -> if (t.kind == Kind.FILE) openWith(context, t) else { vm.play(t); showPlayer = true } },
         openWith = { openWith(context, it) },
         share = { share(context, it) },
@@ -207,7 +220,7 @@ fun PrismRoot(
         enqueue = vm::enqueue,
         playNext = vm::playNext,
         playOnline = { t -> vm.playback.play(listOf(t)); showPlayer = true },
-    )
+    ) }
 
     var lastBanner by remember { mutableStateOf("") }
     banner?.let { lastBanner = it }
@@ -248,7 +261,7 @@ fun PrismRoot(
         ) { Banner(lastBanner) }
         now?.let { n ->
             if (showPlayer) {
-                if (n.track.isVideo) VideoPlayerScreen(n, vm.playback, pip = false, onClose = { showPlayer = false })
+                if (n.track.isVideo) VideoPlayerScreen(n, vm.playback, pip = false, onClose = closeVideo)
                 else NowPlayingScreen(n, vm.playback, onClose = { showPlayer = false })
             }
         }
@@ -281,7 +294,7 @@ fun PrismRoot(
 
     val update by vm.update.collectAsStateWithLifecycle()
     val updateProgress by vm.updateProgress.collectAsStateWithLifecycle()
-    val whatsNew by vm.whatsNew.collectAsStateWithLifecycle()
+    val welcome by vm.welcome.collectAsStateWithLifecycle()
     update?.let { r ->
         AlertDialog(
             onDismissRequest = later,
@@ -289,7 +302,7 @@ fun PrismRoot(
             text = {
                 Text(
                     (if (r.notes.isNotBlank()) r.notes + "\n\n" else "") +
-                        (updateProgress?.let { "Downloading… ${(it * 100).toInt()}%" } ?: "Install this update to keep using Ace. Your downloads and settings stay."),
+                        (updateProgress?.let { "Downloading… ${(it * 100).toInt()}%" } ?: "Your downloads and settings stay."),
                 )
             },
             confirmButton = {
@@ -318,13 +331,23 @@ fun PrismRoot(
         LaunchedEffect(Unit) { kotlinx.coroutines.delay(800); started = true }
         StartScreen(onTap = { started = true })
     }
-    whatsNew?.let { (title, body) ->
-        AlertDialog(
-            onDismissRequest = vm::dismissWhatsNew,
-            title = { Text(title) },
-            text = { Text(body) },
-            confirmButton = { TextButton(onClick = vm::dismissWhatsNew) { Text("OK") } },
+    // After an install or an update: the first-time question, What's new, or the tour. An update window goes first.
+    fun closeWelcome() { Welcome.done(context); vm.welcome.value = null }
+    if (started && update == null && !playerOpen) when (val w = welcome) {
+        Welcome.Ask -> FirstTimeDialog(
+            onYes = { Welcome.answered(context); vm.welcome.value = Welcome.Guide(Spot.full) },
+            onNo = { Welcome.answered(context); vm.welcome.value = Welcome.News },
         )
+        Welcome.News -> WhatsNewDialog(
+            onShow = { vm.welcome.value = Welcome.Guide(listOf(it), backToNews = true) },
+            onTour = { vm.welcome.value = Welcome.Guide(Spot.full) },
+            onClose = ::closeWelcome,
+        )
+        is Welcome.Guide -> TourOverlay(
+            w.stops, onTab = { tab = it }, still = reducedMotion(prefs.reduceMotion),
+            onEnd = { if (w.backToNews) vm.welcome.value = Welcome.News else closeWelcome() },
+        )
+        null -> {}
     }
 
     if (confirmDeleteMany.isNotEmpty()) {

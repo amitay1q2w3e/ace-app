@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -89,18 +90,28 @@ object Updater {
         )
     }
 
-    /** The newest release if it is newer than this app, else null. Blocks: call off the main thread. */
-    /** The version before the newest one, so a person can go back to it (see [parsePrevious]). */
+    /** An older version, so a person can go back to it (see [parseOlder]). */
     data class Previous(val version: String, val apkUrl: String, val sha256: String, val size: Long)
 
-    @Volatile private var lastPrevious: Previous? = null
-    /** The previous version named in the last update check, or null. */
-    fun previous(): Previous? = lastPrevious
+    @Volatile private var lastOlder: List<Previous> = emptyList()
+    /** The versions before this one named in the last update check, newest first (3 at most). */
+    fun older(): List<Previous> = lastOlder
 
-    /** Reads the optional "previous" entry of the update file. Only this repository's GitHub files are accepted. */
-    internal fun parsePrevious(json: String, is64: Boolean): Previous? {
-        val root = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return null
-        val prev = root["previous"] as? JsonObject ?: return null
+    /** The "older" list of the update file, or its single "previous" entry. Only this repository's GitHub files are accepted. */
+    internal fun parseOlder(json: String, is64: Boolean): List<Previous> {
+        val root = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return emptyList()
+        val list = (root["older"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: listOfNotNull(root["previous"] as? JsonObject)
+        return list.mapNotNull { parsePrevious(it, is64) }.distinctBy { it.version }
+    }
+
+    /** What can be offered in version [now]: the 3 newest that are older than it. */
+    internal fun offer(list: List<Previous>, now: String): List<Previous> =
+        list.filter { isNewer(now, it.version) && it.version != BROKEN }.sortedWith { a, b -> if (isNewer(a.version, b.version)) -1 else 1 }.take(3)
+
+    /** 3.0.6 closes while starting. */
+    private const val BROKEN = "3.0.6"
+
+    private fun parsePrevious(prev: JsonObject, is64: Boolean): Previous? {
         val a = (prev["apks"] as? JsonObject)?.get(if (is64) "arm64" else "32bit") as? JsonObject ?: return null
         val url = (a["url"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         if (!url.startsWith("https://raw.githubusercontent.com/$REPO/") || !url.endsWith(".apk")) return null
@@ -141,13 +152,13 @@ object Updater {
             else "Android couldn't install it"
     }
 
+    /** The newest release if it is newer than this app, else null. Blocks: call off the main thread. */
     fun check(context: Context): Release? {
         val c = open(API).apply { setRequestProperty("Cache-Control", "no-cache") }
         try {
             if (c.responseCode != 200) throw IOException("GitHub answered ${c.responseCode}")
             val body = c.inputStream.use { readCapped(it, MAX_MANIFEST) }
-            // Only a version older than this one is a "previous" version.
-            lastPrevious = parsePrevious(body, Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())?.takeIf { isNewer(current(), it.version) }
+            lastOlder = offer(parseOlder(body, Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()), current())
             val r = parse(body, Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
             state(context).edit { putLong(LAST_CHECK, System.currentTimeMillis()) }
             return r?.takeIf { isNewer(it.version, current()) }
@@ -180,7 +191,7 @@ object Updater {
             job = scope.launch {
                 try {
                     val apk = download(app, r) { _progress.value = it }
-                    install(app, apk, r)
+                    install(app, apk)
                 } catch (t: Throwable) {
                     _error.value = t.message?.take(100) ?: "no connection"
                 } finally {
@@ -287,8 +298,7 @@ object Updater {
     }
 
     /** Hands the APK to Android's installer, which asks the person to confirm. */
-    fun install(context: Context, apk: File, r: Release) {
-        state(context).edit { putString(PENDING_NOTES, r.notes); putString(PENDING_VERSION, r.version) }
+    fun install(context: Context, apk: File) {
         val pi = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
@@ -303,26 +313,13 @@ object Updater {
         }
     }
 
-    /**
-     * The "What's new" text to show once after an update: the release notes saved before installing,
-     * else the notes bundled in the app. Null when there is nothing new to show.
-     */
-    fun takeWhatsNew(context: Context): Pair<String, String>? {
-        val sp = state(context)
-        val code = BuildConfig.VERSION_CODE
-        val seen = sp.getInt(SEEN_CODE, 0)
-        sp.edit { putInt(SEEN_CODE, code) }
-        if (seen == 0 || seen >= code) {
-            // First run ever (seen = 0) is a fresh install unless an older version left data behind.
-            if (!(seen == 0 && context.getSharedPreferences("prism_settings", Context.MODE_PRIVATE).all.isNotEmpty())) return null
-        }
-        val saved = sp.getString(PENDING_NOTES, null)?.takeIf { sp.getString(PENDING_VERSION, null) == current() }
-        sp.edit { remove(PENDING_NOTES); remove(PENDING_VERSION) }
-        val text = saved?.takeIf { it.isNotBlank() }
-            ?: runCatching { context.assets.open("whatsnew.txt").bufferedReader().readText().trim() }.getOrNull()
-            ?: return null
-        return "What's new in Ace ${current()}" to text
+    /** Removes update files that are no longer needed: about 60 MB each. */
+    fun clearOldFiles(context: Context) {
+        context.cacheDir.listFiles()?.filter { f ->
+            FILE.find(f.name)?.let { !isNewer(it.groupValues[1], current()) } == true
+        }?.forEach { it.delete() }
     }
+    private val FILE = Regex("""^update-(\d+(?:\.\d+)*)-.*\.apk(\.part)?$""")
 
     private fun sha256(f: File): String {
         val md = java.security.MessageDigest.getInstance("SHA-256")
@@ -338,9 +335,6 @@ object Updater {
     private fun state(context: Context) = context.applicationContext.getSharedPreferences("ace_update", Context.MODE_PRIVATE)
     private const val MENTIONED = "mentionedVersion"
     private const val LAST_CHECK = "lastCheck"
-    private const val SEEN_CODE = "seenVersionCode"
-    private const val PENDING_NOTES = "pendingNotes"
-    private const val PENDING_VERSION = "pendingVersion"
 }
 
 /** Gets the installer's answer; when Android needs the person's OK, opens its confirm screen. */

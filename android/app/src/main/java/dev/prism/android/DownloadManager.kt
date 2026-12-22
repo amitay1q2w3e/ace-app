@@ -158,6 +158,24 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
         )
     }
 
+    /** The parts of a LibriVox book: plain MP3 files, numbered so they stay in order. */
+    fun addBook(book: dev.prism.android.online.Audiobook, parts: List<dev.prism.android.online.Chapter>): Int {
+        val known = _tasks.value.filter { it.status != Status.FAILED && it.status != Status.CANCELED }.map { it.url }.toSet()
+        val fresh = parts.filter { it.saveUrl !in known }
+        // Newest is listed and started last, so the first part is added last.
+        fresh.asReversed().forEach { c ->
+            val name = "%s - %03d - %s.mp3".format(java.util.Locale.ROOT, book.title.take(60).trim(), c.number + 1, c.title.take(60).trim())
+            add(
+                DownloadTask(
+                    id = UUID.randomUUID().toString(), url = c.saveUrl, kind = Kind.AUDIO, title = name, direct = true,
+                    fileName = dev.prism.android.engine.SegmentedDownloader.sanitize(name), mimeType = "audio/mpeg", thumbnail = book.cover,
+                    totalBytes = c.sizeBytes, durationSec = c.durationSec, qualityLabel = "MP3", site = "LibriVox",
+                )
+            )
+        }
+        return fresh.size
+    }
+
     /** The chosen [files] of a torrent, as one download; each file is saved on its own when all are in. */
     fun addTorrent(info: TorrentInfo, files: List<TorrentFile>): DownloadTask {
         val url = info.magnet

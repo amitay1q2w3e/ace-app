@@ -83,9 +83,15 @@ class PrismApp : Application() {
             }
         }
         // Unpack Python and ffmpeg early (first launch only takes a few seconds), so analysis starts at once,
-        // then refresh yt-dlp if a day has passed and the network is unmetered.
+        // then refresh yt-dlp if a day has passed and the network is unmetered. The first screen comes
+        // first: this waits a moment and runs at a lower priority. A link opened sooner starts it itself.
         Thread({
+            android.os.Process.setThreadPriority(5) // below the screen, but not starved: a link may wait for it
+            Thread.sleep(1_500)
+            runCatching { dev.prism.android.update.Updater.clearOldFiles(this) }
+            runCatching { dev.prism.android.torrent.Torrents.clearOld(this) }
             runCatching { MediaEngine.ensureReady(this) }
+            Thread.sleep(5_000)
             MediaEngine.autoUpdate(this)
         }, "prism-engine-init").start()
     }

@@ -82,6 +82,12 @@ async fn acquire(dir: &Path) -> Result<Arc<Session>> {
     Ok(session)
 }
 
+/// Wakes a link that is being read, so closing its window stops it at once.
+fn cancelled() -> &'static tokio::sync::Notify {
+    static N: OnceLock<tokio::sync::Notify> = OnceLock::new();
+    N.get_or_init(tokio::sync::Notify::new)
+}
+
 /// Stops the session when nobody uses it any more, so nothing runs in the background.
 async fn release() {
     let mut guard = shared().lock().await;
@@ -110,15 +116,19 @@ fn source_of(source: &str) -> Result<AddTorrent<'static>> {
 pub async fn inspect(source: &str, dir: &Path, save_to: &Path, timeout: Duration, peers: Vec<SocketAddr>) -> Result<Value> {
     let add = source_of(source)?;
     let session = acquire(dir).await?;
-    let found = tokio::time::timeout(
+    let read = tokio::time::timeout(
         timeout,
         session.add_torrent(
             add,
             Some(AddTorrentOptions { list_only: true, initial_peers: Some(peers), ..Default::default() }),
         ),
-    )
-    .await;
+    );
+    let found = tokio::select! {
+        r = read => Some(r),
+        _ = cancelled().notified() => None,
+    };
     release().await;
+    let Some(found) = found else { bail!("cancelled") };
     let list = match found {
         Err(_) => bail!("timeout"),
         Ok(r) => match r? {
@@ -250,6 +260,11 @@ mod android {
     }
 
     #[no_mangle]
+    pub extern "system" fn Java_dev_prism_android_torrent_TorrentNative_cancelInspect(_: JNIEnv, _: JClass) {
+        cancelled().notify_waiters();
+    }
+
+    #[no_mangle]
     pub extern "system" fn Java_dev_prism_android_torrent_TorrentNative_stats(env: JNIEnv, _: JClass, id: jint) -> jstring {
         answer(env, |_| runtime().block_on(stats(id as usize)))
     }
@@ -336,6 +351,26 @@ mod tests {
             assert!(std::fs::read(out.join("a-big.bin")).unwrap() == big, "same bytes");
             let other = std::fs::read(out.join("sub/other.bin")).unwrap_or_default();
             assert!(other != vec![7u8; 3_000_000], "the file left out was not downloaded");
+        });
+    }
+
+    #[test]
+    fn reading_a_link_can_be_stopped() {
+        runtime().block_on(async {
+            let tmp = tempfile::tempdir().unwrap();
+            let magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+            // A peer that never answers: only the timeout (30 s) or stopping ends this.
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let quiet = listener.local_addr().unwrap();
+            let started = std::time::Instant::now();
+            let stop = async {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                cancelled().notify_waiters();
+            };
+            let to = tmp.path().join("m");
+            let (r, _) = tokio::join!(inspect(magnet, tmp.path(), &to, Duration::from_secs(30), vec![quiet]), stop);
+            assert_eq!(r.unwrap_err().to_string(), "cancelled");
+            assert!(started.elapsed() < Duration::from_secs(5));
         });
     }
 

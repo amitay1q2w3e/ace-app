@@ -1,5 +1,7 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.tour.Spot
+import dev.prism.android.tour.spot
 import dev.prism.android.ui.icons.AceIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -205,7 +207,7 @@ private fun LinkBar(
     }
     Column {
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Prism.colors.card)
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().spot(Spot.LINK).clip(RoundedCornerShape(12.dp)).background(Prism.colors.card)
             .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

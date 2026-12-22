@@ -1,5 +1,7 @@
 package dev.prism.android.ui.components
 
+import dev.prism.android.tour.Spot
+import dev.prism.android.tour.spot
 import dev.prism.android.ui.icons.AceIcons
 import android.util.Size
 import androidx.compose.animation.core.LinearEasing
@@ -237,7 +239,10 @@ fun CircleIconButton(
 
 /** iOS-style segmented control: a sliding white thumb on a grey track. */
 @Composable
-fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun SegmentedControl(
+    options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
+    spots: Map<Int, dev.prism.android.tour.Spot> = emptyMap(),
+) {
     val thumb = if (Prism.colors.isDark) Color(0xFF6B5B9A) else Color.White
     BoxWithConstraints(modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(9.dp)).background(Prism.colors.fill).padding(2.dp)) {
         val w = maxWidth / options.size
@@ -248,7 +253,7 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
                 Box(
                     Modifier.weight(1f).fillMaxSize().clickable(
                         interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
-                    ) { onSelect(i) },
+                    ) { onSelect(i) }.then(spots[i]?.let { Modifier.spot(it) } ?: Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -391,6 +396,14 @@ enum class Tab(val label: String, val icon: ImageVector) {
 
 val TabBarHeight = 56.dp
 
+private val Tab.spot get() = when (this) {
+    Tab.DOWNLOADS -> Spot.TAB_DOWNLOADS
+    Tab.BROWSE -> Spot.TAB_BROWSE
+    Tab.LIBRARY -> Spot.TAB_LIBRARY
+    Tab.MUSIC -> Spot.TAB_MUSIC
+    Tab.SETTINGS -> Spot.TAB_SETTINGS
+}
+
 /** The tab bar: opaque, with a hairline on top, like the iOS one. */
 @Composable
 fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier, badge: Int = 0) {
@@ -404,7 +417,7 @@ fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier
                 Column(
                     Modifier.weight(1f).fillMaxSize().clickable(
                         interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
-                    ) { onSelect(tab) },
+                    ) { onSelect(tab) }.spot(tab.spot),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {

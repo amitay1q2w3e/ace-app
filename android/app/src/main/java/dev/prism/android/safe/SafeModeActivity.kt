@@ -92,7 +92,7 @@ class SafeModeActivity : ComponentActivity() {
                 // The crash note stays until the install works: it belongs to this version only.
                 Updater.clearError()
                 runOnUiThread { status = "Installing… confirm on the next screen." }
-                Updater.install(this, apk, r)
+                Updater.install(this, apk)
             } catch (t: Throwable) {
                 runOnUiThread { busy = false; progress = null; status = "Couldn't get the update. Check your connection and try again." }
             }

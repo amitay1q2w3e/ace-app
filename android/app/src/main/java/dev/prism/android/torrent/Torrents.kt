@@ -30,6 +30,7 @@ data class TorrentStats(
 /** The native engine (native/torrent, over librqbit). Every answer is JSON. */
 internal object TorrentNative {
     @JvmStatic external fun inspect(source: String, dir: String, saveTo: String, timeoutSec: Int): String
+    @JvmStatic external fun cancelInspect()
     @JvmStatic external fun start(torrent: String, dir: String, out: String, files: String): String
     @JvmStatic external fun stats(id: Int): String
     @JvmStatic external fun stop(id: Int): String
@@ -106,6 +107,7 @@ object Torrents {
 
     private fun inspect(context: Context, source: String, magnet: String?): TorrentInfo {
         requireEngine()
+        reading = true
         val save = File.createTempFile("meta", ".torrent", dir(context))
         try {
             val info = parseInfo(answer(TorrentNative.inspect(source, dir(context).path, save.path, INSPECT_SEC)), magnet, save)
@@ -113,6 +115,7 @@ object Torrents {
             save.copyTo(kept, overwrite = true)
             return info.copy(file = kept)
         } finally {
+            reading = false
             save.delete()
         }
     }
@@ -125,6 +128,17 @@ object Torrents {
     }
 
     fun stats(id: Int): TorrentStats = parseStats(answer(TorrentNative.stats(id)))
+
+    @Volatile private var reading = false
+
+    /** Stops reading a magnet link at once (its window was closed). */
+    fun cancelReading() { if (reading) runCatching { TorrentNative.cancelInspect() } }
+
+    /** Removes .torrent files kept from links opened more than a day ago. */
+    fun clearOld(context: Context) {
+        val old = System.currentTimeMillis() - 24 * 3600_000L
+        File(context.cacheDir, "torrents").listFiles()?.filter { it.isFile && it.lastModified() < old }?.forEach { it.delete() }
+    }
 
     fun stop(id: Int) { runCatching { TorrentNative.stop(id) } }
 

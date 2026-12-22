@@ -1,0 +1,66 @@
+name: release
+
+# Started by hand (Actions > release > Run workflow), on main only. Tests, builds, signs and publishes
+# the version in android/app/build.gradle.kts. Setup: docs/RELEASE_WORKFLOW.md
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "What's new, in friendly words (shown in the update window)"
+        required: true
+
+concurrency: release
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release # holds the signing secrets; add yourself as required reviewer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Tests and lint
+        working-directory: android
+        run: ./gradlew --no-daemon testReleaseUnitTest lintRelease
+      - name: Build and sign
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ACE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ACE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ACE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ACE_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::The signing secrets are not set (docs/RELEASE_WORKFLOW.md)"; exit 1; }
+          trap 'rm -f release.keystore keystore.properties' EXIT
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          printf 'storeFile=release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+          ./tools/build-release.sh arm64-v8a armeabi-v7a
+      - name: Check the signature is Ace's own
+        working-directory: android
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for f in dist/Ace-release.apk dist/Ace-release-armeabi-v7a.apk; do
+            "$BT/apksigner" verify --print-certs "$f" | grep -q 242cfee1981528e5c8b2396948b9b76c973f4891c2126d18ff50ef2cf4ff3917 \
+              || { echo "::error::$f is not signed with Ace's release key: phones would refuse the update"; exit 1; }
+          done
+      - name: Publish
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          printf '%s' "$NOTES" > "$RUNNER_TEMP/notes.txt"
+          python3 android/tools/make-manifest.py "$RUNNER_TEMP/notes.txt"
+          VERSION=$(python3 -c 'import json;print(json.load(open("updates/latest.json"))["version"])')
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates/latest.json updates/Ace-arm64.apk updates/Ace-32bit.apk
+          git commit -m "Publish Ace $VERSION"
+          git push origin HEAD:main

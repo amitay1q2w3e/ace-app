@@ -1,5 +1,7 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.tour.Spot
+import dev.prism.android.tour.spot
 import dev.prism.android.ui.icons.AceIcons
 import android.content.Intent
 import androidx.compose.ui.draw.rotate
@@ -128,9 +130,9 @@ fun BrowserScreen(browser: BrowserController, vm: MainViewModel, bottomPadding: 
     // Registered before the address bar's handler, so a back press first closes the address bar.
     BackHandler(enabled = !onStart) { if (state.canGoBack) browser.goBack() else browser.home() }
     DisposableEffect(Unit) {
+        browser.enter()
         browser.restoreTab()
-        browser.onResume()
-        onDispose { browser.pauseMedia() } // leaving the tab stops the sound
+        onDispose { browser.leave() }
     }
     // The keyboard covers the tab bar: whichever is taller decides where the page ends.
     val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
@@ -575,7 +577,7 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
             )
         }
         val cells: List<Bookmark?> = if (editMode) tiles + listOf(null) else tiles
-        cells.chunked(4).forEach { row ->
+        Column(Modifier.spot(Spot.SITES)) { cells.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 row.forEach { b ->
                     if (b == null) AddTile(Modifier.weight(1f)) { adding = true }
@@ -583,7 +585,7 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
                 }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-        }
+        } }
         SectionFooter(if (editMode) "Tap a site to rename it, change its address, move it or remove it. Tap + to add one." else "Tap Edit to add, rename, move or remove sites. Touch and hold a site to edit it.")
         if (recent.isNotEmpty()) {
             SectionHeader("Recent searches") { ClearLink { RecentSearches.clear(context, RecentSearches.BROWSE) } }

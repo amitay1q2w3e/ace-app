@@ -15,6 +15,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import dev.prism.android.data.Prefs
+import dev.prism.android.online.Audiobooks
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,18 +94,34 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish()
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // Played to its end: next time it starts from the top.
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) lastId?.let { id -> positions.edit { remove(id) } }
+            lastId = mediaItem?.mediaId
             mediaItem?.let {
                 restorePosition(it.mediaId); onTrackStarted?.invoke(it.mediaId)
                 prefetchNext()
-                tracks[it.mediaId]?.let { t -> dev.prism.android.data.ListeningStats.record(context, t.title, t.artist, t.isVideo) }
+                tracks[it.mediaId]?.takeUnless { t -> Audiobooks.isBook(t.id) }?.let { t -> dev.prism.android.data.ListeningStats.record(context, t.title, t.artist, t.isVideo) }
             }
         }
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
             onError?.invoke(error.cause?.message ?: error.message ?: "playback error")
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (!isPlaying) savePosition()
+            savePosition()
+            keepSaving(isPlaying)
         }
+    }
+
+    private var lastId: String? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val saver = object : Runnable {
+        override fun run() { savePosition(); main.postDelayed(this, SAVE_EVERY_MS) }
+    }
+
+    /** While something plays, its position is kept every 15 seconds, so nothing is lost if the phone ends Ace. */
+    private fun keepSaving(on: Boolean) {
+        main.removeCallbacks(saver)
+        if (on) main.postDelayed(saver, SAVE_EVERY_MS)
     }
 
     /** Looks up the stream links of the next two streamed songs, so they start without a wait. */
@@ -175,6 +192,8 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
      */
     fun stop() {
         savePosition()
+        keepSaving(false)
+        StreamLinks.cancelAhead()
         generation++
         pending.clear()
         tracks.clear()
@@ -223,10 +242,12 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
 
     private fun savePosition() {
         val c = controller ?: return
-        if (!prefs().resumePlayback) return
         val id = c.currentMediaItem?.mediaId ?: return
         val pos = c.currentPosition
         val dur = c.duration
+        val book = Audiobooks.isBook(id)
+        if (!book && !prefs().resumePlayback) return
+        if (book) tracks[id]?.let { Audiobooks.remember(context, it, pos, dur, c.mediaItemCount) }
         positions.edit {
             // Near the end counts as finished: next time it starts from the top.
             if (dur > 0 && pos > dur - 10_000) remove(id) else if (pos > 5_000) putLong(id, pos)
@@ -234,12 +255,16 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
     }
 
     private fun restorePosition(id: String) {
-        if (!prefs().resumePlayback) return
+        if (!Audiobooks.isBook(id) && !prefs().resumePlayback) return
         val pos = positions.getLong(id, 0)
         if (pos > 0) controller?.seekTo(pos)
     }
 
+    /** Goes up at every [stop]: something being prepared before it must not start after it. */
+    val stops: Int get() = generation
+
     private companion object {
+        const val SAVE_EVERY_MS = 15_000L
         const val C_TIME_UNSET = androidx.media3.common.C.TIME_UNSET
     }
 }

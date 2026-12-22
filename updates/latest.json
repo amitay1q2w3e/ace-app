@@ -1,31 +1,78 @@
 {
-  "version": "3.0.12",
-  "notes": "New: torrents. Paste or tap a magnet link, or open a .torrent file, pick the files you want, and they download like everything else, with pause and resume.\nFree films from the Internet Archive now have a Torrent button too.\nWhile a torrent downloads, your phone also shares the parts it has. Sharing stops when the download ends.\nThanks to Yosef for all the testing!",
+  "version": "3.1.0",
+  "notes": "The big one! 🎉\n• A guided tour that lights up each button, and \"What's new\" after every update.\n• Free audiobooks that remember where you stopped.\n• Paste a public Spotify playlist link and Ace finds the songs.\n• Songs you save from YouTube skip the talking and sponsor parts (change it in Settings).\n• Closing a video or a site stops it right away. Quicker start, less mobile data.\n• Go back to any of the last 3 versions from Settings.\nThank you Yosef for all the testing and ideas, this one is full of them! 💜",
   "apks": {
     "arm64": {
       "path": "updates/Ace-arm64.apk",
-      "size": 63279539,
-      "sha256": "234a7e901521bcf53d9aeebef0c5150da2ce74a4f12021a7abdf4f4753f75e7a"
+      "size": 63348142,
+      "sha256": "19fd0e1302cc1dbd94e14d5f2203603a9d3caf9be183c5b56193a20d493a67b6"
     },
     "32bit": {
       "path": "updates/Ace-32bit.apk",
-      "size": 56343307,
-      "sha256": "dbdfd1f1d46ee4ac32cc25b24c648082808971b7eab4c81eac90bf615bd99fa2"
+      "size": 56412082,
+      "sha256": "934ff9186fb351e3a1ad43a8735ad79c32f360a92fde3b8d0c31dcaf52851983"
     }
   },
   "previous": {
-    "version": "3.0.11",
+    "version": "3.0.12",
     "apks": {
       "arm64": {
-        "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/dbd0d3e472dafc2d13d999435849e0435d7f11d5/updates/Ace-arm64.apk",
-        "sha256": "6a2a45193653068699bc1f39babac1f606157ca30b0fa34944da01575cea1968",
-        "size": 60811151
+        "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/f546d3f0b6cc9ddbb1c98aed2131989434b51131/updates/Ace-arm64.apk",
+        "sha256": "234a7e901521bcf53d9aeebef0c5150da2ce74a4f12021a7abdf4f4753f75e7a",
+        "size": 63279539
       },
       "32bit": {
-        "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/dbd0d3e472dafc2d13d999435849e0435d7f11d5/updates/Ace-32bit.apk",
-        "sha256": "85131be1d7f2392afba19c6c44a309b82a7e774d9e68bf1469c5aaad9335468a",
-        "size": 54158017
+        "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/f546d3f0b6cc9ddbb1c98aed2131989434b51131/updates/Ace-32bit.apk",
+        "sha256": "dbdfd1f1d46ee4ac32cc25b24c648082808971b7eab4c81eac90bf615bd99fa2",
+        "size": 56343307
       }
     }
-  }
+  },
+  "older": [
+    {
+      "version": "3.0.12",
+      "apks": {
+        "arm64": {
+          "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/f546d3f0b6cc9ddbb1c98aed2131989434b51131/updates/Ace-arm64.apk",
+          "sha256": "234a7e901521bcf53d9aeebef0c5150da2ce74a4f12021a7abdf4f4753f75e7a",
+          "size": 63279539
+        },
+        "32bit": {
+          "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/f546d3f0b6cc9ddbb1c98aed2131989434b51131/updates/Ace-32bit.apk",
+          "sha256": "dbdfd1f1d46ee4ac32cc25b24c648082808971b7eab4c81eac90bf615bd99fa2",
+          "size": 56343307
+        }
+      }
+    },
+    {
+      "version": "3.0.11",
+      "apks": {
+        "arm64": {
+          "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/dbd0d3e472dafc2d13d999435849e0435d7f11d5/updates/Ace-arm64.apk",
+          "sha256": "6a2a45193653068699bc1f39babac1f606157ca30b0fa34944da01575cea1968",
+          "size": 60811151
+        },
+        "32bit": {
+          "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/dbd0d3e472dafc2d13d999435849e0435d7f11d5/updates/Ace-32bit.apk",
+          "sha256": "85131be1d7f2392afba19c6c44a309b82a7e774d9e68bf1469c5aaad9335468a",
+          "size": 54158017
+        }
+      }
+    },
+    {
+      "version": "3.0.10",
+      "apks": {
+        "arm64": {
+          "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/1010d4e1f1bd65f459af951b5ea59bb300afb5fb/updates/Ace-arm64.apk",
+          "sha256": "44c103f1533594de22aaf48317af823feb3439f10809dac56db3663febf794cf",
+          "size": 60807835
+        },
+        "32bit": {
+          "url": "https://raw.githubusercontent.com/amitay1q2w3e/ace-app/1010d4e1f1bd65f459af951b5ea59bb300afb5fb/updates/Ace-32bit.apk",
+          "sha256": "ffb01fa15e2794c24def59176a36e3187658e3d99e1a6e21147a47a475ca1d6b",
+          "size": 54154701
+        }
+      }
+    }
+  ]
 }

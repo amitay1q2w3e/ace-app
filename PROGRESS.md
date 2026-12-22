@@ -244,3 +244,15 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Build the engine with `android/tools/build-native.sh`; test it with `android/tools/test-torrent.sh` (a real download between two peers on one computer).
 - Checked: 143 unit tests, 2 engine tests, lint, signatures. Not tried on a phone, nor with real peers on the internet.
 - Known limits: https:// trackers are skipped (udp://, http:// and DHT are used); web seeds aren't supported; closing the sheet while a magnet link is being read lets that read finish (up to 80 s).
+
+## 3.1.0 (versionCode 23)
+- Guided tour (`tour/Tour.kt`, `ui/components/TourOverlay.kt`): lights up 12 real buttons, one at a time. Ace asks once "Is this your first time?": Yes runs the tour, No shows What's new. After every later update What's new opens by itself with the last 3 versions (`tour/Changelog.kt`; a test fails if a release has no entry). Both are in Settings, App.
+- Leaving Browse stops the page's sound and loading and blocks its network until Browse is opened again; the start page button also clears the site's cache. The video ×, and Back on a streamed video, stop the stream. Queued stream look-ups are dropped when playback stops or Get music is left (up to 2 already running still finish). Closing the torrent window stops reading the magnet link at once.
+- Less data: a video being saved on mobile data is no longer streamed at the same time; song links are looked up ahead only on Wi-Fi (the next 2 in a playing queue still are); the update check runs at most every 10 minutes while Ace is open.
+- Faster start: unpacking the video engine waits until the first screen is up; old update files (about 60 MB each) are removed.
+- Go back to any of the last 3 versions (Settings, About). The manifest has an "older" list; "previous" stays for older apps. Android still needs an uninstall first.
+- SponsorBlock for YouTube downloads (Off, Music, Music and videos; Music by default). If the service is down the download goes on without it.
+- Spotify: public playlist, album and song links. Only the names are read from Spotify's public player page (100 songs at most); the songs come from YouTube Music.
+- Audiobooks (LibriVox): Music tab, third part. Remembers the place in every book; a whole book can be saved.
+- Release from GitHub: `.github/workflows/release.yml`, setup in `docs/RELEASE_WORKFLOW.md`. Not run yet: it needs the owner's secrets. Sites and their rules: `docs/SITES.md`.
+- Checked: 156 unit tests (2 of them live service checks, run once separately), 3 engine tests, lint, signatures. The tour test walks all 12 stops on the real screens at phone size. Live: 50 of 50 songs matched from a public Spotify playlist, and a LibriVox book streamed. Not run on a phone; cutting with SponsorBlock was not tried on a real download.

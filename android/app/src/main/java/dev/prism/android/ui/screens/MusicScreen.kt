@@ -1,5 +1,6 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.tour.Spot
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -87,14 +88,23 @@ fun MusicScreen(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> Unit) 
     val modes: @Composable () -> Unit = {
         Column {
             LargeTitleHeader("Music")
-            SegmentedControl(listOf("My music", "Get music"), mode, onSelect = { mode = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            SegmentedControl(
+                listOf("My music", "Get music", "Audiobooks"), mode, onSelect = { mode = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                spots = mapOf(1 to Spot.GET_MUSIC, 2 to Spot.AUDIOBOOKS),
+            )
             Spacer(Modifier.height(8.dp))
         }
     }
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val now by vm.nowPlaying.collectAsStateWithLifecycle()
+    val link by vm.musicLink.collectAsStateWithLifecycle()
+    LaunchedEffect(link) { if (link != null) mode = 1 }
     dev.prism.android.ui.components.MusicIntro(now?.track?.artwork, dev.prism.android.ui.components.reducedMotion(prefs.reduceMotion)) {
-        if (mode == 1) GetMusicScreen(vm, bottomPadding, header = modes) else MyMusic(vm, bottomPadding, onOpenPlayer, modes)
+        when (mode) {
+            1 -> GetMusicScreen(vm, bottomPadding, header = modes)
+            2 -> AudiobooksScreen(vm, bottomPadding, onOpenPlayer, header = modes)
+            else -> MyMusic(vm, bottomPadding, onOpenPlayer, modes)
+        }
     }
 }
 

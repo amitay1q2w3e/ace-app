@@ -1,5 +1,7 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.tour.Spot
+import dev.prism.android.tour.spot
 import dev.prism.android.ui.icons.AceIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -187,7 +189,7 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
         }
         if (!selecting) item(key = "online", span = { GridItemSpan(maxLineSpan) }) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Prism.colors.card).clickable { online = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().spot(Spot.FILMS).clip(RoundedCornerShape(12.dp)).background(Prism.colors.card).clickable { online = true }.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(AceIcons.Movie, null, tint = Prism.colors.accent, modifier = Modifier.size(24.dp))

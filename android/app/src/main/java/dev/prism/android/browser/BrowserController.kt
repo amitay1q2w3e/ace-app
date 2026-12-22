@@ -209,7 +209,8 @@ class BrowserController(private val activity: ComponentActivity) {
     /** Back to the start page, with a fresh WebView (cookies stay). */
     fun home() {
         hideCustomView()
-        view?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
+        // The site is left: its pictures and videos in the cache go too (cookies stay, so logins do).
+        view?.let { it.stopLoading(); it.clearCache(true); (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
         view = null
         _found.value = null
         dismissedPage = null
@@ -236,7 +237,28 @@ class BrowserController(private val activity: ComponentActivity) {
     /** Pauses every video and song on the page, for when the Browse tab is left. */
     fun pauseMedia() { view?.evaluateJavascript(PAUSE_ALL, null) }
 
-    fun onResume() { view?.onResume() }
+    /** Whether the Browse tab is on screen. */
+    private var shown = false
+    /** The page was still loading when Browse was left: it loads again on return. */
+    private var cutOff = false
+
+    /** The Browse tab is opened: its page may load and play again. */
+    fun enter() {
+        shown = true
+        view?.run { settings.blockNetworkLoads = false; onResume(); if (cutOff) reload() }
+        cutOff = false
+    }
+
+    /** The Browse tab is left: the page stops playing and loading at once, and uses no data until it is opened again. */
+    fun leave() {
+        shown = false
+        cutOff = view != null && _state.value.progress < 100
+        pauseMedia()
+        view?.run { stopLoading(); settings.blockNetworkLoads = true; onPause() }
+        syncTab(persist = true)
+    }
+
+    fun onResume() { if (shown) view?.onResume() }
     fun onPause() { view?.onPause(); syncTab(persist = true) }
 
     fun destroy() {

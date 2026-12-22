@@ -1,5 +1,8 @@
 package dev.prism.android.ui.screens
 
+import dev.prism.android.tour.Spot
+import dev.prism.android.tour.Welcome
+import dev.prism.android.tour.spot
 import dev.prism.android.ui.icons.AceIcons
 import androidx.compose.material3.OutlinedTextField
 import android.content.Intent
@@ -79,7 +82,7 @@ private val QUALITIES = listOf(0 to "Best available", 2160 to "2160p (4K)", 1440
 fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> Unit) {
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val version by vm.engineVersion.collectAsStateWithLifecycle()
-    var showPrevious by remember { mutableStateOf(false) }
+    var goBackTo by remember { mutableStateOf<dev.prism.android.update.Updater.Previous?>(null) }
     val busy by vm.engineBusy.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var qualityMenu by remember { mutableStateOf(false) }
@@ -308,6 +311,16 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
         }
         SectionFooter("Music tab › Get music finds songs, albums, artists and playlists on YouTube Music. Title, artist, album, track number and cover are written into every file.")
 
+        SectionHeader("Skip talking and sponsors")
+        Column(Modifier.spot(Spot.SPONSOR)) {
+            val modes = listOf("off", "music", "all")
+            SegmentedControl(
+                listOf("Off", "Music", "Music and videos"), modes.indexOf(prefs.sponsorBlock).coerceAtLeast(0),
+                onSelect = { i -> vm.updatePrefs { it.copy(sponsorBlock = modes[i]) } }, modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        SectionFooter("For what you save from YouTube. Talking, sponsors and other parts that aren't the song are cut out, as marked by the SponsorBlock community (sponsor.ajay.app). Ace never sends it the full video ID.")
+
         SectionHeader("Playback")
         GroupCard {
             GroupRow("Keep playing in the background", icon = AceIcons.MusicNote, iconColor = Brand.pink) {
@@ -410,6 +423,12 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
 
         SectionHeader("App")
         GroupCard {
+            Column(Modifier.spot(Spot.SETTINGS_TOUR)) {
+                GroupRow("Take the tour", icon = AceIcons.Star, iconColor = Brand.violet, chevron = true, onClick = { vm.welcome.value = Welcome.Guide(Spot.full) })
+                RowDivider(inset = 59.dp)
+                GroupRow("What's new", icon = AceIcons.Info, iconColor = Brand.sky, chevron = true, onClick = { vm.welcome.value = Welcome.News })
+            }
+            RowDivider(inset = 59.dp)
             GroupRow("Ace", icon = AceIcons.Info, iconColor = Brand.gray, value = dev.prism.android.update.Updater.current())
             RowDivider(inset = 59.dp)
             GroupRow("Check for updates", icon = AceIcons.SystemUpdate, iconColor = Prism.colors.accent,
@@ -423,7 +442,7 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 PrismSwitch(prefs.startScreen) { on -> vm.updatePrefs { it.copy(startScreen = on) } }
             }
         }
-        SectionFooter("Ace checks for a new version each time you open it. Updates are required. Updating keeps your downloads and settings.")
+        SectionFooter("Ace looks for a new version when you open it, and you choose when to install it. Updating keeps your downloads and settings.")
 
         SectionHeader("Video engine")
         GroupCard {
@@ -478,9 +497,9 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
             RowDivider()
             GroupRow("Version", value = BuildConfig.VERSION_NAME)
             RowDivider()
-            val previous by vm.previous.collectAsStateWithLifecycle()
-            previous?.let { p ->
-                GroupRow("Previous version", subtitle = "Go back to ${p.version}", chevron = true, onClick = { showPrevious = true })
+            val older by vm.older.collectAsStateWithLifecycle()
+            older.forEach { p ->
+                GroupRow("Go back to ${p.version}", chevron = true, onClick = { goBackTo = p })
                 RowDivider()
             }
             GroupRow("Open-source licences", chevron = true, onClick = { licenses = true })
@@ -494,14 +513,13 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
         )
     }
 
-    if (showPrevious) {
-        val p = vm.previous.collectAsStateWithLifecycle().value
+    goBackTo?.let { p ->
         var saved by remember { mutableStateOf<String?>(null) }
         var saving by remember { mutableStateOf(false) }
         val context = androidx.compose.ui.platform.LocalContext.current
         AlertDialog(
-            onDismissRequest = { showPrevious = false },
-            title = { Text("Go back to ${p?.version ?: "the previous version"}") },
+            onDismissRequest = { goBackTo = null },
+            title = { Text("Go back to ${p.version}") },
             text = {
                 Column {
                     Text(
@@ -515,9 +533,9 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                 }
             },
             confirmButton = {
-                TextButton(enabled = p != null && !saving, onClick = {
+                TextButton(enabled = !saving, onClick = {
                     saving = true
-                    vm.savePrevious(p!!) { name -> saving = false; saved = name }
+                    vm.savePrevious(p) { name -> saving = false; saved = name }
                 }) { Text(if (saving) "Saving…" else "Save to Downloads") }
             },
             dismissButton = {
@@ -539,7 +557,7 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
                         "• youtubedl-android: GPL-3.0\n• yt-dlp: Unlicense\n• Python: PSF License\n• FFmpeg (with x264, x265): GPL\n" +
                         "• LAME, GnuTLS: LGPL\n• OpenSSL: Apache-2.0\n• mutagen: GPL-2.0+\n• pycryptodomex: BSD\n" +
                         "• QuickJS: MIT\n• AndroidX, Jetpack Compose, Media3: Apache-2.0\n• Coil, OkHttp: Apache-2.0\n" +
-                        "• Kotlin, kotlinx: Apache-2.0\n• Jackson, Apache Commons: Apache-2.0\n• librqbit (torrents): Apache-2.0; its Rust libraries: MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0",
+                        "• Kotlin, kotlinx: Apache-2.0\n• Jackson, Apache Commons: Apache-2.0\n• librqbit (torrents): Apache-2.0; its Rust libraries: MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0\n• SponsorBlock data: CC BY-NC-SA 4.0 (sponsor.ajay.app)",
                     style = PrismType.subhead,
                 )
             },

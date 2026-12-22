@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.prism.android.browser.BrowserController
-import dev.prism.android.browser.MediaSniffer
 import dev.prism.android.engine.MediaOptions
 import dev.prism.android.service.Notifications
 import dev.prism.android.ui.MainViewModel
@@ -62,8 +61,7 @@ class MainActivity : ComponentActivity() {
             onMessage = vm::show
             blockAds = { vm.prefs.value.blockAds }
         }
-        // Rotation keeps the activity (see the manifest); anything else that rebuilds it reopens the page.
-        savedInstanceState?.getString(KEY_BROWSER_URL)?.takeIf(MediaSniffer::isHttp)?.let(browser::load)
+        // The open page is kept with the tabs (saved in onPause) and loads again only when Browse is opened.
         if (savedInstanceState == null) handle(intent)
         // Keep the floating-window settings current, so Android knows when it may shrink a playing video.
         lifecycleScope.launch {
@@ -110,12 +108,6 @@ class MainActivity : ComponentActivity() {
             browser.onPause()
         }
         super.onPause()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        if (!::browser.isInitialized) return
-        browser.state.value.url.takeIf(MediaSniffer::isHttp)?.let { outState.putString(KEY_BROWSER_URL, it) }
     }
 
     override fun onDestroy() {
@@ -226,6 +218,5 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
-        const val KEY_BROWSER_URL = "browserUrl"
     }
 }
