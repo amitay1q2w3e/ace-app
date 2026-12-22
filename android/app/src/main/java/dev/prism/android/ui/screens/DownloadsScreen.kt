@@ -1,6 +1,8 @@
 package dev.prism.android.ui.screens
 
-import dev.prism.android.ui.components.AceLogo
+import dev.prism.android.buddy.BuddyBubble
+import dev.prism.android.buddy.BuddySeat
+import dev.prism.android.buddy.Seat
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import dev.prism.android.lang.Lang
@@ -121,8 +123,9 @@ fun DownloadsScreen(
     ) {
         item(key = "header") {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                AceLogo(Modifier.size(44.dp))
-                Spacer(Modifier.weight(1f))
+                BuddySeat(Seat.HOME, 76.dp)
+                // Offline has its own label there, and large text needs the room.
+                Box(Modifier.weight(1f).padding(start = 4.dp, end = 8.dp)) { if (net.online) BuddyBubble(tasks) }
                 if (!net.online) {
                     Row(
                         Modifier.padding(bottom = 8.dp, end = 4.dp).clip(RoundedCornerShape(50)).background(Prism.colors.orange.copy(alpha = 0.15f))

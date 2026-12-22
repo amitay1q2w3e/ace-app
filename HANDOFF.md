@@ -134,6 +134,7 @@ android/                    the app: Kotlin, Compose, package dev.prism.android 
     online/                 free films (Internet Archive), audiobooks (LibriVox)
     playback/               the player service, stream links, sleep timer, sound settings
     torrent/                magnet links and .torrent files; the engine is android/native/torrent (Rust, librqbit)
+    buddy/                  Ace the monkey: motion, drawing, its seats on the screens, the bubble on Home
     lang/                   Hebrew and own languages; texts in assets/lang/he.json
     tour/                   guided tour and What's new; also update/, safe/, feedback/, status/ (WhatsApp), appicon/
     ui/                     PrismRoot (frame), MainViewModel, screens/, components/, theme/, icons/

@@ -1,0 +1,13 @@
+{
+  "skills": {
+    "rive": {
+      "commit": "e64aa14cfdc4c3d0a92a8a0b14be4aa2bb911bdb",
+      "computedHash": "40d1789a22b585704708342fa666384c9de29c0fafa5ce76999c7077f14faa2d",
+      "installMode": "copy",
+      "skillPath": "SKILL.md",
+      "source": "bowtiedswan/rive-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
