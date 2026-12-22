@@ -125,7 +125,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (why != null) { show(tr("Update failed: {0}", Lang.any(why))); Updater.clearError() }
             }
         }
-        playback.onError = { why -> show(tr("Couldn't play it: {0}", why.take(100))) }
+        playback.onError = { why -> show(tr("Couldn't play it: {0}", Lang.any(why.take(100)))) }
         welcome.value = runCatching { Welcome.onStart(app) }.getOrNull()
     }
 
@@ -688,7 +688,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
-            show(if (ok == items.size) tr("Saved {0} to your library", ok) else tr("Saved {0} of {1}{2}", ok, items.size, error?.let { ": ${it.take(80)}" }.orEmpty()))
+            show(if (ok == items.size) tr("Saved {0} to your library", ok) else tr("Saved {0} of {1}{2}", ok, items.size, error?.let { ": ${Lang.any(it.take(100))}" }.orEmpty()))
         }
     }
 

@@ -5,6 +5,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -34,6 +35,8 @@ class TestServer(size: Int) {
     val dropsLeft = AtomicInteger(0)        // ...for this many responses
     @Volatile var busyEvery = 0             // answer 503 to every n-th request
     @Volatile var delayPerChunkMs = 0L
+    @Volatile var maxPart = Long.MAX_VALUE  // never more than this many bytes for one range
+    val shiftRange = AtomicInteger(0)       // this many partial answers start one byte too late
     val requests = AtomicInteger(0)
     val bytesServed = AtomicLong(0)
     private val socket = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
@@ -75,6 +78,8 @@ class TestServer(size: Int) {
             val m = Regex("bytes=(\\d+)-(\\d*)").find(range)!!
             from = m.groupValues[1].toLong()
             if (m.groupValues[2].isNotEmpty()) to = minOf(to, m.groupValues[2].toLong())
+            if (shiftRange.getAndDecrement() > 0) from++
+            if (maxPart < to - from + 1) to = from + maxPart - 1
             partial = true
         }
         val head = StringBuilder()
@@ -126,25 +131,30 @@ class SegmentedDownloaderTest {
         assertEquals("\"v1\"", p.validator)
     }
 
-    @Test fun rejectsMissingMalformedAndMismatchedContentRanges() {
-        SegmentedDownloader.validateContentRange("bytes 0-99/100", 0, 100, 100)
-        SegmentedDownloader.validateContentRange("BYTES 100-199/1000", 100, 200, 1000)
-
-        listOf(
-            null,
-            "not a range",
-            "bytes 1-99/100",
-            "bytes 0-98/100",
-            "bytes 0-99/*",
-            "bytes 0-99/101",
-            "bytes 0-99/100 trailing",
-        ).forEach { header ->
-            try {
-                SegmentedDownloader.validateContentRange(header, 0, 100, 100)
-                fail("accepted invalid Content-Range: $header")
-            } catch (_: FileChangedException) {
-            }
+    @Test fun checksTheRangeBeforeWriting() {
+        fun check(header: String?) = runCatching { SegmentedDownloader.validateContentRange(header, 100, 200, 1000) }.exceptionOrNull()
+        // As asked, in capitals, an unknown total, and a shorter part: all allowed by HTTP.
+        listOf("bytes 100-199/1000", "BYTES 100-199/1000", "bytes 100-199/*", "bytes 100-149/1000").forEach { assertNull(it, check(it)) }
+        // Not the bytes asked for: try again, and keep what is saved.
+        listOf(null, "not a range", "bytes 101-199/1000", "bytes 100-200/1000", "bytes 100-99/1000", "bytes 100-199/1000 more").forEach {
+            val e = check(it)
+            assertTrue("$it: $e", e is IOException && e !is FileChangedException)
         }
+        assertTrue(check("bytes 100-199/1001") is FileChangedException)
+    }
+
+    @Test fun aWrongRangeIsNeverWritten() {
+        val d = download(1)
+        server.shiftRange.set(1)
+        d.run()
+        assertArrayEquals(server.data, target.readBytes())
+    }
+
+    @Test fun aServerThatSendsShorterPartsStillWorks() {
+        val d = download(8)
+        server.maxPart = 512 * 1024L
+        d.run()
+        assertArrayEquals(server.data, target.readBytes())
     }
 
     @Test fun downloadsWithManyConnections() {

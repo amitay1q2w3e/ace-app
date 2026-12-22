@@ -12,7 +12,7 @@ class PlaybackConnectionTest {
         var failed = false
 
         deliverControllerResult(
-            Result.failure(IOException("service unavailable")),
+            Result.failure<Unit>(IOException("service unavailable")),
             onReady = { ready = true },
             onFailure = { failed = true },
         )

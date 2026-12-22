@@ -275,7 +275,6 @@ class SegmentedDownloader(
                     var len: Int
                     synchronized(lock) {
                         pos = seg.claimed
-                        if (ranged && n.toLong() > until - pos) throw FileChangedException()
                         len = min(n.toLong(), seg.end - pos).toInt() // the end may have moved: a steal
                         seg.claimed = pos + len
                     }
@@ -328,20 +327,25 @@ class SegmentedDownloader(
         private const val TICK_MS = 400L
         private const val FLUSH_NS = 2_000_000_000L
         private const val MAX_RETRIES = 8
-        private val CONTENT_RANGE = Regex("bytes\\s+(\\d+)-(\\d+)/(\\d+)", RegexOption.IGNORE_CASE)
+        private val CONTENT_RANGE = Regex("bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)", RegexOption.IGNORE_CASE)
 
+        /**
+         * Checks that a 206 answer holds the bytes asked for ([from] until [until]) before any is written.
+         * A wrong or missing range is tried again and keeps what is saved; only another total size means the
+         * file changed. A shorter range and an unknown total ("*") are allowed by HTTP: the rest is asked for next.
+         */
         internal fun validateContentRange(header: String?, from: Long, until: Long, total: Long) {
-            val match = CONTENT_RANGE.matchEntire(header?.trim().orEmpty()) ?: throw FileChangedException()
-            val start = match.groupValues[1].toLongOrNull() ?: throw FileChangedException()
-            val end = match.groupValues[2].toLongOrNull() ?: throw FileChangedException()
-            val length = match.groupValues[3].toLongOrNull() ?: throw FileChangedException()
-            if (start != from || end != until - 1 || length != total) throw FileChangedException()
+            val m = CONTENT_RANGE.matchEntire(header?.trim().orEmpty()) ?: throw IOException("The server sent the wrong range")
+            val start = m.groupValues[1].toLongOrNull()
+            val end = m.groupValues[2].toLongOrNull()
+            if (m.groupValues[3] != "*" && m.groupValues[3].toLongOrNull() != total) throw FileChangedException()
+            if (start != from || end == null || end < from || end >= until) throw IOException("The server sent the wrong range")
         }
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
 
         private fun backoffMs(failures: Int) = min(30_000L, 500L shl min(failures, 6))
 
-        private fun isNoSpace(t: Throwable): Boolean {
+        internal fun isNoSpace(t: Throwable): Boolean {
             var e: Throwable? = t
             while (e != null) {
                 if (e is NoSpaceException) return true

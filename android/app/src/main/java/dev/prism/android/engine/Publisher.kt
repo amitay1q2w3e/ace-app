@@ -21,7 +21,7 @@ import java.io.IOException
 data class Saved(val uri: Uri, val name: String, val size: Long, val mime: String)
 
 class ChosenFolderException(cause: Throwable) : IOException(
-    "Couldn't save to the chosen folder. Choose a new folder in Settings, then retry.",
+    "Couldn't save to the chosen folder. Pick it again in Settings, then tap Retry.",
     cause,
 )
 
@@ -70,6 +70,8 @@ object Publisher {
         return try {
             chosen()
         } catch (e: Exception) {
+            // A full phone or card isn't the folder's fault: say that instead.
+            if (SegmentedDownloader.isNoSpace(e)) throw NoSpaceException()
             throw ChosenFolderException(e)
         }
     }

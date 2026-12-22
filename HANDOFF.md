@@ -13,6 +13,7 @@ Good first message: "Read HANDOFF.md, then do what I ask."
 | Files | arm64 63,535,743 bytes `228f9a9f…0549a`, 32-bit 56,599,683 bytes `b4ff6279…203e0`, both downloaded again and compared |
 | Checks | 197 unit tests, 0 failed, 3 skipped; Android Lint 0 errors |
 | **Not tried on a phone** | 3.2.0. No version since 3.0.9 has a confirmed phone test |
+| Merged, not released | #16, #21 and #22 with fixes on top (see PROGRESS.md, "Next version"). They go out with the next release |
 | Unfinished code | None. `main` is all there is; the branch `next/3.2.0` is the release commit and can be ignored |
 | Waiting for the owner | The signing secrets on GitHub (section 3), and what the phone test shows |
 
@@ -171,15 +172,12 @@ cd android && ./gradlew -q compileReleaseKotlin      # quick check while working
 
 **2. The signing secrets**, then the first run of the release workflow.
 
-**3. Fifteen open pull requests**, written on top of 3.0.10. None has been reviewed against 3.2.0. "Merges" only means that git
-finds no conflict.
+**3. Twelve open pull requests**, written on top of 3.0.10. Only #19 has been reviewed against 3.2.0. "Merges" only means that
+git finds no conflict. #16, #21 and #22 are merged.
 
 | PR | About | On 3.2.0 |
 |---|---|---|
-| #16 | Check the server's answer before writing a resumed part | Merges. Look at this one first: it protects files |
-| #19 | Stop when a saved file can't be checked | Merges |
-| #21 | Say so when the chosen folder can't be used | Merges |
-| #22 | Say so when the player service can't start | Merges |
+| #19 | Stop when a saved file can't be checked | Reviewed, not merged: it would also delete good videos in formats Android's reader can't open (FLV, for example). Better: only refuse when the format is one Android should be able to read (MP4, WebM, MP3...) |
 | #14 | No personal data in crash details | Merges. 3.2.0 already removes links and file paths, so compare |
 | #17 | A time limit for reading a link | Conflicts. Partly there since 2.3.0 |
 | #20 | Say so when the download list can't be read or saved | Conflicts |

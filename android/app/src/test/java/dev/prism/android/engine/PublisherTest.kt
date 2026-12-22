@@ -19,8 +19,16 @@ class PublisherTest {
         }.exceptionOrNull()
 
         assertTrue(error is ChosenFolderException)
-        assertTrue(error!!.message!!.contains("Choose a new folder"))
+        assertTrue(error!!.message!!.contains("Pick it again"))
         assertFalse(fallbackUsed)
+    }
+
+    @Test
+    fun aFullCardIsNotBlamedOnTheFolder() {
+        val error = runCatching {
+            Publisher.withChosenFolder("content://chosen/tree", { throw IOException("write failed: ENOSPC (No space left on device)") }, { "default" })
+        }.exceptionOrNull()
+        assertTrue(error is NoSpaceException)
     }
 
     @Test

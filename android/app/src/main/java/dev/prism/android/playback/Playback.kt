@@ -102,7 +102,7 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
                 onFailure = {
                     future = null
                     pending.clear()
-                    onError?.invoke("Couldn't connect to the player. Try again.")
+                    onError?.invoke("the player didn't start. Try again.")
                 },
             )
         }, ContextCompat.getMainExecutor(context))
