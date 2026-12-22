@@ -23,6 +23,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -124,12 +125,12 @@ fun SectionFooter(text: String) {
 
 @Composable
 fun GroupCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Prism.colors.card)) { content() }
+    Column(modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Prism.colors.card)) { content() }
 }
 
 @Composable
 fun RowDivider(inset: Dp = 16.dp) {
-    HorizontalDivider(Modifier.padding(start = inset), thickness = 0.5.dp, color = Prism.colors.separator)
+    HorizontalDivider(Modifier.padding(start = inset), thickness = 1.dp, color = Prism.colors.separator)
 }
 
 /** One row of a grouped list: an optional coloured icon square, a title, a value, a chevron. */
@@ -149,6 +150,7 @@ fun GroupRow(
     Row(
         modifier
             .fillMaxWidth()
+            .heightIn(min = 44.dp)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = if (subtitle != null) 9.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -208,11 +210,16 @@ fun PillButton(
         filled -> Color.White
         else -> color
     }
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val shrink by animateFloatAsState(if (pressed) 0.97f else 1f, label = "press")
     Row(
         modifier
-            .clip(RoundedCornerShape(if (large) 14.dp else 50.dp))
+            .graphicsLayer { scaleX = shrink; scaleY = shrink }
+            .clip(RoundedCornerShape(50))
             .background(bg)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .background(Color.Black.copy(alpha = if (pressed) 0.12f else 0f))
+            .clickable(touch, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (large) 20.dp else 14.dp, vertical = if (large) 12.dp else 8.dp).heightIn(min = if (large) 32.dp else 26.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -249,12 +256,12 @@ fun SegmentedControl(
     options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
     spots: Map<Int, dev.prism.android.tour.Spot> = emptyMap(),
 ) {
-    val thumb = if (Prism.colors.isDark) Color(0xFF6B5B9A) else Color.White
+    val thumb = if (Prism.colors.isDark) Color(0xFF636366) else Color.White
     val grow = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-    BoxWithConstraints(modifier.fillMaxWidth().height(44.dp * grow.coerceAtMost(1.5f)).clip(RoundedCornerShape(12.dp)).background(Prism.colors.fill).padding(2.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(44.dp * grow.coerceAtMost(1.5f)).clip(RoundedCornerShape(50)).background(Prism.colors.fill).padding(2.dp)) {
         val w = maxWidth / options.size
         val x by animateFloatAsState(selected.toFloat(), spring(dampingRatio = 0.75f, stiffness = 480f), label = "segment")
-        Box(Modifier.offset { IntOffset((w * x).roundToPx(), 0) }.width(w).fillMaxSize().clip(RoundedCornerShape(10.dp)).background(thumb))
+        Box(Modifier.offset { IntOffset((w * x).roundToPx(), 0) }.width(w).fillMaxSize().clip(RoundedCornerShape(50)).background(thumb))
         Row(Modifier.fillMaxSize()) {
             options.forEachIndexed { i, label ->
                 Box(
@@ -355,7 +362,7 @@ fun KindTile(kind: Kind, modifier: Modifier = Modifier) {
 
 /** The site's thumbnail, else a frame of the saved file, else an icon in the colour of its kind. */
 @Composable
-fun Thumb(remote: String?, localUri: String?, kind: Kind, modifier: Modifier = Modifier, corner: Dp = 10.dp) {
+fun Thumb(remote: String?, localUri: String?, kind: Kind, modifier: Modifier = Modifier, corner: Dp = 16.dp) {
     val context = LocalContext.current
     val local by produceState<ImageBitmap?>(null, localUri, remote) {
         value = if (remote != null || localUri == null || kind == Kind.FILE) null else withContext(Dispatchers.IO) {
@@ -414,40 +421,56 @@ private val Tab.spot get() = when (this) {
     Tab.SETTINGS -> Spot.TAB_SETTINGS
 }
 
-/** The tab bar: opaque, with a hairline on top, like the iOS one. */
+/** Room the floating tab bar takes above the navigation bar: itself and its margin. */
+val TabBarSpace = TabBarHeight + 8.dp
+/** The side rail's room on tablets. */
+val RailSpace = 104.dp
+
+/** The tab bar: a floating glass capsule; the chosen tab sits on its own pill. */
 @Composable
 fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier, badge: Int = 0) {
-    // Opaque: without a real backdrop blur, a see-through bar shows sharp ghosts of the text scrolling under it.
-    Column(modifier.fillMaxWidth().background(Prism.colors.card).windowInsetsPadding(WindowInsets.navigationBars)) {
-        HorizontalDivider(thickness = 0.5.dp, color = Prism.colors.separator)
-        // Six names must fit side by side: they grow with the phone's text size up to a point.
-        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val small = if (scale > 1.2f) 1.2f / scale else 1f
-        Row(Modifier.fillMaxWidth().height(TabBarHeight)) {
-            Tab.entries.forEach { tab ->
-                val on = tab == selected
-                val color = if (on) Prism.colors.accent else Prism.colors.secondaryLabel
-                Column(
-                    Modifier.weight(1f).fillMaxSize().selectable(
-                        on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
-                    ) { onSelect(tab) }.then(tab.spot?.let { Modifier.spot(it) } ?: Modifier),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Box {
-                        Icon(tab.icon, tr(tab.label), tint = color, modifier = Modifier.size(26.dp))
-                        if (tab == Tab.DOWNLOADS && badge > 0) {
-                            Box(
-                                Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp).size(17.dp).clip(CircleShape).background(Prism.colors.red),
-                                contentAlignment = Alignment.Center,
-                            ) { Text(if (badge > 9) "9+" else badge.toString(), style = PrismType.caption2, color = Color.White) }
-                        }
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(tr(tab.label), style = PrismType.caption2.copy(fontSize = PrismType.caption2.fontSize * small), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+    // Six names must fit side by side: they grow with the phone's text size up to a point.
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val small = if (scale > 1.2f) 1.2f / scale else 1f
+    Box(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth().height(TabBarHeight).floatingGlass(RoundedCornerShape(28.dp)).padding(4.dp)) {
+            Tab.entries.forEach { tab -> TabItem(tab, tab == selected, onSelect, small, badge, Modifier.weight(1f).fillMaxSize()) }
+        }
+    }
+}
+
+/** The same tabs down the side, for wide screens. */
+@Composable
+fun TabRail(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier, badge: Int = 0) {
+    Column(
+        modifier.padding(start = 16.dp).width(RailSpace - 24.dp).floatingGlass(RoundedCornerShape(28.dp)).padding(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Tab.entries.forEach { tab -> TabItem(tab, tab == selected, onSelect, 1f, badge, Modifier.fillMaxWidth().height(60.dp)) }
+    }
+}
+
+@Composable
+private fun TabItem(tab: Tab, on: Boolean, onSelect: (Tab) -> Unit, small: Float, badge: Int, modifier: Modifier) {
+    val color = if (on) Prism.colors.accent else Prism.colors.secondaryLabel
+    Column(
+        modifier.clip(RoundedCornerShape(24.dp)).background(if (on) Prism.colors.fill else Color.Transparent).selectable(
+            on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
+        ) { onSelect(tab) }.then(tab.spot?.let { Modifier.spot(it) } ?: Modifier),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box {
+            Icon(tab.icon, tr(tab.label), tint = color, modifier = Modifier.size(24.dp))
+            if (tab == Tab.DOWNLOADS && badge > 0) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp).size(17.dp).clip(CircleShape).background(Prism.colors.red),
+                    contentAlignment = Alignment.Center,
+                ) { Text(if (badge > 9) "9+" else badge.toString(), style = PrismType.caption2, color = Color.White) }
             }
         }
+        Spacer(Modifier.height(2.dp))
+        Text(tr(tab.label), style = PrismType.caption2.copy(fontSize = PrismType.caption2.fontSize * small), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -455,14 +478,9 @@ fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier
 @Composable
 fun Banner(text: String, modifier: Modifier = Modifier) {
     Row(
-        modifier
-            .padding(horizontal = 24.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (Prism.colors.isDark) Color(0xFF3A2D5E) else Brand.night)
-            .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
-            .padding(horizontal = 18.dp, vertical = 11.dp),
+        modifier.padding(horizontal = 24.dp).floatingGlass(RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = PrismType.subhead, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(text, style = PrismType.subhead, color = Prism.colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

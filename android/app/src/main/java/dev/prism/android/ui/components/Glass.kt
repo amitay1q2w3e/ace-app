@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.Crossfade
 import android.os.Build
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.shadow
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -39,6 +45,29 @@ fun Modifier.glass(shape: Shape, onDark: Boolean, strength: Float = 1f): Modifie
     return this.clip(shape).background(fill).border(1.dp, rim, shape)
 }
 
+/** What the floating glass blurs: the screen behind the bars. Null where there is nothing safe to blur. */
+val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
+
+/**
+ * The floating surfaces (tab bar, mini player, banner): blurred content, a tint, a thin rim that
+ * fades and a soft shadow. Below Android 12, or with nothing to blur, a nearly solid tint.
+ */
+@Composable
+fun Modifier.floatingGlass(shape: Shape): Modifier {
+    val dark = Prism.colors.isDark
+    val haze = LocalHaze.current?.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
+    val base = if (dark) Color(0xFF1C1C1E) else Color.White
+    val tint = base.copy(alpha = if (haze == null) 0.92f else if (dark) 0.62f else 0.68f)
+    val rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.40f else 0.60f), Color.White.copy(alpha = 0.08f)))
+    val shadow = Color.Black.copy(alpha = 0.12f)
+    return this.shadow(12.dp, shape, ambientColor = shadow, spotColor = Color.Black.copy(alpha = 0.35f)).clip(shape)
+        .then(
+            if (haze == null) Modifier.background(tint)
+            else Modifier.hazeEffect(haze, HazeStyle(backgroundColor = Prism.colors.background, tint = HazeTint(tint), blurRadius = 24.dp, noiseFactor = 0f)),
+        )
+        .border(1.dp, rim, shape)
+}
+
 /** The same glass, tinted for the app's current theme (dark or light). */
 @Composable
 fun Modifier.themedGlass(shape: Shape, strength: Float = 1f): Modifier =
@@ -53,7 +82,7 @@ fun Modifier.themedGlass(shape: Shape, strength: Float = 1f): Modifier =
 fun GlassBackdrop(artwork: String?, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit = {}) {
     val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val bare = artwork.isNullOrBlank()
-    Box(modifier.background(Color(0xFF0B0B0E)).then(if (bare) Modifier.background(Brush.verticalGradient(listOf(Color(0xFF8A2A78), Color(0xFF3B1F7A), Color(0xFF130A26)))) else Modifier)) {
+    Box(modifier.background(Color(0xFF0B0B0E)).then(if (bare) Modifier.background(Brush.verticalGradient(listOf(Color(0xFF0A4A8F), Color(0xFF2A2A5E), Color(0xFF0E0E10)))) else Modifier)) {
         if (!artwork.isNullOrBlank()) {
             AsyncImage(
                 model = artwork, contentDescription = null, contentScale = ContentScale.Crop,

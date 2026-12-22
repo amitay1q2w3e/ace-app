@@ -5,6 +5,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import dev.prism.android.lang.Lang
+import dev.prism.android.R
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -57,37 +63,38 @@ object Brand {
     val gray = Color(0xFF8E8A9C)
 }
 
+/** Liquid Glass colours (DESIGN.md). Small text keeps 4.5:1, so the light theme's are a shade deeper. */
 val LightColors = PrismColors(
-    background = Color(0xFFFCFAFF),
+    background = Color(0xFFF2F2F7),
     card = Color(0xFFFFFFFF),
     elevated = Color(0xFFFFFFFF),
-    label = Color(0xFF1A1030),
-    secondaryLabel = Color(0xFF575069),
-    tertiaryLabel = Color(0xFF756D88),
-    separator = Color(0xFFDCD5E8),
-    fill = Color(0x2E7B6F99),
-    accent = Color(0xFFC03486),
-    green = Color(0xFF14A79D),
-    orange = Color(0xFFC2410C),
-    red = Color(0xFFCF2A36),
+    label = Color(0xE61C1C1E),
+    secondaryLabel = Color(0xB31C1C1E),
+    tertiaryLabel = Color(0x9E1C1C1E),
+    separator = Color(0x1A000000),
+    fill = Color(0x1F767680),
+    accent = Color(0xFF0066CC),
+    green = Color(0xFF137A3A),
+    orange = Color(0xFFB84300),
+    red = Color(0xFFC4281F),
     yellow = Color(0xFFF2B705),
     isDark = false,
 )
 
 val DarkColors = PrismColors(
-    background = Color(0xFF130A26),
-    card = Color(0xFF1F1439),
-    elevated = Color(0xFF2A1D4B),
-    label = Color(0xFFFFFFFF),
-    secondaryLabel = Color(0xCCEEE8FF),
-    tertiaryLabel = Color(0x99EEE8FF),
-    separator = Color(0xFF3A2D5E),
-    fill = Color(0x5C8A7AB8),
-    accent = Color(0xFFF0449A),
-    green = Color(0xFF46D0C9),
-    orange = Color(0xFFFF9A3C),
-    red = Color(0xFFFF5A5F),
-    yellow = Color(0xFFFFC93C),
+    background = Color(0xFF0E0E10),
+    card = Color(0xFF1C1C1E),
+    elevated = Color(0xFF2C2C2E),
+    label = Color(0xE6FFFFFF),
+    secondaryLabel = Color(0x99FFFFFF),
+    tertiaryLabel = Color(0x80FFFFFF),
+    separator = Color(0x1AFFFFFF),
+    fill = Color(0x5C767680),
+    accent = Color(0xFF0A84FF),
+    green = Color(0xFF30D158),
+    orange = Color(0xFFFF9F0A),
+    red = Color(0xFFFF453A),
+    yellow = Color(0xFFFFD60A),
     isDark = true,
 )
 
@@ -108,17 +115,26 @@ private class Style(private val ltr: TextStyle) {
     operator fun getValue(owner: Any?, p: kotlin.reflect.KProperty<*>) = if (Lang.rtl) rtl else ltr
 }
 
+/** Inter (OFL); letters it lacks, such as Hebrew, come from the phone's own font. */
+private val Inter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal), Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold), Font(R.font.inter_bold, FontWeight.Bold),
+)
+
+private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontFamily = Inter, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, fontFeatureSettings = "tnum")
+
 object PrismType {
-    val largeTitle by Style(TextStyle(fontSize = 32.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.25.sp))
-    val title2 by Style(TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold))
-    val title3 by Style(TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold))
-    val headline by Style(TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold))
-    val body by Style(TextStyle(fontSize = 17.sp, lineHeight = 22.sp))
-    val callout by Style(TextStyle(fontSize = 16.sp, lineHeight = 21.sp))
-    val subhead by Style(TextStyle(fontSize = 16.sp, lineHeight = 21.sp))
-    val footnote by Style(TextStyle(fontSize = 14.sp, lineHeight = 19.sp))
-    val caption by Style(TextStyle(fontSize = 13.sp, lineHeight = 17.sp))
-    val caption2 by Style(TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium))
+    val largeTitle by Style(type(34, 41, FontWeight.Bold))
+    val title2 by Style(type(22, 28, FontWeight.SemiBold))
+    val title3 by Style(type(20, 25, FontWeight.SemiBold))
+    val headline by Style(type(17, 22, FontWeight.SemiBold))
+    val body by Style(type(17, 22))
+    val callout by Style(type(16, 21))
+    val subhead by Style(type(15, 20))
+    val footnote by Style(type(14, 19))
+    val caption by Style(type(13, 17))
+    val caption2 by Style(type(11, 14, FontWeight.Medium))
 }
 
 val LocalPrismColors = staticCompositionLocalOf { LightColors }
@@ -147,6 +163,11 @@ fun PrismTheme(dark: Boolean, content: @Composable () -> Unit) {
         )
     }
     CompositionLocalProvider(LocalPrismColors provides c, LocalLayoutDirection provides if (Lang.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        // Menus, dialogs and sheets: r20, with smaller parts concentric inside.
+        val shapes = Shapes(
+            extraSmall = RoundedCornerShape(16.dp), small = RoundedCornerShape(16.dp), medium = RoundedCornerShape(20.dp),
+            large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(20.dp),
+        )
+        MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
     }
 }

@@ -286,7 +286,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, files: () -> 
     }
     Column {
         Row(
-            Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(horizontal = 10.dp),
+            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50)).background(Prism.colors.fill).padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))

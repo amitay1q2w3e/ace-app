@@ -110,7 +110,7 @@ fun AudiobooksScreen(vm: MainViewModel, bottomPadding: Dp, onOpenPlayer: () -> U
         item(key = "head") { header() }
         item(key = "search") {
             Row(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp)).background(Prism.colors.fill).padding(start = 10.dp, end = 4.dp),
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50)).background(Prism.colors.fill).padding(start = 10.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(AceIcons.Search, null, tint = Prism.colors.secondaryLabel, modifier = Modifier.size(20.dp))

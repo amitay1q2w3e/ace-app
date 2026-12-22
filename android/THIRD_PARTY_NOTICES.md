@@ -1,5 +1,7 @@
 # Third-party components and licences
 
+Inter font (SIL Open Font License 1.1), and Haze by Chris Banes (Apache License 2.0).
+
 Ace for Android (formerly PRISM) is free software under the **GNU General Public License v3.0** (see `LICENSE`),
 because it includes youtubedl-android (GPL-3.0) and an FFmpeg build configured with
 `--enable-gpl --enable-version3`. If you give the APK to anyone, offer them the complete

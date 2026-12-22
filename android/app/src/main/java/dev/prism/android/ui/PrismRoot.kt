@@ -75,7 +75,12 @@ import dev.prism.android.ui.components.WhatsNewDialog
 import dev.prism.android.ui.components.reducedMotion
 import dev.prism.android.ui.components.Tab
 import dev.prism.android.ui.components.TabBar
-import dev.prism.android.ui.components.TabBarHeight
+import dev.prism.android.ui.components.TabBarSpace
+import dev.prism.android.ui.components.TabRail
+import dev.prism.android.ui.components.RailSpace
+import dev.prism.android.ui.components.LocalHaze
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import dev.prism.android.ui.screens.AnalyzeSheet
 import dev.prism.android.ui.screens.BrowserScreen
 import dev.prism.android.ui.screens.FullscreenVideo
@@ -103,7 +108,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val MiniPlayerHeight = 66.dp
+private val MiniPlayerHeight = 120.dp
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable
@@ -280,12 +285,18 @@ fun PrismRoot(
     LaunchedEffect(doing) { buddy.phase = doing }
     CompositionLocalProvider(LocalBuddy provides buddy) {
     SharedTransitionLayout { Box(Modifier.fillMaxSize().background(Prism.colors.background)) {
-        val tabsHeight = TabBarHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+        val tabsHeight = if (wide) navigation else TabBarSpace + navigation
+        val side = if (wide) RailSpace else 0.dp
+        val haze = remember { HazeState() }
         // Hidden with its × until the person plays something new or opens the player; also steps aside while typing.
         val keyboard = WindowInsets.isImeVisible
         val mini = now != null && prefs.miniPlayer && !playerOpen && !keyboard && !miniClosed
         val bottom = tabsHeight + if (mini) MiniPlayerHeight else 0.dp
-        when (tab) {
+        // A web page is not blurred (it is costly and can flicker); its bars are nearly solid instead.
+        val blur = haze.takeIf { tab != Tab.BROWSE }
+        Box(Modifier.fillMaxSize().then(if (blur != null) Modifier.hazeSource(blur) else Modifier).background(Prism.colors.background).padding(start = side)) { when (tab) {
             Tab.DOWNLOADS -> DownloadsScreen(
                 vm, bottom,
                 onOpenLibrary = { tab = Tab.LIBRARY },
@@ -301,10 +312,12 @@ fun PrismRoot(
             Tab.SETTINGS -> SettingsScreen(vm, bottom, onClearBrowsing = {
                 browser.clearData { vm.show(tr("Browsing data cleared")) }
             })
-        }
-        TabBar(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter), badge = active)
+        } }
+        CompositionLocalProvider(LocalHaze provides blur) {
+        if (wide) TabRail(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.CenterStart), badge = active)
+        else TabBar(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter), badge = active)
         AnimatedVisibility(
-            mini, Modifier.align(Alignment.BottomCenter).padding(bottom = tabsHeight + 6.dp),
+            mini, Modifier.align(Alignment.BottomCenter).padding(start = side, bottom = tabsHeight + 6.dp),
             enter = if (still) EnterTransition.None else slideInVertically(spring(0.8f, 380f)) { it } + fadeIn(),
             exit = if (still) ExitTransition.None else slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
         ) {
@@ -314,6 +327,7 @@ fun PrismRoot(
                     cover = if (still) Modifier else Modifier.sharedElement(rememberSharedContentState("cover"), this),
                 )
             }
+        }
         }
         now?.let { n ->
             if (showPlayer && n.track.isVideo) VideoPlayerScreen(n, vm.playback, pip = false, onClose = closeVideo)

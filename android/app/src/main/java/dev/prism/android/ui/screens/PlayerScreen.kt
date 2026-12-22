@@ -1,6 +1,7 @@
 package dev.prism.android.ui.screens
 
 import dev.prism.android.ui.components.PlayPauseIcon
+import androidx.media3.common.Player
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -10,7 +11,10 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.shadow
 import dev.prism.android.ui.components.themedGlass
+import dev.prism.android.ui.components.floatingGlass
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,37 +90,36 @@ fun VideoPlayerScreen(now: NowPlaying, playback: Playback, pip: Boolean, onClose
 fun MiniPlayer(now: NowPlaying, playback: Playback, onOpen: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, cover: Modifier = Modifier) {
     // Moves on evenly between the twice-a-second updates.
     val progress by animateFloatAsState(if (now.durationMs > 0) (now.positionMs.toFloat() / now.durationMs).coerceIn(0f, 1f) else 0f, tween(500, easing = LinearEasing), label = "position")
-    Column(
-        modifier.padding(horizontal = 8.dp).fillMaxWidth().shadow(10.dp, RoundedCornerShape(18.dp))
-            .themedGlass(RoundedCornerShape(18.dp))
-            .clickable(onClick = onOpen),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Thumb(now.track.artwork, null, if (now.track.isVideo) Kind.VIDEO else Kind.AUDIO, cover.size(44.dp), corner = 10.dp)
-            Spacer(Modifier.width(10.dp))
+    Column(modifier.padding(horizontal = 12.dp).fillMaxWidth().floatingGlass(RoundedCornerShape(24.dp)).clickable(onClick = onOpen).padding(bottom = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Thumb(now.track.artwork, null, if (now.track.isVideo) Kind.VIDEO else Kind.AUDIO, cover.size(48.dp), corner = 10.dp)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(now.track.title, style = PrismType.subhead, color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 now.track.artist?.takeIf { it.isNotBlank() }?.let {
                     Text(it, style = PrismType.footnote, color = Prism.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            PlayPauseIcon(
-                now.isPlaying, Prism.colors.label, Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { playback.toggle() }.padding(9.dp),
-            )
-            if (now.queue.size > 1) {
-                Icon(
-                    AceIcons.SkipNext, tr("Next"), tint = Prism.colors.label,
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { playback.next() }.padding(9.dp),
-                )
-            }
             // Only hides the bar: the music, the queue and the notification controls stay.
-            Icon(
-                AceIcons.Close, tr("Close mini-player"), tint = Prism.colors.secondaryLabel,
-                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClose).padding(10.dp),
-            )
+            MiniButton(AceIcons.Close, tr("Close mini-player"), Prism.colors.secondaryLabel, onClose)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            MiniButton(AceIcons.Shuffle, if (now.shuffle) tr("Shuffle on") else tr("Shuffle off"), if (now.shuffle) Prism.colors.accent else Prism.colors.secondaryLabel) { playback.setShuffle(!now.shuffle) }
+            MiniButton(AceIcons.SkipPrevious, tr("Previous"), Prism.colors.label) { playback.previous() }
+            PlayPauseIcon(now.isPlaying, Prism.colors.label, Modifier.size(48.dp).clip(RoundedCornerShape(50)).clickable { playback.toggle() }.padding(10.dp))
+            MiniButton(AceIcons.SkipNext, tr("Next"), Prism.colors.label) { playback.next() }
+            MiniButton(
+                if (now.repeat == Player.REPEAT_MODE_ONE) AceIcons.RepeatOne else AceIcons.Repeat,
+                when (now.repeat) { Player.REPEAT_MODE_ALL -> tr("Repeat all"); Player.REPEAT_MODE_ONE -> tr("Repeat one"); else -> tr("Repeat off") },
+                if (now.repeat != Player.REPEAT_MODE_OFF) Prism.colors.accent else Prism.colors.secondaryLabel) { playback.cycleRepeat() }
         }
         Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(Prism.colors.separator)) {
             Box(Modifier.fillMaxWidth(progress).height(2.dp).background(Prism.colors.accent))
         }
     }
+}
+
+@Composable
+private fun MiniButton(icon: ImageVector, name: String, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Icon(icon, name, tint = tint, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClick).padding(12.dp))
 }
