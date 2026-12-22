@@ -273,13 +273,23 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Languages (`lang/`): English, Hebrew (right to left, 737 texts in `assets/lang/he.json`) and languages people write themselves. Ace asks first thing after every install and update; Settings has "Language · שפה". In the editor every English text has a field, any characters are allowed, and it is saved on the phone as they type; empty means English. In code, wrap new text in `tr("… {0}", value)` or `trn(count, one, many, …)` and add it to `he.json` (LangTest fails when one is missing). Errors from the engine stay English in code, are listed in `EngineText.kt` and shown with `Lang.any`.
 - Updates: one Update button (the joke buttons are gone). On Wi-Fi the new version is downloaded ahead, so Update only installs it. Tapping the notification starts the update. On Android 12+ Ace asks for no second confirmation when it installed itself before; Android decides, so the first update may still show one. Afterwards "Ace was updated" opens it again. People on 3.1.1 see the old buttons one last time.
 
-## Next version (on main, not released, no version number yet)
+## 3.3.0 (versionCode 26)
 - PR #16: every part of a download must be the bytes Ace asked for, or it isn't written. Changed on top: a wrong or missing range is tried again and keeps what is saved (the PR started the file over), and shorter parts and an unknown total, which HTTP allows, still work.
 - PR #21: when the chosen folder can't be used, the download says so and Retry works; it no longer lands in the usual folders without a word. Changed on top: a full card gives the "not enough space" message.
 - PR #22: a message when the player can't start. Changed on top: its test didn't compile; the reason after "Couldn't play it" and in the WhatsApp Status message is now shown in the chosen language.
 - PR #19 reviewed and left open: see HANDOFF.md, section 7.
 
-## Movies tab (branch `claude/trusting-hamilton-7p2pug`, not merged or released)
+### Movies tab
 - The free films are now their own tab: dark cinema look, a "Most watched" card, shelves, search, refresh, loading cards, an error with Try again. The list stays when you switch tabs; Back leaves a search or shelf first. The row in My files is gone, and the tour points at the new tab.
 - Fixed: film noir and comedy used collection names that match nothing; they are now part of the list.
 - Hebrew for "My files" is shorter so six tabs fit.
+
+### 2026-12-22: Videos: continue, shows, size limit; logins stay
+- Continue watching on Home (`data/VideoPlaces.kt`): progress bar, one tap goes on, × removes the reminder only.
+- Shows in My files (`data/Episodes.kt`), from file names like "Show S01E02"; the next episode plays by itself.
+- Size limit for videos in Settings (`data/VideoLimit.kt`), off by default and asks first. Deletes only videos watched to the end, the oldest first; never kept ones or what is in the player.
+- Browser: sign-ins are written to storage after each page and when Ace is left, so closing Ace soon after no longer loses them.
+- Unit tests and screen tests, lint 0 errors. Not tried on a phone.
+
+### Privacy fix
+- The hidden page reader (Instagram, TikTok, Facebook, X) now has its own cookie store (WebView multi-profile), so a sign-in made in Browse is never used by it or sent with a download. On an old WebView without profiles it skips a site you are signed in to (yt-dlp is tried instead).

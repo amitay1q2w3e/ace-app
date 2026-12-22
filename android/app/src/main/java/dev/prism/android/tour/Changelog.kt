@@ -10,6 +10,14 @@ object Changelog {
     data class Version(val version: String, val changes: List<Change>)
 
     val all = listOf(
+        Version("3.3.0", listOf(
+            Change("Movies has its own tab: free classic films and cartoons on shelves, in a dark cinema look.", Spot.FILMS),
+            Change("Continue watching on Home: one tap goes on where you stopped."),
+            Change("Files named like episodes are grouped into shows in My files, and the next episode plays by itself.", Spot.TAB_LIBRARY),
+            Change("An optional size limit for videos, in Settings. It asks first and only removes videos you watched to the end.", Spot.TAB_SETTINGS),
+            Change("Sign-ins in Browse stay after you close Ace. Downloads never use them."),
+            Change("Safer downloads: every part is checked, and Ace tells you if your chosen folder or the player doesn't work."),
+        )),
         Version("3.2.0", listOf(
             Change("One simple bar on Home: paste any link or type anything, and Ace works out what to do.", Spot.LINK),
             Change("Saving takes one tap: the video, or only the sound. Bigger buttons and clearer text everywhere."),

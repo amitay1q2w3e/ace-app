@@ -13,7 +13,6 @@ import dev.prism.android.data.Prefs
 import dev.prism.android.data.Settings
 import dev.prism.android.data.Status
 import dev.prism.android.data.TaskStore
-import android.webkit.CookieManager
 import dev.prism.android.engine.Analyzer
 import dev.prism.android.engine.AudioExtractor
 import dev.prism.android.engine.ChosenFolderException
@@ -533,7 +532,7 @@ class DownloadManager(private val app: Context, private val settings: Settings) 
     private fun headersFor(task: DownloadTask, url: String = task.url): Map<String, String> {
         val page = task.pageUrl ?: return emptyMap()
         val h = mutableMapOf("Referer" to page)
-        runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { h["Cookie"] = it }
+        PageExtractor.cookies(url)?.let { h["Cookie"] = it }
         return h
     }
 

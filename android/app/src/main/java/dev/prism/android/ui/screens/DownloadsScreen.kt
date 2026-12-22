@@ -94,6 +94,7 @@ fun DownloadsScreen(
     onOpen: (DownloadTask) -> Unit,
     onPaste: () -> String?,
     onBrowse: () -> Unit,
+    onContinue: (dev.prism.android.data.VideoPlace) -> Unit = {},
 ) {
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     val clip by vm.clip.collectAsStateWithLifecycle()
@@ -101,6 +102,8 @@ fun DownloadsScreen(
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val unfinished = tasks.filter { it.status != Status.COMPLETED }
     val finished = tasks.filter { it.status == Status.COMPLETED }.sortedByDescending { it.finishedAt }.take(4)
+    val videos by vm.videos.collectAsStateWithLifecycle()
+    val started = if (prefs.resumePlayback) videos.places.take(10) else emptyList()
     val canPause = unfinished.any { it.status.isActive }
     val canResume = unfinished.any { it.status == Status.PAUSED }
     val canClear = unfinished.any { it.status == Status.FAILED || it.status == Status.CANCELED }
@@ -158,6 +161,10 @@ fun DownloadsScreen(
             items(unfinished, key = { it.id }) { task ->
                 TaskCard(task, prefs, net, vm, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 5.dp))
             }
+        }
+        if (started.isNotEmpty()) {
+            item(key = "h-continue") { SectionHeader(tr("Continue watching")) }
+            item(key = "continue") { dev.prism.android.ui.components.ContinueRow(started, onPlay = onContinue, onHide = { vm.hidePlace(it.id) }) }
         }
         if (finished.isNotEmpty()) {
             item(key = "h-done") {

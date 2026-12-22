@@ -2,6 +2,7 @@ package dev.prism.android.engine
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
@@ -9,6 +10,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import dev.prism.android.browser.MediaSniffer
@@ -44,7 +46,8 @@ data class PageMedia(
  * Ace's main way to download from Instagram, TikTok, Facebook and X: it opens the post in a
  * hidden browser, the way a person would, and reads the video link from the data the page loads
  * for itself ([PageScript]). The file is then downloaded by [SegmentedDownloader], in parts.
- * Nothing is signed in: only what a logged-out visitor can see.
+ * Nothing is signed in: only what a logged-out visitor can see. The hidden browser has its own
+ * cookies ([cookies]), so a sign-in made in Browse never reaches it or the downloader.
  */
 object PageExtractor {
     /** A desktop browser gets the page versions that carry the full video data. */
@@ -52,6 +55,52 @@ object PageExtractor {
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
 
     private val SITES = Sites.ALL.filter { it.way == Sites.Way.PAGE }.flatMap { s -> s.hosts.map { it to s.name } }.toMap()
+
+    private const val PROFILE = "ace-reader"
+
+    /** Cookie names that mean somebody is signed in (Instagram, TikTok, Facebook, X). */
+    private val SIGN_IN = setOf("sessionid", "sessionid_ss", "sid_tt", "c_user", "xs", "auth_token")
+
+    internal fun isSignedIn(cookies: String?) = cookies.orEmpty().split(';').any { it.substringBefore('=').trim() in SIGN_IN }
+
+    private val separate get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+    @Volatile private var own: CookieManager? = null
+
+    /** The hidden browser's own cookie store; null on an old WebView that has only one for the whole app. */
+    private fun ownCookies(): CookieManager? {
+        own?.let { return it }
+        if (!separate) return null
+        // Profiles may only be asked for on the main thread.
+        val get = { own = ProfileStore.getInstance().getOrCreateProfile(PROFILE).cookieManager }
+        if (Looper.myLooper() == Looper.getMainLooper()) get() else {
+            val ready = CountDownLatch(1)
+            Handler(Looper.getMainLooper()).post { try { get() } finally { ready.countDown() } }
+            ready.await(5, TimeUnit.SECONDS)
+        }
+        return own
+    }
+
+    /**
+     * The cookies to send with a file found on a page: the hidden browser's own, never a sign-in.
+     * On an old WebView the store is shared with Browse, so anything with a sign-in in it is left out.
+     */
+    fun cookies(url: String): String? = runCatching {
+        if (separate) ownCookies()?.getCookie(url)
+        else CookieManager.getInstance().getCookie(url)?.takeUnless(::isSignedIn)
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    /** Forgets the hidden browser's cookies ("Clear browsing data"). */
+    fun clearCookies() {
+        runCatching { ownCookies()?.apply { removeAllCookies(null); flush() } }
+    }
+
+    /** True when the only cookie store there is holds a sign-in for this page's site. */
+    private fun sharedSignIn(url: String): Boolean = !separate && runCatching {
+        val host = Uri.parse(url).host.orEmpty()
+        isSignedIn(CookieManager.getInstance().getCookie(url)) ||
+            SITES.keys.filter { SITES[it] == siteOf(url) || host.endsWith(it) }.any { isSignedIn(CookieManager.getInstance().getCookie("https://www.$it")) }
+    }.getOrDefault(true)
 
     /** The site name when [url] is on a site this works for, else null. */
     fun siteOf(url: String): String? = Sites.of(url)?.takeIf { it.way == Sites.Way.PAGE }?.name
@@ -101,6 +150,8 @@ object PageExtractor {
     fun extract(context: Context, url: String, timeoutMs: Long = 25_000): PageMedia {
         check(Looper.myLooper() != Looper.getMainLooper()) { "PageExtractor.extract blocks: call it off the main thread" }
         val site = siteOf(url) ?: throw IOException("Not a supported site")
+        // Never read a page as a signed-in person; the other way in (yt-dlp) has no cookies.
+        if (sharedSignIn(url)) throw IOException("Couldn't read the page.")
         val main = Handler(Looper.getMainLooper())
         val done = CountDownLatch(1)
         val result = AtomicReference<Snapshot?>()
@@ -126,6 +177,8 @@ object PageExtractor {
         result: AtomicReference<Snapshot?>, done: CountDownLatch, login: java.util.concurrent.atomic.AtomicBoolean,
     ): WebView {
         val web = WebView(context)
+        // Before anything else is done with the view.
+        if (separate) WebViewCompat.setProfile(web, PROFILE)
         val startedAt = System.currentTimeMillis()
         var pageDoneAt = 0L
         var lastCount = 0
@@ -140,7 +193,7 @@ object PageExtractor {
             allowFileAccess = false
             allowContentAccess = false
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+        (ownCookies() ?: CookieManager.getInstance()).setAcceptThirdPartyCookies(web, true)
         // A desktop-size page, so sites send their desktop layout.
         web.layout(0, 0, 1280, 900)
         // Only on the supported sites (short links like fb.watch lead on to facebook.com).

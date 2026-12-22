@@ -13,7 +13,7 @@ Good first message: "Read HANDOFF.md, then do what I ask."
 | Files | arm64 63,535,743 bytes `228f9a9f…0549a`, 32-bit 56,599,683 bytes `b4ff6279…203e0`, both downloaded again and compared |
 | Checks | 197 unit tests, 0 failed, 3 skipped; Android Lint 0 errors |
 | **Not tried on a phone** | 3.2.0. No version since 3.0.9 has a confirmed phone test |
-| Merged, not released | #16, #21 and #22 with fixes on top (see PROGRESS.md, "Next version"). They go out with the next release |
+| Being released | 3.3.0 (versionCode 26): Movies tab, continue watching, shows, video size limit, the fixes of #16, #21, #22, and a privacy fix. Check `updates/latest.json` to see if the run finished. See PROGRESS.md |
 | Unfinished code | None. `main` is all there is; the branch `next/3.2.0` is the release commit and can be ignored |
 | Waiting for the owner | The first release run (section 3), and what the phone test shows |
 
@@ -173,9 +173,6 @@ cd android && ./gradlew -q compileReleaseKotlin      # quick check while working
 **1. The phone test of 3.2.0**, then fix what it finds.
 
 **2. The first run** of the release workflow (the signing secrets are reported added).
-
-**Movies tab** (on `claude/trusting-hamilton-7p2pug`, not merged): the free films moved from My files to their own tab, with
-shelves and a dark cinema look (`ui/screens/MoviesScreen.kt`). Not tried on a phone. Six tabs now.
 
 **3. Twelve open pull requests**, written on top of 3.0.10. Only #19 has been reviewed against 3.2.0. "Merges" only means that
 git finds no conflict. #16, #21 and #22 are merged.

@@ -256,10 +256,20 @@ class BrowserController(private val activity: ComponentActivity) {
         pauseMedia()
         view?.run { stopLoading(); settings.blockNetworkLoads = true; onPause() }
         syncTab(persist = true)
+        keepLogins()
     }
 
     fun onResume() { if (shown) view?.onResume() }
-    fun onPause() { view?.onPause(); syncTab(persist = true) }
+    fun onPause() { view?.onPause(); syncTab(persist = true); keepLogins() }
+
+    /**
+     * Writes cookies to the phone's storage now. By itself the WebView does it a while later, so a
+     * sign-in was lost when Ace was closed soon after it.
+     */
+    private fun keepLogins() {
+        if (view == null) return
+        thread(name = "ace-keep-logins", isDaemon = true) { runCatching { CookieManager.getInstance().flush() } }
+    }
 
     fun destroy() {
         hideCustomView()
@@ -289,6 +299,7 @@ class BrowserController(private val activity: ComponentActivity) {
         _found.value = null
         _state.value = _state.value.copy(canGoBack = false, canGoForward = false)
         thread(name = "ace-clear-browsing", isDaemon = true) {
+            dev.prism.android.engine.PageExtractor.clearCookies()
             val cleared = runCatching { clearCookiesAndStorage() }.isSuccess
             main.post {
                 if (!cleared) runCatching { clearCookiesAndStorage() } // a WebView that wants the main thread
@@ -433,6 +444,7 @@ class BrowserController(private val activity: ComponentActivity) {
             if (!documentStartScript) view.evaluateJavascript(WATCH_SCRIPT, null)
             update(view)
             remember(url, view.title)
+            keepLogins()
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {

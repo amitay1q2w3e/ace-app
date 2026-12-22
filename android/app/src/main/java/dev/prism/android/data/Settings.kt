@@ -45,6 +45,7 @@ data class Prefs(
     val blockAds: Boolean = true,        // the browser's ad and pop-up blocker
     val sponsorBlock: String = "music",  // cut non-music and sponsor parts from YouTube: off, music, all
     val watchWhileSaving: Boolean = true, // a single video starts playing as soon as its download starts
+    val videoLimitGb: Int = 0,           // delete watched videos above this size; 0 = never (VideoLimit.CHOICES)
 )
 
 class Settings(context: Context) {
@@ -92,6 +93,7 @@ class Settings(context: Context) {
         blockAds = sp.getBoolean("blockAds", true),
         sponsorBlock = sp.getString("sponsorBlock", "music") ?: "music",
         watchWhileSaving = sp.getBoolean("watchWhileSaving", true),
+        videoLimitGb = sp.getInt("videoLimitGb", 0),
     )
 
     fun update(change: (Prefs) -> Prefs) {
@@ -136,6 +138,7 @@ class Settings(context: Context) {
             putBoolean("blockAds", p.blockAds)
             putString("sponsorBlock", p.sponsorBlock.takeIf { it in setOf("off", "music", "all") } ?: "music")
             putBoolean("watchWhileSaving", p.watchWhileSaving)
+            putInt("videoLimitGb", p.videoLimitGb.takeIf { it in VideoLimit.CHOICES } ?: 0)
         }
         _prefs.value = read()
     }

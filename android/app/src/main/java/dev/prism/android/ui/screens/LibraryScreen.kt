@@ -129,6 +129,11 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
     var statuses by rememberSaveable { mutableStateOf(false) }
     if (statuses && prefs.statusSaver) return StatusScreen(vm, bottomPadding, onClose = { statuses = false })
 
+    val videos by vm.videos.collectAsStateWithLifecycle()
+    val shows = remember(tasks) { dev.prism.android.data.Episodes.shows(tasks) }
+    var showKey by rememberSaveable { mutableStateOf<String?>(null) }
+    shows.firstOrNull { it.key == showKey }?.let { s -> return ShowScreen(s, videos, bottomPadding, onPlay = actions.open, onClose = { showKey = null }) }
+
     if (assistant) {
         StorageAssistant(
             dev.prism.android.data.StorageCheck.check(tasks, missing, System.currentTimeMillis()),
@@ -205,6 +210,22 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
         item(key = "filter", span = { GridItemSpan(maxLineSpan) }) {
             SegmentedControl(listOf(tr("All"), tr("Videos"), tr("Music"), tr("Files")), filter, onSelect = { filter = it })
         }
+        if (!selecting && filter <= 1) items(
+            shows.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }, key = { "show:" + it.key }, span = { GridItemSpan(maxLineSpan) },
+        ) { s ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Prism.colors.card).clickable { showKey = s.key }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(AceIcons.VideoLibrary, null, tint = Prism.colors.accent, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(s.name, style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(trn(s.episodes.size, "{0} episode", "{0} episodes", s.episodes.size), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
+                }
+                Icon(AceIcons.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.size(20.dp))
+            }
+        }
         if (shown.isEmpty()) {
             item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 if (all.isEmpty()) {
@@ -218,7 +239,7 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
             if (selecting) {
                 val on = t.id in picked
                 Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { picked = if (on) picked - t.id else picked + t.id }) {
-                    LibraryCard(t, t.id in missing, actions, enabled = false)
+                    LibraryCard(t, t.id in missing, actions, enabled = false, kept = t.id in videos.kept)
                     Box(
                         Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(RoundedCornerShape(50))
                             .background(if (on) Prism.colors.accent else Color.Black.copy(alpha = 0.35f)),
@@ -226,7 +247,7 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                     ) { if (on) Icon(AceIcons.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 }
             } else {
-                LibraryCard(t, t.id in missing, actions)
+                LibraryCard(t, t.id in missing, actions, kept = t.id in videos.kept, onKeep = { vm.keepVideo(t.id, it) })
             }
         }
     }
@@ -326,7 +347,7 @@ private fun SelectAction(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 }
 
 @Composable
-private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActions, enabled: Boolean = true) {
+private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActions, enabled: Boolean = true, kept: Boolean = false, onKeep: (Boolean) -> Unit = {}) {
     var menu by remember { mutableStateOf(false) }
     Box {
         Column(
@@ -342,6 +363,12 @@ private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActio
                         Format.clock(t.durationSec.toLong()), style = PrismType.caption2, color = Color.White,
                         modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = 0.55f))
                             .padding(horizontal = 5.dp, vertical = 2.dp),
+                    )
+                }
+                if (kept) {
+                    Icon(
+                        AceIcons.Bookmark, tr("Always kept"), tint = Color.White,
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f)).padding(4.dp),
                     )
                 }
                 if (t.kind == Kind.AUDIO && t.thumbnail != null) {
@@ -366,6 +393,10 @@ private fun LibraryCard(t: DownloadTask, missing: Boolean, actions: LibraryActio
                 if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text(tr("Play")) }, leadingIcon = { Icon(AceIcons.PlayArrow, null) }, onClick = { menu = false; actions.open(t) })
                 if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text(tr("Play next")) }, leadingIcon = { Icon(AceIcons.SkipNext, null) }, onClick = { menu = false; actions.playNext(t) })
                 if (t.kind != Kind.FILE) DropdownMenuItem(text = { Text(tr("Add to queue")) }, leadingIcon = { Icon(AceIcons.QueueMusic, null) }, onClick = { menu = false; actions.enqueue(t) })
+                if (t.kind == Kind.VIDEO) DropdownMenuItem(
+                    text = { Text(if (kept) tr("Stop always keeping it") else tr("Always keep it")) }, leadingIcon = { Icon(AceIcons.Bookmark, null) },
+                    onClick = { menu = false; onKeep(!kept) },
+                )
                 DropdownMenuItem(text = { Text(tr("Open with…")) }, leadingIcon = { Icon(AceIcons.OpenInNew, null) }, onClick = { menu = false; actions.openWith(t) })
                 DropdownMenuItem(text = { Text(tr("Share")) }, leadingIcon = { Icon(AceIcons.Share, null) }, onClick = { menu = false; actions.share(t) })
                 DropdownMenuItem(

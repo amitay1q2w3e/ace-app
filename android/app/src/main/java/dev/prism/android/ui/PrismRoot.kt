@@ -265,6 +265,7 @@ fun PrismRoot(
                 onOpen = { t -> if (t.status == Status.COMPLETED) actions.open(t) },
                 onPaste = { readClipboard(context) },
                 onBrowse = { tab = Tab.BROWSE },
+                onContinue = { vm.continueVideo(it); showPlayer = true },
             )
             Tab.BROWSE -> BrowserScreen(browser, vm, bottom)
             Tab.MOVIES -> MoviesScreen(vm, bottom, onPlay = actions.playOnline, backEnabled = !playerOpen)
