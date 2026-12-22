@@ -1,6 +1,6 @@
 # Open items for the next release (neutral list)
 
-Status as of 2026-12-22. 3.0.9 to 3.1.0 are on main. Each item: area, what is wrong, done when.
+Status as of 2026-12-22. 3.0.9 to 3.1.1 are on main. Each item: area, what is wrong, done when.
 
 | # | Area | What is wrong | Done when | Status |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ Status as of 2026-12-22. 3.0.9 to 3.1.0 are on main. Each item: area, what is wr
 | 10 | release notes | Notes for Yosef | Notes reviewed by Yosef | Open |
 | 11 | update/Updater.kt | Update download reset when leaving Ace | Download resumes from partial file | Merged in 3.0.10 (PR #5) |
 | 12 | settings feedback inbox | Feedback opens email with placeholder recipient (PR #4) | Support address given by Amitay, then merged | Held (PR #4): the address needs Amitay's word |
-| 13 | update/ | Notification when a new version is out | Shown even when Ace is closed; needs a phone test | Released in 3.0.11 |
+| 13 | update/ | Notification when a new version is out | Shown even when Ace is closed; needs a phone test | Released in 3.0.11, hourly since 3.1.1 |
 | 14 | tour/ | Guided tour and What's new after each update; every release adds its entry to tour/Changelog.kt | Needs a phone test | Released in 3.1.0 |
 | 15 | music/, online/ | SponsorBlock, Spotify playlist links, audiobooks | Needs a phone test | Released in 3.1.0 |
 | 16 | .github/workflows/release.yml | Release from GitHub | Amitay adds the secrets (docs/RELEASE_WORKFLOW.md), then a first run | Waiting for the secrets |
