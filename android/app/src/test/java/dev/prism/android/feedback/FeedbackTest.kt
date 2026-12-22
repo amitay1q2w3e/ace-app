@@ -7,7 +7,7 @@ import org.junit.Test
 class FeedbackTest {
 
     @Test fun feedbackGoesToTheOwnersInbox() {
-        assertEquals("piercing.academyil@gmail.com", Feedback.FEEDBACK_EMAIL)
+        assertEquals("ace-reviews@muse.ai", Feedback.FEEDBACK_EMAIL)
     }
 
     @Test fun bodyCarriesPromptsAndFacts() {
