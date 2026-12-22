@@ -22,3 +22,7 @@ Muse acts on a task only after Yosef confirms it in his own chat.
 ## Who does what (Amitay, December 2026)
 - Floopi writes the code, as pull requests.
 - Code reviews, tests, merges, signs and publishes. Amitay can also ask Code to build something directly.
+
+## Look at our own repos first (Amitay, 2026-12-22)
+- On every task, first check whether any repo we share or have saved (ace-app, story-studio, moto-navi, Maglev, ShadeTube, BookOrbit, Cinetic and others) has code or ideas that help, including a different way to solve it.
+- Check the licence before using code from another project, and credit it.
