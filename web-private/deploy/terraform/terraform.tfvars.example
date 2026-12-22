@@ -1,0 +1,32 @@
+# Copy to terraform.tfvars and fill every PLACEHOLDER hole.
+# terraform.tfvars is gitignored and must never be committed.
+# See ../SETUP_CHECKLIST.md for where each value comes from and
+# ../SECRETS.md for what must never be sent in chat.
+
+tenancy_ocid     = "PLACEHOLDER_OCI_TENANCY_OCID"
+user_ocid        = "PLACEHOLDER_OCI_USER_OCID"
+compartment_ocid = "PLACEHOLDER_OCI_COMPARTMENT_OCID"
+fingerprint      = "PLACEHOLDER_OCI_FINGERPRINT"
+
+# Path only — the OCI API private key file itself stays outside git.
+private_key_path = "PLACEHOLDER_OCI_PRIVATE_KEY_PATH"
+
+# Home region from signup (Singapore). Cannot be changed later.
+region = "ap-singapore-1"
+
+# Path to the SSH *public* key; the private key stays with Amitay.
+ssh_public_key_path = "PLACEHOLDER_SSH_PUBLIC_KEY_PATH"
+
+# Amitay's public IP only, e.g. "203.0.113.7/32". Never 0.0.0.0/0.
+ssh_allowed_cidr = "PLACEHOLDER_SSH_ALLOWED_CIDR"
+
+# Optional: leave empty to auto-pick; set if capacity forces a choice.
+availability_domain = ""
+
+# Always Free ARM limits (validated): max 2 OCPU / 12 GB total.
+instance_ocpus     = 2
+instance_memory_gb = 12
+boot_volume_gb     = 100
+
+ace_repo_url    = "https://github.com/amitay1q2w3e/ace-app.git"
+ace_repo_branch = "muse/ace-web-private"

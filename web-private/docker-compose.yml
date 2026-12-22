@@ -1,0 +1,28 @@
+services:
+  ace-web:
+    build: .
+    restart: unless-stopped
+    environment:
+      # Required. Put a long random value in .env (see .env.example).
+      ACE_TOKEN: "${ACE_TOKEN:?Set ACE_TOKEN in .env}"
+      ACE_TTL_HOURS: "${ACE_TTL_HOURS:-6}"
+      ACE_MAX_CONCURRENT: "${ACE_MAX_CONCURRENT:-1}"
+      # 0 = no disk-quota guard. No per-file size cap either way.
+      ACE_DISK_QUOTA_GB: "${ACE_DISK_QUOTA_GB:-0}"
+      ACE_COOKIE_SECURE: "${ACE_COOKIE_SECURE:-1}"
+    ports:
+      # Bind to localhost by default: put HTTPS (reverse proxy / tunnel)
+      # in front. Do not expose plain HTTP to the internet.
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ace-downloads:/data/downloads
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  ace-downloads:

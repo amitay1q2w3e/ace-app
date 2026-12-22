@@ -1,0 +1,35 @@
+#cloud-config
+# Ace Web first-boot setup (rendered by Terraform templatefile).
+# Installs Docker + Tailscale and clones the repo. It deliberately
+# does NOT create .env, generate ACE_TOKEN, or join the tailnet:
+# secrets must never land in cloud-init logs. That is the job of
+# deploy/configure.sh, run over SSH after credentials are in place.
+#
+# Holes rendered by Terraform: ${ace_repo_url}, ${ace_repo_branch}.
+# If the repo ever becomes private, cloning here will fail — that is
+# the documented hole: use a deploy key / clone manually over SSH
+# instead of embedding any credential in user-data.
+
+package_update: true
+packages:
+  - git
+  - curl
+  - ca-certificates
+  - gnupg
+  - openssl
+
+runcmd:
+  # Docker (official apt repository, arm64/x86_64 via dpkg arch).
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+  - chmod a+r /etc/apt/keyrings/docker.gpg
+  - . /etc/os-release && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $VERSION_CODENAME stable" > /etc/apt/sources.list.d/docker.list
+  - apt-get update
+  - apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  - usermod -aG docker ubuntu
+  # Tailscale binary only; joining needs TAILSCALE_AUTH_KEY via configure.sh.
+  - curl -fsSL https://tailscale.com/install.sh | sh
+  # Clone Ace (public repo; see private-repo hole above).
+  - sudo -u ubuntu git clone --branch ${ace_repo_branch} ${ace_repo_url} /home/ubuntu/ace-app
+  - echo "Ace Web cloud-init done. Next over SSH: put TAILSCALE_AUTH_KEY in ~/ace-app/web-private/.env (chmod 600), then bash deploy/configure.sh" > /home/ubuntu/ACE_NEXT_STEPS.txt
+  - chown ubuntu:ubuntu /home/ubuntu/ACE_NEXT_STEPS.txt
