@@ -300,3 +300,10 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Music: headphones and dancing while a song plays, on the cover's corner in the player. Home: a short line beside it.
 - Drawn in Compose. No new library, asset or permission. English and Hebrew.
 - Checked with unit tests and rendered screens only. Not tried on a phone. Look at: smoothness, battery, the player swipe.
+
+## 3.4.0 (versionCode 27)
+- Liquid Glass look (`DESIGN.md`): floating glass tab bar and mini player (Haze blur on Android 12+, nearly solid below and over web pages), a side rail on wide screens, new colours, Inter font, rounder cards, capsule buttons that press in.
+- The mini player has shuffle, previous, next and repeat.
+- Ace the monkey (`buddy/`) moves through the app and dances to music.
+- Unit and screen tests pass, lint 0 errors. Not tried on a phone; the blur itself only shows on a real phone.
+- The release workflow reads the signing key from the secret `KEY_ACE`.
