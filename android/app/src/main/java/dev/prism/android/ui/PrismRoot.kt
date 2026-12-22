@@ -82,6 +82,7 @@ import dev.prism.android.ui.screens.FullscreenVideo
 import dev.prism.android.ui.screens.DownloadsScreen
 import dev.prism.android.ui.screens.LibraryActions
 import dev.prism.android.ui.screens.LibraryScreen
+import dev.prism.android.ui.screens.MoviesScreen
 import dev.prism.android.ui.screens.MiniPlayer
 import dev.prism.android.ui.screens.MusicScreen
 import dev.prism.android.ui.screens.NowPlayingScreen
@@ -266,6 +267,7 @@ fun PrismRoot(
                 onBrowse = { tab = Tab.BROWSE },
             )
             Tab.BROWSE -> BrowserScreen(browser, vm, bottom)
+            Tab.MOVIES -> MoviesScreen(vm, bottom, onPlay = actions.playOnline, backEnabled = !playerOpen)
             Tab.LIBRARY -> LibraryScreen(vm, bottom, actions)
             Tab.MUSIC -> MusicScreen(vm, bottom, onOpenPlayer = { showPlayer = true })
             Tab.SETTINGS -> SettingsScreen(vm, bottom, onClearBrowsing = {

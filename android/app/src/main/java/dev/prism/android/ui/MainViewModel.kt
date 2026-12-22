@@ -474,6 +474,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }, 0)
     }
 
+    /** The Movies tab's list, search and place. */
+    val movies = dev.prism.android.ui.screens.MoviesState()
+
     /** Finds the MP4 of a free film; [done] gets null (after a message) when it has none. */
     fun filmFile(film: dev.prism.android.online.Film, done: (dev.prism.android.online.FilmFile?) -> Unit) {
         viewModelScope.launch {

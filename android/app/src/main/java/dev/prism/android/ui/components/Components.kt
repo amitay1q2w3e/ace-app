@@ -397,6 +397,7 @@ fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
 enum class Tab(val label: String, val icon: ImageVector) {
     DOWNLOADS("Home", AceIcons.Home),
     BROWSE("Browse", AceIcons.Explore),
+    MOVIES("Movies", AceIcons.Movie),
     LIBRARY("My files", AceIcons.VideoLibrary),
     MUSIC("Music", AceIcons.LibraryMusic),
     SETTINGS("Settings", AceIcons.Settings),
@@ -407,6 +408,7 @@ val TabBarHeight = 64.dp
 private val Tab.spot get() = when (this) {
     Tab.DOWNLOADS -> Spot.TAB_DOWNLOADS
     Tab.BROWSE -> Spot.TAB_BROWSE
+    Tab.MOVIES -> null
     Tab.LIBRARY -> Spot.TAB_LIBRARY
     Tab.MUSIC -> Spot.TAB_MUSIC
     Tab.SETTINGS -> Spot.TAB_SETTINGS
@@ -418,7 +420,7 @@ fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier
     // Opaque: without a real backdrop blur, a see-through bar shows sharp ghosts of the text scrolling under it.
     Column(modifier.fillMaxWidth().background(Prism.colors.card).windowInsetsPadding(WindowInsets.navigationBars)) {
         HorizontalDivider(thickness = 0.5.dp, color = Prism.colors.separator)
-        // Five names must fit side by side: they grow with the phone's text size up to a point.
+        // Six names must fit side by side: they grow with the phone's text size up to a point.
         val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
         val small = if (scale > 1.2f) 1.2f / scale else 1f
         Row(Modifier.fillMaxWidth().height(TabBarHeight)) {
@@ -428,7 +430,7 @@ fun TabBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier
                 Column(
                     Modifier.weight(1f).fillMaxSize().selectable(
                         on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
-                    ) { onSelect(tab) }.spot(tab.spot),
+                    ) { onSelect(tab) }.then(tab.spot?.let { Modifier.spot(it) } ?: Modifier),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {

@@ -1,7 +1,7 @@
-# Ace: progress on the master prompt
+# Ace: progress
 
-Plan: `docs/DUET_MASTER_PROMPT.md`. One phase per session. At the end of each phase, update this
-table and the phase's notes, update `HANDOFF.md`, commit and push.
+The table below is history from the old plan (`docs/DUET_MASTER_PROMPT.md`); it isn't followed any more. What each
+version changed is under Phase notes.
 
 | Phase | What | Status |
 |---|---|---|
@@ -278,3 +278,8 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - PR #21: when the chosen folder can't be used, the download says so and Retry works; it no longer lands in the usual folders without a word. Changed on top: a full card gives the "not enough space" message.
 - PR #22: a message when the player can't start. Changed on top: its test didn't compile; the reason after "Couldn't play it" and in the WhatsApp Status message is now shown in the chosen language.
 - PR #19 reviewed and left open: see HANDOFF.md, section 7.
+
+## Movies tab (branch `claude/trusting-hamilton-7p2pug`, not merged or released)
+- The free films are now their own tab: dark cinema look, a "Most watched" card, shelves, search, refresh, loading cards, an error with Try again. The list stays when you switch tabs; Back leaves a search or shelf first. The row in My files is gone, and the tour points at the new tab.
+- Fixed: film noir and comedy used collection names that match nothing; they are now part of the list.
+- Hebrew for "My files" is shorter so six tabs fit.

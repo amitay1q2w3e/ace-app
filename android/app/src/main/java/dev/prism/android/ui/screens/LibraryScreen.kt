@@ -2,8 +2,6 @@ package dev.prism.android.ui.screens
 
 import dev.prism.android.lang.tr
 import dev.prism.android.lang.trn
-import dev.prism.android.tour.Spot
-import dev.prism.android.tour.spot
 import dev.prism.android.ui.icons.AceIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -130,8 +128,6 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     var statuses by rememberSaveable { mutableStateOf(false) }
     if (statuses && prefs.statusSaver) return StatusScreen(vm, bottomPadding, onClose = { statuses = false })
-    var online by rememberSaveable { mutableStateOf(false) }
-    if (online) return OnlineScreen(vm, bottomPadding, onPlay = actions.playOnline, onClose = { online = false })
 
     if (assistant) {
         StorageAssistant(
@@ -187,20 +183,6 @@ fun LibraryScreen(vm: MainViewModel, bottomPadding: Dp, actions: LibraryActions)
                         )
                     }
                 }
-            }
-        }
-        if (!selecting) item(key = "online", span = { GridItemSpan(maxLineSpan) }) {
-            Row(
-                Modifier.fillMaxWidth().spot(Spot.FILMS).clip(RoundedCornerShape(12.dp)).background(Prism.colors.card).clickable { online = true }.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(AceIcons.Movie, null, tint = Prism.colors.accent, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(tr("Free films online"), style = PrismType.body.copy(fontWeight = FontWeight.SemiBold), color = Prism.colors.label)
-                    Text(tr("Classic films and cartoons to watch now or save"), style = PrismType.footnote, color = Prism.colors.secondaryLabel)
-                }
-                Icon(AceIcons.KeyboardArrowRight, null, tint = Prism.colors.tertiaryLabel, modifier = Modifier.size(20.dp))
             }
         }
         if (prefs.statusSaver && !selecting) item(key = "status", span = { GridItemSpan(maxLineSpan) }) {

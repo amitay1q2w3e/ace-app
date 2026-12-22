@@ -29,7 +29,7 @@ enum class Spot(val tab: Tab, val title: String, val text: String) {
     TAB_BROWSE(Tab.BROWSE, "Browse", "Open a site inside Ace. When a video plays, a Download button appears."),
     SITES(Tab.BROWSE, "Your sites", "Tap a site to open it. Tap Edit to add your own or remove one."),
     TAB_LIBRARY(Tab.LIBRARY, "My files", "Your finished files: play, share or delete them."),
-    FILMS(Tab.LIBRARY, "Free films", "Classic films and cartoons to watch now or save."),
+    FILMS(Tab.MOVIES, "Movies", "Free classic films and cartoons. Search or pick a shelf, then watch or save."),
     TAB_MUSIC(Tab.MUSIC, "Music", "A full music player for the songs on your phone."),
     GET_MUSIC(Tab.MUSIC, "Get music", "Find songs, albums and artists, or paste a public Spotify playlist link. Tap a song to hear it, or the arrow to save it."),
     AUDIOBOOKS(Tab.MUSIC, "Audiobooks", "Free classics read aloud. Ace remembers where you stopped in every book."),
@@ -40,7 +40,7 @@ enum class Spot(val tab: Tab, val title: String, val text: String) {
 
     companion object {
         /** The full tour, in order. */
-        val full = listOf(LINK, TAB_DOWNLOADS, TAB_BROWSE, SITES, TAB_LIBRARY, FILMS, TAB_MUSIC, GET_MUSIC, AUDIOBOOKS, TAB_SETTINGS, SPONSOR, SETTINGS_TOUR)
+        val full = listOf(LINK, TAB_DOWNLOADS, TAB_BROWSE, SITES, FILMS, TAB_LIBRARY, TAB_MUSIC, GET_MUSIC, AUDIOBOOKS, TAB_SETTINGS, SPONSOR, SETTINGS_TOUR)
     }
 }
 

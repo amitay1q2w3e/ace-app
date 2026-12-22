@@ -26,15 +26,21 @@ data class FilmFile(val url: String, val sizeBytes: Long, val format: String)
  * key; nothing to set up. Only films with a playable MP4 are listed, and adult titles are left out.
  */
 object ArchiveFilms {
-    private const val COLLECTIONS = "collection:(feature_films OR animationandcartoons OR silent_films OR classic_tv OR SciFi_Horror OR film_noir OR comedy_films)"
+    private const val COLLECTIONS = "collection:(feature_films OR animationandcartoons OR silent_films OR classic_tv OR SciFi_Horror OR Film_Noir OR Comedy_Films)"
     private const val PLAYABLE = "mediatype:movies AND format:(h.264 OR MPEG4)"
     private const val FAMILY = "-subject:(adult OR erotic OR nudity OR sexploitation) -title:(sex OR erotic)"
     const val PAGE_SIZE = 30
+
+    /** The shelves to browse: a name and the Archive's collection. */
+    val SHELVES = listOf(
+        "Feature films" to "feature_films", "Cartoons" to "animationandcartoons", "Silent films" to "silent_films",
+        "Classic TV" to "classic_tv", "Sci-fi and horror" to "SciFi_Horror", "Film noir" to "Film_Noir", "Comedy" to "Comedy_Films",
+    )
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Most watched first; [query] narrows to titles and subjects (blank = the most popular films). */
-    fun search(query: String, page: Int = 1): List<Film> {
-        val q = buildQuery(query)
+    fun search(query: String, page: Int = 1, shelf: String? = null): List<Film> {
+        val q = buildQuery(query, shelf)
         val url = "https://archive.org/advancedsearch.php?q=" + enc(q) +
             "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=downloads" +
             "&sort%5B%5D=downloads+desc&rows=$PAGE_SIZE&page=${page.coerceAtLeast(1)}&output=json"
@@ -47,10 +53,12 @@ object ArchiveFilms {
     /** The Archive's own torrent of a film: all its files, to pick from. */
     fun torrent(id: String) = "https://archive.org/download/${enc(id)}/${enc(id)}_archive.torrent"
 
-    internal fun buildQuery(query: String): String {
+    internal fun buildQuery(query: String, shelf: String? = null): String {
         // Letters, digits and spaces only, so the person's words can't change the search itself.
         val words = query.replace(Regex("""[^\p{L}\p{N}\s']"""), " ").trim().split(Regex("\\s+")).filter { it.isNotBlank() }.take(8)
-        val base = "$PLAYABLE AND $COLLECTIONS $FAMILY"
+        // Only a shelf from the list, never free text.
+        val where = SHELVES.firstOrNull { it.second == shelf }?.let { "collection:(${it.second})" } ?: COLLECTIONS
+        val base = "$PLAYABLE AND $where $FAMILY"
         if (words.isEmpty()) return base
         val terms = words.joinToString(" AND ") { it.replace("'", "") }
         return "($terms) AND $base"

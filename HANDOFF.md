@@ -47,7 +47,9 @@ Good first message: "Read HANDOFF.md, then do what I ask."
 - Ask before spending money, before deleting anything outside this repo, and before writing in other people's repos.
   Rented GPU: at most 1.00 USD per task, and only after an OK.
 - This repo is public: no names, emails, phone numbers, keys, tokens or passwords. Say owner, tester, Muse, Duet, Code.
-- No DRM bypass, no login cookies, no pirate sites. Torrents: legal sources only, and no torrent search in Ace.
+- No DRM bypass and no login cookies. No pirate sites: don't build catalogues, shortcuts, sign-ins or search for services
+  that share films, music or software without the rights holders' permission; a person's own server and licensed services
+  don't count as that. Torrents: legal sources only, and no torrent search in Ace.
 - Never copy another app's code, pictures or text without a licence that allows it.
 
 **The team:** Code (you) builds, reviews and merges. Duet is the owner's coordinating chat. The tester has a phone and an AI
@@ -172,6 +174,9 @@ cd android && ./gradlew -q compileReleaseKotlin      # quick check while working
 
 **2. The signing secrets**, then the first run of the release workflow.
 
+**Movies tab** (on `claude/trusting-hamilton-7p2pug`, not merged): the free films moved from My files to their own tab, with
+shelves and a dark cinema look (`ui/screens/MoviesScreen.kt`). Not tried on a phone. Six tabs now.
+
 **3. Twelve open pull requests**, written on top of 3.0.10. Only #19 has been reviewed against 3.2.0. "Merges" only means that
 git finds no conflict. #16, #21 and #22 are merged.
 
@@ -203,9 +208,8 @@ git finds no conflict. #16, #21 and #22 are merged.
 
 ## 8. Old notes
 
-- `CLAUDE.md` and the table at the top of `PROGRESS.md` still say to start "the next phase" of `docs/DUET_MASTER_PROMPT.md`.
-  **Don't.** A later master spec replaced that plan, and its phases 0 to 9 are done. What was left out is in section 7.
-- `updates/README.md` (once a day, copying files by hand), the "40 unit tests" in `android/BUILDING.md` and `sync/STATE.md`
-  (3.1.1 is live) are out of date.
+- `docs/DUET_MASTER_PROMPT.md` is not followed: a later master spec replaced it, and its phases 0 to 9 are done. What was
+  left out is in section 7.
+- `sync/STATE.md` (3.1.1 is live) is out of date.
 - The promo film is waiting for the owner's notes on the sound. How to render it again, and everything about the first
   versions: `git show 1e69dee:HANDOFF.md`. Clips: `tools/wan22/README.md`.
