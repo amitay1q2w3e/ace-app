@@ -12,7 +12,7 @@
 
 | Secret | Value |
 |---|---|
-| `ACE_KEYSTORE_BASE64` | the output of `base64 -w0 prism-release.keystore` (Mac: `base64 -i prism-release.keystore`) |
+| `ACE_KEYSTORE_BASE64` (or `ACE_KEYSTORE_B64`) | the output of `base64 -w0 prism-release.keystore` (Mac: `base64 -i prism-release.keystore`) |
 | `ACE_STORE_PASSWORD` | `storePassword` from `keystore.properties` |
 | `ACE_KEY_ALIAS` | `keyAlias` from `keystore.properties` |
 | `ACE_KEY_PASSWORD` | `keyPassword` from `keystore.properties` |
