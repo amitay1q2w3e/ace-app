@@ -262,10 +262,7 @@ class SegmentedDownloader(
                     200, 412, 416 -> throw FileChangedException() // If-Range failed or the size changed
                     else -> throw IOException("HTTP $code")
                 }
-                CONTENT_RANGE.find(conn.getHeaderField("Content-Range") ?: "")?.let { m ->
-                    if (m.groupValues[1].toLong() != from) throw IOException("The server sent the wrong range")
-                    m.groupValues[3].toLongOrNull()?.let { if (it != probe.totalBytes) throw FileChangedException() }
-                }
+                validateContentRange(conn.getHeaderField("Content-Range"), from, until, probe.totalBytes)
             } else if (code !in 200..299) {
                 throw IOException("HTTP $code")
             }
@@ -278,6 +275,7 @@ class SegmentedDownloader(
                     var len: Int
                     synchronized(lock) {
                         pos = seg.claimed
+                        if (ranged && n.toLong() > until - pos) throw FileChangedException()
                         len = min(n.toLong(), seg.end - pos).toInt() // the end may have moved: a steal
                         seg.claimed = pos + len
                     }
@@ -330,7 +328,15 @@ class SegmentedDownloader(
         private const val TICK_MS = 400L
         private const val FLUSH_NS = 2_000_000_000L
         private const val MAX_RETRIES = 8
-        private val CONTENT_RANGE = Regex("bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)")
+        private val CONTENT_RANGE = Regex("bytes\\s+(\\d+)-(\\d+)/(\\d+)", RegexOption.IGNORE_CASE)
+
+        internal fun validateContentRange(header: String?, from: Long, until: Long, total: Long) {
+            val match = CONTENT_RANGE.matchEntire(header?.trim().orEmpty()) ?: throw FileChangedException()
+            val start = match.groupValues[1].toLongOrNull() ?: throw FileChangedException()
+            val end = match.groupValues[2].toLongOrNull() ?: throw FileChangedException()
+            val length = match.groupValues[3].toLongOrNull() ?: throw FileChangedException()
+            if (start != from || end != until - 1 || length != total) throw FileChangedException()
+        }
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
 
         private fun backoffMs(failures: Int) = min(30_000L, 500L shl min(failures, 6))

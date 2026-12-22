@@ -126,6 +126,27 @@ class SegmentedDownloaderTest {
         assertEquals("\"v1\"", p.validator)
     }
 
+    @Test fun rejectsMissingMalformedAndMismatchedContentRanges() {
+        SegmentedDownloader.validateContentRange("bytes 0-99/100", 0, 100, 100)
+        SegmentedDownloader.validateContentRange("BYTES 100-199/1000", 100, 200, 1000)
+
+        listOf(
+            null,
+            "not a range",
+            "bytes 1-99/100",
+            "bytes 0-98/100",
+            "bytes 0-99/*",
+            "bytes 0-99/101",
+            "bytes 0-99/100 trailing",
+        ).forEach { header ->
+            try {
+                SegmentedDownloader.validateContentRange(header, 0, 100, 100)
+                fail("accepted invalid Content-Range: $header")
+            } catch (_: FileChangedException) {
+            }
+        }
+    }
+
     @Test fun downloadsWithManyConnections() {
         var last: FileProgress? = null
         download(8) { last = it }.run()
