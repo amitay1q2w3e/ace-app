@@ -31,6 +31,13 @@ class UpdateNoticeTest {
         assertTrue(job!!.isPeriodic && job.isPersisted)
     }
 
+    @Test fun theOldTwelveHourPlanBecomesHourly() {
+        val js = app.getSystemService(JobScheduler::class.java)
+        js.schedule(android.app.job.JobInfo.Builder(UpdateCheckJob.JOB_ID, android.content.ComponentName(app, UpdateCheckJob::class.java)).setPeriodic(12 * 3600_000L).build())
+        UpdateCheckJob.schedule(app)
+        assertEquals(3600_000L, js.getPendingJob(UpdateCheckJob.JOB_ID)!!.intervalMillis)
+    }
+
     @Test fun oneNotificationPerVersionAndTapOpensAce() {
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         assertTrue(Updater.firstMention(app, "9.0.0"))

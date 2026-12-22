@@ -10,6 +10,7 @@ object Changelog {
     data class Version(val version: String, val changes: List<Change>)
 
     val all = listOf(
+        Version("3.1.1", listOf(Change("Ace tells you about a new version sooner, usually within an hour or two. Allow notifications to get it."))),
         Version("3.1.0", listOf(
             Change("A guided tour of Ace, and this “What's new” after every update.", Spot.SETTINGS_TOUR),
             Change("Free audiobooks: thousands of classics, and Ace remembers where you stopped.", Spot.AUDIOBOOKS),

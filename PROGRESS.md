@@ -256,3 +256,8 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Audiobooks (LibriVox): Music tab, third part. Remembers the place in every book; a whole book can be saved.
 - Release from GitHub: `.github/workflows/release.yml`, setup in `docs/RELEASE_WORKFLOW.md`. Not run yet: it needs the owner's secrets. Sites and their rules: `docs/SITES.md`.
 - Checked: 156 unit tests (2 of them live service checks, run once separately), 3 engine tests, lint, signatures. The tour test walks all 12 stops on the real screens at phone size. Live: 50 of 50 songs matched from a public Spotify playlist, and a LibriVox book streamed. Not run on a phone; cutting with SponsorBlock was not tried on a real download.
+
+## 3.1.1 (versionCode 24)
+- New versions are looked for about every hour (was 12), also while Ace is closed, and an older 12-hour plan is replaced. Android can still delay it, most of all on phones where Ace is rarely opened. No server or Google account is involved.
+- Ace asks to show notifications when What's new or the tour is closed (Android 13 and newer), not only at the first download.
+- Phones on 3.0.11 to 3.1.0 still check every 12 hours until they have this version; older ones see the update when Ace is opened.

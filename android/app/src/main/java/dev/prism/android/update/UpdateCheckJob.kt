@@ -9,8 +9,8 @@ import android.content.Context
 import dev.prism.android.service.Notifications
 
 /**
- * Looks for a new Ace about twice a day, also while Ace is closed, and shows one notification per
- * version. It only reads the small update file; nothing downloads until the person asks for it.
+ * Looks for a new Ace about every hour, also while Ace is closed (Android may wait longer to save battery), and shows one notification per
+ * version. It only reads the small update file (about 4 KB); nothing downloads until the person asks for it.
  */
 class UpdateCheckJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
@@ -30,12 +30,12 @@ class UpdateCheckJob : JobService() {
 
     companion object {
         internal const val JOB_ID = 3011
-        private const val EVERY_MS = 12 * 60 * 60 * 1000L
+        internal const val EVERY_MS = 60 * 60 * 1000L
 
-        /** Starts the regular check; does nothing when it is already planned. */
+        /** Starts the regular check; does nothing when it is already planned this way (3.0.11 to 3.1.0 planned it every 12 hours). */
         fun schedule(context: Context) {
             val js = context.getSystemService(JobScheduler::class.java) ?: return
-            if (js.getPendingJob(JOB_ID) != null) return
+            if (js.getPendingJob(JOB_ID)?.intervalMillis == EVERY_MS) return
             js.schedule(
                 JobInfo.Builder(JOB_ID, ComponentName(context, UpdateCheckJob::class.java))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)

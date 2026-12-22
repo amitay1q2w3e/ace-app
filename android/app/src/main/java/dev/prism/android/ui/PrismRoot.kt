@@ -153,14 +153,14 @@ fun PrismRoot(
         }
     }
 
-    // "Later" on an update is also a good moment to ask: a notification tells them about the next version.
-    val later: () -> Unit = {
-        vm.dismissUpdate()
+    // Closing What's new, the tour or an update window is also a good moment: a notification tells them about the next version.
+    val askNotifications: () -> Unit = {
         if (!asked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Notifications.canPost(context)) {
             asked = true
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
+    val later: () -> Unit = { vm.dismissUpdate(); askNotifications() }
 
     val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val id = pendingDeleteId
@@ -332,7 +332,7 @@ fun PrismRoot(
         StartScreen(onTap = { started = true })
     }
     // After an install or an update: the first-time question, What's new, or the tour. An update window goes first.
-    fun closeWelcome() { Welcome.done(context); vm.welcome.value = null }
+    fun closeWelcome() { Welcome.done(context); vm.welcome.value = null; askNotifications() }
     if (started && update == null && !playerOpen) when (val w = welcome) {
         Welcome.Ask -> FirstTimeDialog(
             onYes = { Welcome.answered(context); vm.welcome.value = Welcome.Guide(Spot.full) },
