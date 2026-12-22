@@ -15,7 +15,7 @@ import dev.prism.android.BuildConfig
 object Feedback {
 
     /** Where feedback and crash reports go (chosen by the owner, 2026-12-22). */
-    const val FEEDBACK_EMAIL = "ace-reviews@muse.ai"
+    const val FEEDBACK_EMAIL = "piercing.academyil+ace@gmail.com"
 
     const val SUBJECT = "Ace feedback"
 
