@@ -261,3 +261,6 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - New versions are looked for about every hour (was 12), also while Ace is closed, and an older 12-hour plan is replaced. Android can still delay it, most of all on phones where Ace is rarely opened. No server or Google account is involved.
 - Ace asks to show notifications when What's new or the tour is closed (Android 13 and newer), not only at the first download.
 - Phones on 3.0.11 to 3.1.0 still check every 12 hours until they have this version; older ones see the update when Ace is opened.
+
+## Unreleased (after 3.1.1)
+- Feedback (PR #4): "Report a bug / Suggest improvement" in Settings and on the Browse start page, and "Report this crash" on the safe screen. It opens the person's own email app; nothing is sent until they tap Send. Links and file paths are taken out of crash details first.

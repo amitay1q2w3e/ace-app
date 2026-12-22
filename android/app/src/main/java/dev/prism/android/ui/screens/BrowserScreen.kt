@@ -103,6 +103,7 @@ import dev.prism.android.browser.Bookmarks
 import dev.prism.android.ui.components.GroupRow
 import dev.prism.android.ui.components.RowDivider
 import dev.prism.android.browser.BrowserController
+import dev.prism.android.feedback.Feedback
 import dev.prism.android.browser.FoundMedia
 import dev.prism.android.browser.MediaSniffer
 import dev.prism.android.ui.MainViewModel
@@ -563,6 +564,7 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
     var editing by remember { mutableStateOf<Bookmark?>(null) }
     var adding by remember { mutableStateOf(false) }
     var editMode by rememberSaveable { mutableStateOf(false) }
+    var noEmailApp by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
         SectionHeader("Saved sites") {
             Text(
@@ -643,6 +645,22 @@ private fun StartPage(bookmarks: Bookmarks, onOpen: (String) -> Unit, onSearch: 
             }
         }
         SectionFooter("Only save what you have the right to. Ace's browser blocks cross-site cookies and opens other apps only when you tap a link.")
+        Spacer(Modifier.height(18.dp))
+        GroupCard {
+            GroupRow(
+                "Report a bug / Suggest improvement", icon = AceIcons.ErrorOutline, iconColor = Brand.amber,
+                subtitle = "Opens your email app with the details filled in", chevron = true,
+                onClick = { if (!Feedback.open(context)) noEmailApp = true },
+            )
+        }
+    }
+    if (noEmailApp) {
+        AlertDialog(
+            onDismissRequest = { noEmailApp = false },
+            confirmButton = { TextButton(onClick = { noEmailApp = false }) { Text("OK") } },
+            title = { Text("No email app found") },
+            text = { Text("Install or set up an email app, then try again. Nothing was sent.") },
+        )
     }
     editing?.let { b ->
         SiteEditor(
