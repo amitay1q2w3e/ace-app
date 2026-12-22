@@ -17,6 +17,12 @@ import dev.prism.android.playback.Track
 import dev.prism.android.playback.NowPlaying
 import dev.prism.android.playback.Playback
 import dev.prism.android.data.Prefs
+import dev.prism.android.data.Episodes
+import dev.prism.android.data.VideoLimit
+import dev.prism.android.data.VideoMemory
+import dev.prism.android.data.VideoPlace
+import dev.prism.android.data.VideoPlaces
+import dev.prism.android.engine.Publisher
 import dev.prism.android.engine.Analysis
 import dev.prism.android.engine.Analyzer
 import dev.prism.android.engine.PageMedia
@@ -36,6 +42,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -44,7 +54,7 @@ import dev.prism.android.torrent.TorrentFile
 import dev.prism.android.torrent.TorrentInfo
 import dev.prism.android.torrent.Torrents
 
-class MainViewModel(app: Application) : AndroidViewModel(app) {
+class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     private val prism = app as PrismApp
     private val downloads: DownloadManager = prism.downloads
 
@@ -59,14 +69,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Plays a finished download. A song plays with the other songs in the library after it
-     * (newest first, like the list); a video plays on its own.
+     * (newest first, like the list); an episode with the ones after it; any other video on its own.
      */
     fun play(task: DownloadTask) {
         val uri = task.contentUri ?: return
-        if (task.kind == Kind.VIDEO) return playback.play(listOf(trackOf(task, uri)))
+        if (task.kind == Kind.VIDEO) {
+            // An episode goes on with the ones after it, in order.
+            val list = Episodes.from(task, tasks.value)
+            if (list.size > 1) playback.setShuffle(false)
+            return playback.play(list.map { trackOf(it, it.contentUri!!) })
+        }
         val songs = tasks.value.filter { it.status == Status.COMPLETED && it.kind == Kind.AUDIO && it.contentUri != null }
         val start = songs.indexOfFirst { it.id == task.id }.coerceAtLeast(0)
         playback.play(songs.ifEmpty { listOf(task) }.map { trackOf(it, it.contentUri!!) }, start)
+    }
+
+    /** Where videos stopped, which were watched to the end, and which are kept. */
+    val videos: StateFlow<VideoMemory> = VideoPlaces.flow(app)
+
+    /** Goes on with a video from "Continue watching". */
+    fun continueVideo(p: VideoPlace) {
+        val task = tasks.value.firstOrNull { it.id == p.id }
+        if (task != null) play(task) else playback.play(listOf(p.track()))
+    }
+    fun hidePlace(id: String) = VideoPlaces.hide(app, id)
+    fun keepVideo(id: String, on: Boolean) = VideoPlaces.keep(app, id, on)
+
+    /** The limit in Settings: deletes watched videos, the longest ago first, while saved videos take more than it. */
+    private suspend fun applyVideoLimit() {
+        val gb = prefs.value.videoLimitGb
+        if (gb <= 0) return
+        val inPlayer = nowPlaying.value?.queue.orEmpty().map { it.id }.toSet()
+        val old = videos.value.let { VideoLimit.toDelete(tasks.value, gb * 1_000_000_000L, it.watched, it.kept, inPlayer) }
+        var done = 0
+        for (t in old) {
+            // Android asks the person about files Ace no longer owns (after a reinstall): those are left alone.
+            val gone = withContext(Dispatchers.IO) { runCatching { Publisher.delete(app, android.net.Uri.parse(t.contentUri)) == null }.getOrDefault(false) }
+            if (gone) { remove(t.id); done++ }
+        }
+        if (done > 0) show(trn(done, "Deleted {0} watched video (your size limit)", "Deleted {0} watched videos (your size limit)", done))
     }
 
     /** Plays the chosen downloads in order (songs and videos alike). */
@@ -127,6 +168,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         playback.onError = { why -> show(tr("Couldn't play it: {0}", Lang.any(why.take(100)))) }
         welcome.value = runCatching { Welcome.onStart(app) }.getOrNull()
+        viewModelScope.launch {
+            // Again when a download finishes, a video ends, the player closes or the limit changes.
+            combine(
+                tasks.map { l -> l.filter { it.status == Status.COMPLETED }.map { it.id } }.distinctUntilChanged(),
+                videos.map { it.watched.keys to it.kept }.distinctUntilChanged(),
+                nowPlaying.map { n -> n?.queue.orEmpty().map { it.id } }.distinctUntilChanged(),
+                prefs.map { it.videoLimitGb }.distinctUntilChanged(),
+            ) { _, _, _, _ -> }.conflate().collect { applyVideoLimit() }
+        }
     }
 
     /**
@@ -695,7 +745,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun pause(id: String) = downloads.pause(id)
     fun resume(id: String) = downloads.resume(id)
     fun cancel(id: String) = downloads.cancel(id)
-    fun remove(id: String) = downloads.remove(id)
+    fun remove(id: String) { downloads.remove(id); VideoPlaces.forget(app, id) }
     fun pauseAll() = downloads.pauseAll()
     fun resumeAll() = downloads.resumeAll()
     fun clearUnfinished() = downloads.clearUnfinished()
@@ -747,5 +797,5 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { tasks.collect(::swapFinishedWatches) }
     }
 
-    private companion object { const val WATCH = "watch:" }
+    private companion object { const val WATCH = Playback.WATCH }
 }

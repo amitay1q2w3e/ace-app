@@ -15,6 +15,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import dev.prism.android.data.Prefs
+import dev.prism.android.data.VideoPlaces
 import dev.prism.android.online.Audiobooks
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -112,7 +113,10 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
         override fun onEvents(player: Player, events: Player.Events) = publish()
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             // Played to its end: next time it starts from the top.
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) lastId?.let { id -> positions.edit { remove(id) } }
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) lastId?.let { id ->
+                positions.edit { remove(id) }
+                if (tracks[id]?.isVideo == true && !isWatch(id)) VideoPlaces.finished(context, id)
+            }
             lastId = mediaItem?.mediaId
             mediaItem?.let {
                 restorePosition(it.mediaId); onTrackStarted?.invoke(it.mediaId)
@@ -263,6 +267,10 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
         val pos = c.currentPosition
         val dur = c.duration
         val book = Audiobooks.isBook(id)
+        tracks[id]?.let { t ->
+            // A stream that is still being saved has no lasting address; its saved file takes over.
+            if (t.isVideo && !isWatch(id) && dur > 0 && prefs().resumePlayback) VideoPlaces.remember(context, t, pos, dur)
+        }
         if (!book && !prefs().resumePlayback) return
         if (book) tracks[id]?.let { Audiobooks.remember(context, it, pos, dur, c.mediaItemCount) }
         positions.edit {
@@ -280,8 +288,12 @@ class Playback(private val context: Context, private val prefs: () -> Prefs) {
     /** Goes up at every [stop]: something being prepared before it must not start after it. */
     val stops: Int get() = generation
 
-    private companion object {
-        const val SAVE_EVERY_MS = 15_000L
-        const val C_TIME_UNSET = androidx.media3.common.C.TIME_UNSET
+    private fun isWatch(id: String) = id.startsWith(WATCH)
+
+    companion object {
+        /** Marks a video watched from its stream while it is still being saved. */
+        const val WATCH = "watch:"
+        private const val SAVE_EVERY_MS = 15_000L
+        private const val C_TIME_UNSET = androidx.media3.common.C.TIME_UNSET
     }
 }
