@@ -326,6 +326,25 @@ fun SettingsScreen(vm: MainViewModel, bottomPadding: Dp, onClearBrowsing: () -> 
         }
         SectionFooter(tr("For what you save from YouTube. Talking, sponsors and other parts that aren't the song are cut out, as marked by the SponsorBlock community (sponsor.ajay.app). Ace never sends it the full video ID."))
 
+        SectionHeader(tr("Size limit for videos"))
+        val limits = dev.prism.android.data.VideoLimit.CHOICES
+        var askLimit by remember { mutableStateOf<Int?>(null) }
+        SegmentedControl(
+            limits.map { if (it == 0) tr("Off") else "$it GB" }, limits.indexOf(prefs.videoLimitGb).coerceAtLeast(0),
+            onSelect = { i -> if (limits[i] == 0) vm.updatePrefs { it.copy(videoLimitGb = 0) } else if (limits[i] != prefs.videoLimitGb) askLimit = limits[i] },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        SectionFooter(tr("When saved videos take more than this, Ace deletes the ones you watched to the end, the oldest first. To protect one, hold it in My files and tap Always keep it."))
+        askLimit?.let { gb ->
+            AlertDialog(
+                onDismissRequest = { askLimit = null },
+                title = { Text(tr("Delete watched videos by itself?")) },
+                text = { Text(tr("Ace will delete video files you watched to the end whenever your videos take more than {0} GB. This can start now, and deleted files can't be brought back.", gb)) },
+                confirmButton = { TextButton(onClick = { askLimit = null; vm.updatePrefs { it.copy(videoLimitGb = gb) } }) { Text(tr("Turn on")) } },
+                dismissButton = { TextButton(onClick = { askLimit = null }) { Text(tr("Cancel")) } },
+            )
+        }
+
         SectionHeader(tr("Playback"))
         GroupCard {
             GroupRow(tr("Keep playing in the background"), icon = AceIcons.MusicNote, iconColor = Brand.pink) {

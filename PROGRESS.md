@@ -278,3 +278,10 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - PR #21: when the chosen folder can't be used, the download says so and Retry works; it no longer lands in the usual folders without a word. Changed on top: a full card gives the "not enough space" message.
 - PR #22: a message when the player can't start. Changed on top: its test didn't compile; the reason after "Couldn't play it" and in the WhatsApp Status message is now shown in the chosen language.
 - PR #19 reviewed and left open: see HANDOFF.md, section 7.
+
+### 2026-12-22: Videos: continue, shows, size limit; logins stay (branch, not released)
+- Continue watching on Home (`data/VideoPlaces.kt`): progress bar, one tap goes on, × removes the reminder only.
+- Shows in My files (`data/Episodes.kt`), from file names like "Show S01E02"; the next episode plays by itself.
+- Size limit for videos in Settings (`data/VideoLimit.kt`), off by default and asks first. Deletes only videos watched to the end, the oldest first; never kept ones or what is in the player.
+- Browser: sign-ins are written to storage after each page and when Ace is left, so closing Ace soon after no longer loses them.
+- Unit tests and screen tests, lint 0 errors. Not tried on a phone. No version number or changelog entry yet.
