@@ -1,7 +1,7 @@
 {
-  "version": "2.1.2",
-  "notes": "Fixes the antivirus alarm: Ace no longer makes cover picture files or rewrites songs to add covers, and music in Original format needs no conversion at all. Failed downloads retry by themselves.",
+  "version": "2.2.0",
+  "notes": "New: ColorVox. Paint effects onto a vocal (Backverb and StutterVox), hear it with your beat, undo anything, and export stems plus a ZIP that line up in any music app. Your audio stays on your PC.",
   "path": "updates/Ace-windows.exe",
-  "size": 8745472,
-  "sha256": "8fcaa40570ceb3646689cda583469f8448efa99624340f29cc04d8298f5cfb18"
+  "size": 8745984,
+  "sha256": "4266e16da5a824705381a516bbd9fe8ad72d7caad82c6b034228a409a52983eb"
 }

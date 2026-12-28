@@ -333,3 +333,10 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
   Now: no --write-thumbnail/--embed-thumbnail/--convert-thumbnails/--embed-metadata/--embed-subs, --fixup never.
   Music in Original format is downloaded as is (no ffmpeg). MP3/M4A = one ffmpeg write in the work folder.
   Covers come from the thumbnail address (stored in %LocalAppData%\Ace\covers.json). Failed jobs retry twice.
+
+## Ace for Windows 2.2.0 (2026-12-28)
+- ColorVox tab (assets/colorvox.js): import or record a vocal (up to 3 min) or try a demo, waveform timeline with ruler,
+  beat grid, zoom, scroll, snap; 7-colour palette (Backverb and StutterVox real, slots 3-7 marked coming soon); paint,
+  erase (Alt), move, resize, duplicate (Ctrl+D), copy/paste, undo/redo, per-effect on/solo/clear, loop a region,
+  optional beat lane, effect parameters. Projects autosave (audio in %LocalAppData%\Ace\colorvox). Export: original vocal,
+  one stem per used effect, preview mix (all from 0:00, same length), README and a ZIP, into Downloads\Ace\ColorVox\<project>.
