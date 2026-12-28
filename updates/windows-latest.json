@@ -1,7 +1,7 @@
 {
-  "version": "2.4.0",
-  "notes": "ColorVox is now Bach Jack: all 7 effects work (Backverb, StutterVox, EchoThrow, Doubler, Phone, PitchShift, Crush), one-click presets for rappers and singers, demo vocals with beats, big BPM and key, clear explanations with pictures, and a red and white Liquid Glass look.",
+  "version": "2.5.0",
+  "notes": "Bach Jack: two clear file slots (Beat and Vocal), drag your files in from Windows anywhere in the window, and a simple view for beginners. All the other controls are under Advanced.",
   "path": "updates/Ace-windows.exe",
-  "size": 8829952,
-  "sha256": "c265e1ca330a72a6ab5e698a9acb258cbc0e3550cae7c8dd107b7913a57def1e"
+  "size": 8842240,
+  "sha256": "35427bb62c33add7d5a23568df7445ab5979fde8da06cf51905ed84330b5bb10"
 }

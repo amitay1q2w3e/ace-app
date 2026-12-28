@@ -358,3 +358,11 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - 9 presets (Rapper, Trap, Drill, Melodic rap, Pop singer, R&B, Ballad, Lo-fi, Hyperpop) that set every effect and
   paint where it fits (phrases found from the vocal, bar ends from BPM). 8 demo vocals made in code with matching beats.
 - Big BPM (−/+, tap, detect from beat) and key. Export adds "Vocal (gaps for effects)" and the beat.
+
+## Ace for Windows 2.5.0 (2026-12-28)
+- Bach Jack, tester feedback: two file slots (Beat / music, Vocal), each takes a drop or a click (MP3, WAV, M4A, FLAC,
+  OGG, AAC, OPUS, WebM, AIFF). Files dropped anywhere in the window are taken too (two at once: the one named beat/inst
+  goes to Beat); dropping no longer can open the file in place of the app. Beat alone can start a project; BPM is found
+  from the beat. Recording plays the beat underneath.
+- Simple view by default: 1 Add files, 2 Pick a style, 3 Listen and paint (play, BPM, colours, waveform), 4 Export.
+  Advanced switch shows tools, loop, zoom, key, tap/detect, lanes, volumes and effect settings. Right-click removes a colour.
