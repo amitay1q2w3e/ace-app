@@ -327,3 +327,9 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
   Now every download runs in %LocalAppData%\Ace\work\<job>, the finished file is moved into Downloads\Ace once, and
   covers live in %LocalAppData%\Ace\covers. Old covers beside files are still read.
 - A finished download no longer auto-plays (the setting is gone).
+
+## Ace for Windows 2.1.2 (2026-12-28), hotfix
+- 2.1.1 still tripped 360 (ffmpeg writing cover .jpg files in the work folder) and audio conversion failed.
+  Now: no --write-thumbnail/--embed-thumbnail/--convert-thumbnails/--embed-metadata/--embed-subs, --fixup never.
+  Music in Original format is downloaded as is (no ffmpeg). MP3/M4A = one ffmpeg write in the work folder.
+  Covers come from the thumbnail address (stored in %LocalAppData%\Ace\covers.json). Failed jobs retry twice.

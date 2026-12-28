@@ -1,7 +1,7 @@
 {
-  "version": "2.1.1",
-  "notes": "Fixes: antivirus tools no longer mistake Ace for ransomware (downloads are finished in Ace's own folder, then saved once, and covers stay out of your Music folder). A finished download never interrupts what you're playing.",
+  "version": "2.1.2",
+  "notes": "Fixes the antivirus alarm: Ace no longer makes cover picture files or rewrites songs to add covers, and music in Original format needs no conversion at all. Failed downloads retry by themselves.",
   "path": "updates/Ace-windows.exe",
-  "size": 8436736,
-  "sha256": "6b397b47d523a23131c9742f896aea1a6eb26607f81424580dcb5c972af13dad"
+  "size": 8745472,
+  "sha256": "8fcaa40570ceb3646689cda583469f8448efa99624340f29cc04d8298f5cfb18"
 }
