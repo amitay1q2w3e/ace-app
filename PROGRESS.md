@@ -312,3 +312,12 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - First Windows build: `updates/Ace-windows.exe` (one portable exe, WebView2). Search or paste a link, download video or
   audio (engine downloaded on first run), Music and Videos libraries with players, settings, in-app updates from
   `updates/windows-latest.json`.
+
+## Ace for Windows 2.1.0 (2026-12-28)
+- Opens maximized (the player was off screen on small or scaled displays). Full Now Playing: cover, lyrics (LRCLIB, timed),
+  Up next, speed, sleep timer, like, download a streamed song.
+- Get music (YouTube Music songs), listen without downloading, music quality picker (128-320 kbps), "Artist - Title" names,
+  covers and tags in files with the HD pack.
+- Ace the monkey (SVG port of BuddyArt): idle, searching, downloading, playing (dances, headphones), done, oops, sleep.
+- My music: Songs, Liked, Recently played, Artists, sorting, Ace Wrapped. Videos sorting and total size. Free films
+  (Internet Archive). Add many links, playlist links download all. Search suggestions and recent searches. What's new.

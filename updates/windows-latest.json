@@ -1,7 +1,7 @@
 {
-  "version": "2.0.0",
-  "notes": "Ace for Windows: search YouTube or paste a link, download video or audio, play your music and videos, and get updates inside the app.",
+  "version": "2.1.0",
+  "notes": "Big update: full-screen Now Playing with lyrics, Up next, speed and sleep timer. The app opens maximized so the player always shows. Get music: search songs and listen right away. Music quality picker. Ace the monkey dances to your music. Liked songs, Recently played, Ace Wrapped, Free films and more.",
   "path": "updates/Ace-windows.exe",
-  "size": 8331264,
-  "sha256": "ea948d28a7448c469e49003b2355edf24d5f438dd6132d4ff59f1e45acd267ba"
+  "size": 8405504,
+  "sha256": "d6f3bde5a7a0e85f32685f3fecc2a81c60966ed52df99771eae843f6068fc255"
 }
