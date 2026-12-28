@@ -349,3 +349,12 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
   everyone copies it and opens a prefilled GitHub issue; `.github/workflows/translations.yml` +
   `scripts/lang_from_issue.py` check it and commit `lang/<code>.json` and `lang/index.json`. No token in the app.
 - Not done: the Android app still uses its own `assets/lang/he.json`; it could read `lang/` here later.
+
+## Ace for Windows 2.4.0 (2026-12-28)
+- ColorVox renamed Bach Jack (exports in Downloads\Ace\Bach Jack). Red and white Liquid Glass look; whole app gets
+  rim highlights and spring presses; reduced motion respected.
+- 7 real effects: Backverb, StutterVox, EchoThrow (beat-synced, tone, ping-pong), Doubler, Phone, PitchShift
+  (granular, harmony), Crush (drive, bit crush). Each control has a plain name, a one-line explanation and a picture.
+- 9 presets (Rapper, Trap, Drill, Melodic rap, Pop singer, R&B, Ballad, Lo-fi, Hyperpop) that set every effect and
+  paint where it fits (phrases found from the vocal, bar ends from BPM). 8 demo vocals made in code with matching beats.
+- Big BPM (−/+, tap, detect from beat) and key. Export adds "Vocal (gaps for effects)" and the beat.

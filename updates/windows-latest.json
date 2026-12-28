@@ -1,7 +1,7 @@
 {
-  "version": "2.3.0",
-  "notes": "New: Vietnamese (Tiếng Việt), and your own language. Pick it in Settings › Language. If yours is missing, add it word by word from English and share it, so everyone gets it.",
+  "version": "2.4.0",
+  "notes": "ColorVox is now Bach Jack: all 7 effects work (Backverb, StutterVox, EchoThrow, Doubler, Phone, PitchShift, Crush), one-click presets for rappers and singers, demo vocals with beats, big BPM and key, clear explanations with pictures, and a red and white Liquid Glass look.",
   "path": "updates/Ace-windows.exe",
-  "size": 8789504,
-  "sha256": "446a63a2a9532db5f9de15061964bf928c4dbff4a084610762de66249169f737"
+  "size": 8829952,
+  "sha256": "c265e1ca330a72a6ab5e698a9acb258cbc0e3550cae7c8dd107b7913a57def1e"
 }
