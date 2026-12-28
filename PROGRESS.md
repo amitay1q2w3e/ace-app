@@ -321,3 +321,9 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Ace the monkey (SVG port of BuddyArt): idle, searching, downloading, playing (dances, headphones), done, oops, sleep.
 - My music: Songs, Liked, Recently played, Artists, sorting, Ace Wrapped. Videos sorting and total size. Free films
   (Internet Archive). Add many links, playlist links download all. Search suggestions and recent searches. What's new.
+
+## Ace for Windows 2.1.1 (2026-12-28), hotfix
+- 360 Total Security flagged Ace as ransomware: ffmpeg was converting and embedding cover art next to the user's songs.
+  Now every download runs in %LocalAppData%\Ace\work\<job>, the finished file is moved into Downloads\Ace once, and
+  covers live in %LocalAppData%\Ace\covers. Old covers beside files are still read.
+- A finished download no longer auto-plays (the setting is gone).
