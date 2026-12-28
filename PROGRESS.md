@@ -340,3 +340,12 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
   erase (Alt), move, resize, duplicate (Ctrl+D), copy/paste, undo/redo, per-effect on/solo/clear, loop a region,
   optional beat lane, effect parameters. Projects autosave (audio in %LocalAppData%\Ace\colorvox). Export: original vocal,
   one stem per used effect, preview mix (all from 0:00, same length), README and a ZIP, into Downloads\Ace\ColorVox\<project>.
+
+## Ace for Windows 2.3.0 (2026-12-28)
+- Languages: English first, Vietnamese built in (366 texts, `assets/lang/vi.json` in the Windows source and `lang/vi.json` here).
+  Asked after each install/update and in Settings › Language. The page is translated in place (exact text, `{0}`
+  patterns, parts split on " · "), so new screens only need their English text added to `lang/en.json` and `vi.json`.
+- Add or edit a language in the app (every English text, "show only missing", saved on the PC as you type). Share with
+  everyone copies it and opens a prefilled GitHub issue; `.github/workflows/translations.yml` +
+  `scripts/lang_from_issue.py` check it and commit `lang/<code>.json` and `lang/index.json`. No token in the app.
+- Not done: the Android app still uses its own `assets/lang/he.json`; it could read `lang/` here later.

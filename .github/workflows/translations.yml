@@ -1,0 +1,54 @@
+name: translations
+
+# Turns a "Translation: <name> (<code>)" issue, opened from Ace's language editor, into lang/<code>.json.
+# The issue text is only read by scripts/lang_from_issue.py, never put into a shell command.
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: translations
+  cancel-in-progress: false
+
+jobs:
+  add:
+    if: startsWith(github.event.issue.title, 'Translation:') && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read and check the translation
+        id: read
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: python3 scripts/lang_from_issue.py
+      - name: Commit
+        if: steps.read.outputs.ok == 'true'
+        env:
+          LANG_CODE: ${{ steps.read.outputs.lang }}
+          ISSUE_NO: ${{ github.event.issue.number }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lang/
+          if ! git diff --cached --quiet; then
+            git commit -m "Translation: $LANG_CODE (issue #$ISSUE_NO)"
+            git pull --rebase origin "${GITHUB_REF_NAME:-main}"
+            git push
+          fi
+      - name: Reply on the issue
+        uses: actions/github-script@v7
+        env:
+          OK: ${{ steps.read.outputs.ok }}
+          MESSAGE: ${{ steps.read.outputs.message }}
+        with:
+          script: |
+            const ok = process.env.OK === 'true';
+            const issue_number = context.payload.issue.number;
+            await github.rest.issues.createComment({ ...context.repo, issue_number, body: process.env.MESSAGE || 'Something went wrong.' });
+            if (ok) await github.rest.issues.update({ ...context.repo, issue_number, state: 'closed' });
