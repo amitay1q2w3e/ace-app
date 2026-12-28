@@ -307,3 +307,8 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 - Ace the monkey (`buddy/`) moves through the app and dances to music.
 - Unit and screen tests pass, lint 0 errors. Not tried on a phone; the blur itself only shows on a real phone.
 - The release workflow reads the signing key from the secret `KEY_ACE`.
+
+## Ace for Windows 2.0.0 (2026-12-28)
+- First Windows build: `updates/Ace-windows.exe` (one portable exe, WebView2). Search or paste a link, download video or
+  audio (engine downloaded on first run), Music and Videos libraries with players, settings, in-app updates from
+  `updates/windows-latest.json`.
