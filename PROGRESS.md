@@ -366,3 +366,6 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
   from the beat. Recording plays the beat underneath.
 - Simple view by default: 1 Add files, 2 Pick a style, 3 Listen and paint (play, BPM, colours, waveform), 4 Export.
   Advanced switch shows tools, loop, zoom, key, tap/detect, lanes, volumes and effect settings. Right-click removes a colour.
+
+## Windows 2.5.1 (2026-12-28)
+- Safer self-update: downloads to AppData, checks size, SHA-256 and exe header, copies next to Ace.exe and checks again, swaps with a backup, checks the final file, starts it and confirms it runs. Any failure puts the old exe back.
