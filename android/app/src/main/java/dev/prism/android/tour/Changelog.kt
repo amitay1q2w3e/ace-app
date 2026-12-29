@@ -10,6 +10,9 @@ object Changelog {
     data class Version(val version: String, val changes: List<Change>)
 
     val all = listOf(
+        Version("3.4.1", listOf(
+            Change("A new Ace logo: on your home screen, on the start screen and inside the app."),
+        )),
         Version("3.4.0", listOf(
             Change("A new glass look: a floating tab bar and mini player, rounder shapes and a new font."),
             Change("The mini player has shuffle, previous, next and repeat.", Spot.TAB_MUSIC),

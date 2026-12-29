@@ -2,5 +2,6 @@
 <resources>
     <color name="prism_bg">#F5F2FA</color>
     <!-- The background of the Ace artwork. -->
-    <color name="ic_launcher_bg">#3BA6EC</color>
+    <color name="ic_launcher_bg">#015255</color>
+    <color name="splash_bg">#FBF6E9</color>
 </resources>

@@ -516,16 +516,16 @@ private fun share(context: Context, t: DownloadTask) {
 private fun StartScreen(onTap: () -> Unit) {
     androidx.compose.foundation.layout.Column(
         Modifier.fillMaxSize()
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF3BA6EC), androidx.compose.ui.graphics.Color(0xFF7FD8E6))))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFFFBF6E9), androidx.compose.ui.graphics.Color(0xFFF1E6C8))))
             .clickable(onClick = onTap),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
         dev.prism.android.ui.components.AceLogo(Modifier.size(180.dp))
         androidx.compose.foundation.layout.Spacer(Modifier.height(22.dp))
-        Text("Ace", style = PrismType.largeTitle, color = androidx.compose.ui.graphics.Color.White)
-        Text(tr("Fast file downloader"), style = PrismType.subhead, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f))
+        Text("Ace", style = PrismType.largeTitle, color = androidx.compose.ui.graphics.Color(0xFF015255))
+        Text(tr("Fast file downloader"), style = PrismType.subhead, color = androidx.compose.ui.graphics.Color(0xFF015255).copy(alpha = 0.8f))
         androidx.compose.foundation.layout.Spacer(Modifier.height(48.dp))
-        Text(tr("Made with Claude Code"), style = PrismType.footnote, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
+        Text(tr("Made with Claude Code"), style = PrismType.footnote, color = androidx.compose.ui.graphics.Color(0xFF015255).copy(alpha = 0.7f))
     }
 }

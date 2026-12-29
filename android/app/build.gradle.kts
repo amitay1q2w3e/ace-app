@@ -28,8 +28,8 @@ android {
         applicationId = "dev.prism.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 27
-        versionName = "3.4.0"
+        versionCode = 28
+        versionName = "3.4.1"
         ndk { abiFilters += targetAbis }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

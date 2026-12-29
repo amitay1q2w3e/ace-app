@@ -1,7 +1,7 @@
 {
-  "version": "2.5.1",
-  "notes": "Safer updates: Ace checks the new version before and after installing it, and puts the old one back if anything goes wrong.",
+  "version": "2.5.2",
+  "notes": "A new Ace logo, on the app icon, the start screen and inside the app.",
   "path": "updates/Ace-windows.exe",
-  "size": 8856064,
-  "sha256": "438c175e4b02b67400fc00888781d0bf784f7fbe7166cff2d8dc3803249dfa59"
+  "size": 8914432,
+  "sha256": "1c2fd04f4a9eb9d826172d754f18ae6e008ef8d45704e5e0f7ba8fed1b8d83d5"
 }

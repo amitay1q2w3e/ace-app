@@ -369,3 +369,7 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 
 ## Windows 2.5.1 (2026-12-28)
 - Safer self-update: downloads to AppData, checks size, SHA-256 and exe header, copies next to Ace.exe and checks again, swaps with a backup, checks the final file, starts it and confirms it runs. Any failure puts the old exe back.
+
+## Android 3.4.1 and Windows 2.5.2 (2026-12-29)
+- New Ace logo (teal tile, cream monkey with a download arrow). Android: adaptive launcher icon with a themed (monochrome) layer, Android 12+ system splash in cream with the logo, cream start screen with teal text, in-app logo. Windows: exe icon, sidebar and About icon, logo on the start screen.
+- The Code and Festive alternate icons stay as they were.
