@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -107,7 +110,7 @@ private fun BigGreenButton(onClick: (() -> Unit)?, finger: Boolean = false) {
             Spacer(Modifier.width(12.dp))
             Text(label, style = PrismType.title2.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold), color = Color.White)
         }
-        if (finger) Finger(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp))
+        if (finger) Finger(Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 26.dp))
     }
 }
 
@@ -301,10 +304,17 @@ private fun MenuRow(icon: ImageVector, text: String, picked: Boolean) {
 private fun AcePicture() {
     Row(verticalAlignment = Alignment.CenterVertically) {
         GreenApp(56.dp)
-        Text(if (Lang.rtl) "⬅" else "➡", fontSize = 34.sp, color = Go, modifier = Modifier.padding(horizontal = 14.dp))
+        Arrow()
         Image(painterResource(R.drawable.ace_logo), contentDescription = "Ace", modifier = Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)))
     }
 }
+
+/** "Then": points the way the screen reads (left in Hebrew). */
+@Composable
+private fun Arrow() = Icon(
+    AceIcons.ArrowBackIosNew, null, tint = Go,
+    modifier = Modifier.padding(horizontal = 10.dp).size(34.dp).graphicsLayer { rotationZ = 180f }, // the icon mirrors itself in Hebrew
+)
 
 @Composable
 private fun WaitPicture() {
@@ -321,17 +331,17 @@ private fun WaitPicture() {
 private fun PlayPicture() {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.weight(1f, fill = false).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("🎶", fontSize = 26.sp)
-            Spacer(Modifier.width(8.dp))
-            Text(tr("My songs"), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.Black)
+            Text("🎶", fontSize = 22.sp)
+            Spacer(Modifier.width(6.dp))
+            Text(tr("My songs"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.Black, maxLines = 1)
         }
-        Text(if (Lang.rtl) "⬅" else "➡", fontSize = 30.sp, color = Go, modifier = Modifier.padding(horizontal = 12.dp))
+        Arrow()
         Box {
-            Box(Modifier.size(84.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(Go), contentAlignment = Alignment.Center) {
-                Icon(AceIcons.PlayArrow, null, tint = Color.White, modifier = Modifier.size(54.dp))
+            Box(Modifier.requiredSize(74.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(Go), contentAlignment = Alignment.Center) {
+                Icon(AceIcons.PlayArrow, null, tint = Color.White, modifier = Modifier.size(48.dp))
             }
             Finger(Modifier.align(Alignment.BottomEnd))
         }

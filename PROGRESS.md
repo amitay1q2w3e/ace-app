@@ -373,3 +373,14 @@ The spec is in the owner's Story-studio repo, branch `ace`, `docs/ACE_MASTER_SPE
 ## Android 3.4.1 and Windows 2.5.2 (2026-12-29)
 - New Ace logo (teal tile, cream monkey with a download arrow). Android: adaptive launcher icon with a themed (monochrome) layer, Android 12+ system splash in cream with the logo, cream start screen with teal text, in-app logo. Windows: exe icon, sidebar and About icon, logo on the start screen.
 - The Code and Festive alternate icons stay as they were.
+
+## Ace for Mom (branch claude/ace-mom-hebrew, 2026-12-30), not released
+- `-PaceMom=true` builds a separate app, `dev.prism.android.mom` (3.4.1-mom), for the owner's mother: opens in Hebrew,
+  no language question or tour, no Ace updates (signed with a build key, not Ace's). Nothing in `updates/` changed.
+- Home: a big Spotify card. The green "הדבקה והורדה" button pastes the copied link and downloads the whole playlist
+  (`MainViewModel.pasteSpotify`), each list a playlist in My music. "איך עושים את זה?" opens an 8-step picture guide
+  (`ui/screens/SpotifyEasy.kt`) with big text and a read-aloud speaker per step (TextToSpeech, Google's voice as a fallback);
+  it opens by itself the first time.
+- Every build: Spotify short links (spotify.link) are opened to the full link (`SpotifyImport.expand`).
+- Built by `.github/workflows/mom-build.yml` on this branch only; APK, screen pictures and test result in `mom-build/`.
+  All 229 unit tests and lint pass. Not tried on a phone.
