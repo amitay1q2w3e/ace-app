@@ -1,4 +1,15 @@
-commit: 6d33d21dd50bacf8fddaae58d8d30351bc65bc43
-tests and lint: success
-apk: 64265184 bytes 60331fa13ac652f12d55fb7d3aff81ea4ddecd432e0e727ec10122a3cb81c809
+commit: 7baee5e68e77fd8d3a54d55325ac9dbbce3585d2
+tests and lint: failure
+apk: 64266616 bytes 0638e97f0c6a98dcd5559ea4cc629084c119e8ed88033587ef025f16cf14b43f
 --- failures (if any) ---
+BuddyLayerTest > sitsOnThePlayer FAILED
+BuddyLayerTest > fliesInHebrew FAILED
+BuddyLayerTest > fliesToTheNextSeat FAILED
+BuddyLayerTest > jumpsThereWithReducedMotion FAILED
+BuddyTest > onlyWhatJustHappenedIsAMoment FAILED
+BuddyTest > theAppsStateDecides FAILED
+BuddyTest > itRestsWhenNothingHappensAndWakesUp FAILED
+BuddyTest > draws FAILED
+226 tests completed, 8 failed, 4 skipped
+> Task :app:testReleaseUnitTest FAILED
+BUILD FAILED in 3m 23s
