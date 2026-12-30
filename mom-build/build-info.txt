@@ -1,0 +1,10 @@
+commit: 99d63997a1435d3a4ca73314991102ee9744b108
+tests and lint: failure
+apk: 64265184 bytes 8565b8a42be8d92dfb3408701420fd0d8da2fdaaf83f55c3d513d865215bbf64
+--- failures (if any) ---
+SpotifyEasyTest > shortSpotifyLinksAreKnown FAILED
+SpotifyEasyTest > theCardPastesWithOneBigTap FAILED
+SpotifyEasyTest > theGuideShowsEveryStepInHebrew FAILED
+226 tests completed, 3 failed, 4 skipped
+> Task :app:testReleaseUnitTest FAILED
+BUILD FAILED in 3m 37s
