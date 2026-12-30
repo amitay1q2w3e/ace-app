@@ -1,6 +1,0 @@
-commit: 581009789cf3eb2a4d25f803b90140f0b60c1083
-tests and lint: failure
-apk: 64265184 bytes 7783713c5d4d8f267160a9228ef9e79ea6c6d472338189d08c6dee21a84bb339
---- failures (if any) ---
-> Task :app:generateReleaseUnitTestLintModel FAILED
-BUILD FAILED in 1m 58s

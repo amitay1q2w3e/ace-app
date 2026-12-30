@@ -32,8 +32,15 @@ jobs:
         working-directory: android
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
-          ACE_SHOTS="$RUNNER_TEMP/shots" ./gradlew --no-daemon testReleaseUnitTest lintRelease 2>&1 | tee "$RUNNER_TEMP/tests.log"
-          exit ${PIPESTATUS[0]}
+          # Maven Central sometimes answers 429 on a cold cache: one more try after a pause.
+          for i in 1 2; do
+            ACE_SHOTS="$RUNNER_TEMP/shots" ./gradlew --no-daemon testReleaseUnitTest lintRelease 2>&1 | tee "$RUNNER_TEMP/tests.log"
+            r=${PIPESTATUS[0]}
+            [ $r = 0 ] && break
+            grep -q "status code 429" "$RUNNER_TEMP/tests.log" || break
+            sleep 60
+          done
+          exit $r
       - name: Build Ace for Mom
         working-directory: android
         run: |
@@ -55,6 +62,6 @@ jobs:
           } > mom-build/build-info.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add mom-build
+          git add -f mom-build
           git commit -m "Ace for Mom build [skip ci]"
           git push origin HEAD:claude/ace-mom-hebrew
