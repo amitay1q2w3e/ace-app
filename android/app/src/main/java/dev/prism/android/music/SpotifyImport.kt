@@ -39,6 +39,43 @@ object SpotifyImport {
 
     fun isId(id: String) = id.startsWith(PREFIX)
 
+    /** Spotify's short share links (spotify.link/…), which some phones copy in place of the full link. */
+    private val SHORT = Regex("""(?:https?://)?(?:spotify\.link|spotify\.app\.link)/[A-Za-z0-9_-]+""", RegexOption.IGNORE_CASE)
+
+    /** True when [text] has a short Spotify link and no full one. */
+    fun hasShort(text: String) = SHORT.containsMatchIn(text) && idsOf(text).isEmpty()
+
+    /**
+     * [text] with each short Spotify link replaced by the full link it opens. Blocks (it asks Spotify);
+     * a link that can't be opened stays as it was.
+     */
+    fun expand(text: String): String = SHORT.replace(text) { m -> runCatching { follow(m.value) }.getOrNull() ?: m.value }
+
+    private fun follow(short: String): String? {
+        var url = if ("://" in short) short else "https://$short"
+        repeat(6) {
+            if (LINK.containsMatchIn(url)) return LINK.find(url)!!.value
+            val c = URL(url).openConnection() as HttpURLConnection
+            try {
+                c.instanceFollowRedirects = false
+                c.connectTimeout = 10_000; c.readTimeout = 15_000
+                c.setRequestProperty("User-Agent", "curl/8.5.0") // a browser gets a page with a script in place of the redirect
+                val to = c.getHeaderField("Location")
+                if (c.responseCode in 300..399 && to != null) { url = URL(URL(url), to).toString(); return@repeat }
+                if (c.responseCode !in 200..299) return null
+                val page = c.inputStream.use { i ->
+                    val out = java.io.ByteArrayOutputStream(); val b = ByteArray(16 * 1024)
+                    while (out.size() < 512 * 1024) { val n = i.read(b); if (n < 0) break; out.write(b, 0, n) }
+                    out.toString("UTF-8")
+                }
+                return LINK.find(page.replace("\\/", "/"))?.value
+            } finally {
+                c.disconnect()
+            }
+        }
+        return LINK.find(url)?.value
+    }
+
     /** Songs found on YouTube Music, in the list's order, and the ones that weren't. [offline]: some couldn't be looked up. */
     data class Matched(val found: List<MusicItem>, val missing: List<Wanted>, val offline: Boolean)
 

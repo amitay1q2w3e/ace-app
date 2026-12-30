@@ -1,0 +1,60 @@
+name: ace-for-mom
+
+# Builds "Ace for Mom" (-PaceMom=true): a separate app in Hebrew with the big Spotify button. It is signed with
+# a build key, not Ace's release key, so nothing here touches updates/ or what Ace's users are offered.
+# Runs on pushes to this branch only; the APK, the screen pictures and the test result go to mom-build/.
+on:
+  push:
+    branches: [claude/ace-mom-hebrew]
+
+concurrency: ace-for-mom
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Keep the same build key between runs (so a newer Mom build installs over the last one)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ace-mom-build-key-v1
+      - name: Tests and lint
+        id: tests
+        continue-on-error: true
+        working-directory: android
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          ACE_SHOTS="$RUNNER_TEMP/shots" ./gradlew --no-daemon testReleaseUnitTest lintRelease 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          exit ${PIPESTATUS[0]}
+      - name: Build Ace for Mom
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon :app:assembleRelease -PaceMom=true -Pabi=arm64-v8a
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify app/build/outputs/apk/release/app-release.apk
+          "$BT/aapt2" dump badging app/build/outputs/apk/release/app-release.apk | head -3
+      - name: Save to the branch
+        run: |
+          mkdir -p mom-build/shots
+          cp android/app/build/outputs/apk/release/app-release.apk mom-build/Ace-Mom-arm64.apk
+          cp "$RUNNER_TEMP"/shots/*.png mom-build/shots/ 2>/dev/null || true
+          {
+            echo "commit: $GITHUB_SHA"
+            echo "tests and lint: ${{ steps.tests.outcome }}"
+            echo "apk: $(stat -c %s mom-build/Ace-Mom-arm64.apk) bytes $(sha256sum mom-build/Ace-Mom-arm64.apk | cut -d' ' -f1)"
+            echo "--- failures (if any) ---"
+            grep -E "FAILED|tests completed|Lint found|error:|e: " "$RUNNER_TEMP/tests.log" | head -60 || true
+          } > mom-build/build-info.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mom-build
+          git commit -m "Ace for Mom build [skip ci]"
+          git push origin HEAD:claude/ace-mom-hebrew

@@ -154,6 +154,7 @@ object Updater {
 
     /** The newest release if it is newer than this app, else null. Blocks: call off the main thread. */
     fun check(context: Context): Release? {
+        if (dev.prism.android.BuildConfig.MOM) return null // another app, another key: Ace's updates can't install over it
         val c = open(API).apply { setRequestProperty("Cache-Control", "no-cache") }
         try {
             if (c.responseCode != 200) throw IOException("GitHub answered ${c.responseCode}")

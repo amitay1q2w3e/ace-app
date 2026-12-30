@@ -35,6 +35,7 @@ class UpdateCheckJob : JobService() {
 
         /** Starts the regular check; does nothing when it is already planned this way (3.0.11 to 3.1.0 planned it every 12 hours). */
         fun schedule(context: Context) {
+            if (dev.prism.android.BuildConfig.MOM) return
             val js = context.getSystemService(JobScheduler::class.java) ?: return
             if (js.getPendingJob(JOB_ID)?.intervalMillis == EVERY_MS) return
             js.schedule(

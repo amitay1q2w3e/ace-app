@@ -207,6 +207,7 @@ private fun GetMusicContent(vm: MainViewModel, bottomPadding: Dp, header: @Compo
     var queryFocused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     fun submit(q: String) {
+        if (SpotifyImport.hasShort(q)) { query = ""; submitted = ""; return vm.analyze(q) } // opened, then shown here
         if (SpotifyImport.idsOf(q).size > 1) { query = ""; submitted = ""; return vm.importLinks(q) }
         query = q
         submitted = q.trim()

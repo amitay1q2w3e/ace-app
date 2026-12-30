@@ -15,6 +15,10 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// -PaceMom=true builds "Ace for Mom": its own app (dev.prism.android.mom) that opens in Hebrew, shows the big
+// Spotify button and picture guide on Home, and never offers Ace's updates (they are signed with another key).
+val mom = project.findProperty("aceMom") == "true"
+
 // -Pabi=x86_64 builds an emulator APK; the default is arm64-v8a (practically every phone since 2017).
 val targetAbis = (project.findProperty("abi") as String? ?: "arm64-v8a").split(",")
 
@@ -32,6 +36,11 @@ android {
         versionName = "3.4.1"
         ndk { abiFilters += targetAbis }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("boolean", "MOM", mom.toString())
+        if (mom) {
+            applicationIdSuffix = ".mom"
+            versionNameSuffix = "-mom"
+        }
     }
 
     signingConfigs {

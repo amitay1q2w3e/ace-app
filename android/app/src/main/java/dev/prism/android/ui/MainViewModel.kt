@@ -276,6 +276,13 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     fun askWeb(text: String) { closeAnalysis(); openWeb.value = if (Ask.what(text).let { it == Ask.What.WORDS || it == Ask.What.QUESTION }) Ask.web(text) else Ask.address(text) }
 
     fun analyze(text: String) {
+        if (dev.prism.android.music.SpotifyImport.hasShort(text)) {
+            viewModelScope.launch {
+                val full = withContext(Dispatchers.IO) { dev.prism.android.music.SpotifyImport.expand(text) }
+                if (dev.prism.android.music.SpotifyImport.hasShort(full)) show(tr("This Spotify link couldn't be opened. Check the internet and try again.")) else analyze(full)
+            }
+            return
+        }
         if (dev.prism.android.music.SpotifyImport.idsOf(text).size > 1) return importLinks(text)
         dev.prism.android.music.SpotifyImport.idOf(text)?.let { if (_clip.value == text) _clip.value = null; musicLink.value = it; return }
         if (prefs.value.search && Torrents.magnetIn(text) == null && Playlists.isSearchText(text)) return search(text, prefs.value.searchSite)
@@ -593,6 +600,25 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** What the last import did, shown until closed, or null. */
     val importReport = MutableStateFlow<String?>(null)
+
+    /**
+     * The big Spotify button: whatever was copied is pasted, and every Spotify list in it downloads at once,
+     * each as a playlist in My music. Short share links are opened first.
+     */
+    fun pasteSpotify(copied: String?) {
+        val text = copied?.trim().orEmpty()
+        if (text.isEmpty()) return show(tr("Nothing copied yet. First copy the playlist link in Spotify."))
+        val sp = dev.prism.android.music.SpotifyImport
+        if (sp.idsOf(text).isEmpty() && !sp.hasShort(text)) return show(tr("That isn't a Spotify link. In Spotify tap Share, then Copy link."))
+        if (_clip.value == text) _clip.value = null
+        viewModelScope.launch {
+            val full = if (sp.hasShort(text)) {
+                show(tr("Opening the Spotify link…"))
+                withContext(Dispatchers.IO) { sp.expand(text) }
+            } else text
+            if (sp.idsOf(full).isEmpty()) show(tr("This Spotify link couldn't be opened. Check the internet and try again.")) else importLinks(full)
+        }
+    }
 
     /** Downloads every Spotify list in [text], in one go. */
     fun importLinks(text: String) {

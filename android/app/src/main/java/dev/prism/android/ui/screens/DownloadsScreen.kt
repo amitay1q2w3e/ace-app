@@ -146,8 +146,19 @@ fun DownloadsScreen(
             draft?.let { d -> BatchDialog(d, onAdd = { vm.batchDraft.value = null; vm.downloadBatch(it) }, onDismiss = { vm.batchDraft.value = null }) }
             work?.let { Text(it, style = PrismType.footnote, color = Prism.colors.accent, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) }
         }
+        if (dev.prism.android.BuildConfig.MOM) item(key = "spotify") {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var guide by remember { mutableStateOf(!SpotifyGuideSeen.seen(context)) }
+            SpotifyEasyCard(
+                onPaste = { vm.pasteSpotify(onPaste()) }, onHelp = { guide = true }, onMine = { vm.musicPart.value = 0 },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            if (guide) SpotifyGuide(onClose = { guide = false; SpotifyGuideSeen.mark(context) })
+        }
         item(key = "clip") {
-            AnimatedVisibility(clip != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            // In Ace for Mom a copied Spotify link goes through the big green button, not a second offer.
+            val shown = clip != null && !(dev.prism.android.BuildConfig.MOM && dev.prism.android.search.Ask.what(clip!!) in setOf(dev.prism.android.search.Ask.What.SPOTIFY, dev.prism.android.search.Ask.What.SPOTIFY_LISTS))
+            AnimatedVisibility(shown, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 clip?.let { CopiedLink(it, onGo = { vm.ask(it) }, onDismiss = vm::dismissClip) }
             }
         }

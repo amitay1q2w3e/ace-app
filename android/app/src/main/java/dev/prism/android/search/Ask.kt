@@ -25,7 +25,7 @@ object Ask {
         val lists = SpotifyImport.idsOf(t)
         if (lists.size > 1 && links.all { SpotifyImport.idOf(it) != null }) return What.SPOTIFY_LISTS
         if (links.size > 1) return What.MANY_LINKS
-        if (lists.isNotEmpty()) return What.SPOTIFY
+        if (lists.isNotEmpty() || SpotifyImport.hasShort(t)) return What.SPOTIFY
         if (Playlists.isSearchText(t)) return if (isQuestion(t)) What.QUESTION else What.WORDS
         val url = address(t)
         val rest = url.substringAfter("://")

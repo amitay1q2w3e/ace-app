@@ -61,6 +61,7 @@ sealed interface Welcome {
 
         /** The question once, then What's new after every update. Null when this version's was already seen. */
         fun onStart(context: Context): Welcome? {
+            if (BuildConfig.MOM) return null // Ace for Mom opens on Home, with the Spotify guide
             val sp = sp(context)
             val next = when {
                 sp.getInt(DONE, 0) == BuildConfig.VERSION_CODE -> return null

@@ -56,7 +56,7 @@ object Lang {
         runCatching {
             customs = json.decodeFromString<List<CustomLanguage>>(sp().getString(CUSTOMS, "[]")!!)
         }
-        runCatching { dict = load(sp().getString(CHOSEN, EN)!!) }.onFailure { dict = Dict(EN, emptyMap(), false) }
+        runCatching { dict = load(sp().getString(CHOSEN, if (BuildConfig.MOM) HE else EN)!!) }.onFailure { dict = Dict(EN, emptyMap(), false) }
     }
 
     fun choose(id: String) {
@@ -66,7 +66,7 @@ object Lang {
     }
 
     /** True until a language was picked in this version: asked on a new install and after every update. */
-    fun shouldAsk(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(ASKED, 0) != BuildConfig.VERSION_CODE
+    fun shouldAsk(context: Context) = !BuildConfig.MOM && context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(ASKED, 0) != BuildConfig.VERSION_CODE
     fun asked(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit { putInt(ASKED, BuildConfig.VERSION_CODE) }
 
     /** Adds or replaces a language the person made; when it is the one in use, it shows at once. */
